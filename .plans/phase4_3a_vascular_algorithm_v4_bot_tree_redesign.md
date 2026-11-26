@@ -152,9 +152,12 @@ Jede Baumkante $e = (u \to v)$ wird entlang ihrer kollisionsfreien Geodäte als 
 
 ## 5. Arbeitspakete & Objektives A/B-Entscheidungstor (`AP 4.3a`)
 
-- [ ] **AP 4.3a.0 — Pre-Decision Review (`Supervisor ⇄ reviewer` `gemini-4-hydrogen-xhigh`):**
-  - Exakte Datenstrukturen (`VascularTree`, `ISdfKeepIn`/`ISdfObstacle`-Vorbereitung für `AP 4.4`), Grid-Auflösung (`3.5` vs. `4.0 mm`), PBD-Projektionsreihenfolge, GCO/NNI-Hysterese (GP-Stetigkeit für `BoTorch`!), `PathBalanceWeight`-Formel und finales 13D/14D-DNA-Set abstimmen.
-- [ ] **AP 4.3a.1 — Pure-C# `v4`-Engine & Harte Invarianten-Tests (`hydrogen-worker`, `high`):**
+- [x] **AP 4.3a.0 — Pre-Decision Review (`Supervisor ⇄ reviewer` `gemini-4-hydrogen-xhigh`):** Abgeschlossen mit **`APPROVE`**. Beschlossener Konsens:
+  - **13D-DNA-Set (ohne `FarSideLoopStrength`):** `BranchingAlpha`, `TargetBranchAngleDeg`, `MinBendRadiusRatio`, `PathBalanceWeight`, `MurrayExponent`, `BaseChannelScale`, `UpperLowerSplitBias`, `ElevationBaseMm`, `ElevationTiltMm`, `ObstacleOverpassBias`, `CrossSectionAspect`, `HydraulicBalanceGain`, `ResidualThroatTilt` (optionales diskretes `EnableFarSideBridge`-Flag nur für Preview-Tests, kein BoTorch-Sprung/Dünnkanal-Konflikt).
+  - **AP-4.4-Schnittstelle & Clearance-Grid:** Rein geometrische `ISdfKeepIn` / `ISdfObstacle` (`EvaluateDistanceAndGradient(pos, out grad)`) mit separater 45°-Teardrop-Envelope entlang `-grad`; `2.8 mm` Multi-Radius-Clearance-Grid; explizite Port-Korridor-Ausnahme um Einlassachse bis `X < -76 mm` und vertikalen Auslasstrichter (`Z < Z_land`).
+  - **Stetigkeit & BOT/GCO:** Deterministischer winkel-/geodäten-geordneter Binärbaum je Wasserscheiden-Seite + stetige BOT/Weiszfeld-Optimierung; kein `4 mm`-NNI-Sprung (Edge-Collapse/Swap nur bei `L_e < 0.75 mm`, echter Trennkraft und max. 1 Swap/Knoten).
+  - **Physik-Guards:** Dynamisches `Z_land = OutletKneeZMm + max(R_c_min_terminal, 5.5 mm)`; `PathBalanceWeight` zieht Bifurkationen nur stromaufwärts wenn `R'_child > R'_parent` ($n < 2.714$), sonst rein über laterale Phase-3-Bogenauslenkung; Selbstkollision über Bogenlänge (`arcDist > pi * max(R_c_min, r_e + t_wall) + 2 mm`); finale Gauss-Seidel-PBD-Klammer `(e) Abstand -> (d) Krümmung -> (f) SDF` (15–20 Passes ohne Straffung); globales `EndCircularFade`, baumbasierte Rippenmatrix & bogenlängen-normalisiertes `ComputeMeanPairwiseSpread`.
+- [x] **(erledigt 26.11.2026: 13D-Engine, 18/18 Tests Debug+Release) AP 4.3a.1 — Pure-C# `v4`-Engine & Harte Invarianten-Tests (`hydrogen-worker`, `high`):**
   - Implementierung der 5-Phasen-`v4`-Engine (Geodäten-Grid, BOT/GCO-Baum, PBD-Krümmungs-/SDF-/Abstands-Projektion, Baum-1D-Hydraulik, erweiterter `PackagingReport`) — sauber getrennt von PicoGK, deterministisch, `< 100 ms`.
   - Strenge Unit-Tests in `tests/FluidForge.Tests/StatorCoolingRingTests.cs`:
     - `SelfIntersectionCount == 0`, `UnintendedCrossOrMergeCount == 0`, `SliverGapCount == 0` über alle Showcase-Morphologien & 200-Sample-Box!
@@ -162,9 +165,9 @@ Jede Baumkante $e = (u \to v)$ wird entlang ihrer kollisionsfreien Geodäte als 
     - Nachweis von `PathBalanceWeight`: bei `0.0` kürzeste Wege, bei `0.8` gezielte Verlängerung kurzer Äste mit sinkender 1D-Druckverlust-Varianz,
     - Nachweis der Stetigkeit (keine `DEAD`-Parameter, keine chaotischen Sprünge bei `Mid ±5 %`),
     - `FEASIBILITY-200 >= 85 %` bei `0` Hindernis-/Bolzen-/Hex-Kollisionen.
-- [ ] **AP 4.3a.2 — PicoGK-Einmal-pro-Kante-Sweep & Solid-Integration (`hydrogen-worker`, `high`):**
+- [x] **(erledigt 26.11.2026: Einmal-pro-Kante-Sweep + Bifurkations-Sphären) AP 4.3a.2 — PicoGK-Einmal-pro-Kante-Sweep & Solid-Integration (`hydrogen-worker`, `high`):**
   - `StatorCoolingRingTopologyBuilder` auf sauberes Einmal-pro-Kante-Sweeping inkl. Knoten-Übergangsblends umstellen; `StatorCoolingRingSolidBuilder` (Rippenmatrix, `voxOverOffset`, scharfer SW-24-Sechskant) anbinden und verifizieren (`Open=0, NonMan=0`, `hex_fluid_encroachment_tris = 0`, `HV = 0`, `Bolt = 0`).
-- [ ] **AP 4.3a.3 — Multi-Morphologie-Preview & Objektiver A/B-Vergleich (`v4` vs. `v3`):**
+- [~] **(Preview + STL-Audit erledigt; visueller A/B, CFD/Meshing-Check auf BIC_09/BIC_12 OFFEN) AP 4.3a.3 — Multi-Morphologie-Preview & Objektiver A/B-Vergleich (`v4` vs. `v3`):**
   - Generierung von 4–5 kontrastierenden `v4`-Morphologien (`Base`, `HighBundling_Asym4_8`, `DirectShortPaths_AlphaHigh`, `BalancedLongShort_BetaHigh`, optional `ClosedLoop`) unter `results/StatorCoolingRing_v4_preview/` inkl. `overview_4_morphologies.png`, Schnittplots und vollständigem STL-Audit.
   - **Visuelle Kontrolle mit dem Nutzer:** Direkter Side-by-Side-Vergleich `v4` vs. `v3` gegen alle 8 Punkte aus [`Anmerkungen.txt`](Anmerkungen.txt).
   - **Kurzer CFD- & Meshing-A/B-Check auf `BIC_09`/`BIC_12`:** Base-Variante von `v4` vs. `v3` mit identischem OpenFOAM-Setup (`snappyHexMesh` Qualität/Layer-Abdeckung + `simpleFoam` `PressureDrop` & `FlowImbalance`).
@@ -179,3 +182,21 @@ Jede Baumkante $e = (u \to v)$ wird entlang ihrer kollisionsfreien Geodäte als 
 2. **Starke Optimierbarkeit & Geometrie-Qualität:** `0W/0E`, alle Unit-Tests grün, `--smoke-test` (`6/6` wasserdicht, alle DNA-Parameter `EFFECTIVE`), `FEASIBILITY-200 >= 85 %`, `SliverGapCount = 0`, `HV/Bolt/Hex-Kollisionen = 0`.
 3. **Nachweisbarer Fortschritt im A/B-Check (`v4` vs. `v3`):** Visuell klar organischer/plausibler, sauberes `snappyHexMesh` (mindestens ebenbürtige Non-Orthogonality & Layer-Abdeckung) sowie überzeugende CFD-Basiswerte (`PressureDrop`, `FlowImbalance`).
 4. **Generalisierungs-Reife für `AP 4.4`:** Keine Stator-Spezialhacks im Routing-Kern — die gesamte Logik arbeitet rein auf Ports + `ISdfKeepIn` + `ISdfObstacle`, sodass sie in `AP 4.4` 1:1 als `FluidForge.Kernels.Vascular` & `_TemplateVascular3D` ins Hauptprogramm übernommen werden kann.
+
+
+---
+
+## 7. Umsetzungsstand & Handover (26.11.2026, Abbruch der /delegate-Pipeline wegen 5h-Limit)
+
+**Erledigt (Supervisor direkt abgeschlossen):**
+- 13D-v4-DNA (ohne `FarSideLoopStrength`), `ISdfKeepIn`/`ISdfObstacle`/`VascularPort`/`VascularTree`, 5-Phasen-Engine, Einmal-pro-Kante-Sweep. Core/Solvers unberührt.
+- Verifikation: `dotnet build FluidForge.sln -warnaserror` 0W/0E; `StatorCoolingRingTests` 18/18 (Release); `--smoke-test` `PASS 6/6, 13/13 EFFECTIVE`.
+- Preview `results/StatorCoolingRing_v4_preview/` (4 Morphologien, `audit_summary.json`, `overview_4_morphologies.png`, `overview_base_sections.png`): alle `SelfInt=0, Cross=0, Sliver=0, MinBend 1.21..1.74, Y-Winkel 23°..66°, hex/hv/sensor/bolt=0, solid R_min >= 46.5`.
+- Reviewer-Pre-Decision `APPROVE`; Post-Review hatte `REWORK` verlangt, Korrekturen wurden vom Worker umgesetzt, **aber das finale beidseitige `APPROVE` fehlt** (Reviewer-Quota/Limit).
+
+**Offen / Stolpersteine:**
+1. Engine-Laufzeit Release `112–449 ms` (Ziel `< 100 ms` verfehlt); Optimierung: Grid-Felder (`obsDist`, `zTarget`, `theta`) vorberechnen, Mittelpunkt-Cull vor `SegmentToSegmentDistance`.
+2. Smoke-Test: `Max`-Probe verletzt `TotalHeightMm`/`MinBoltClearanceMm`; `Rand2` verletzt `MinBoltClearanceMm` (Box-Randfälle, FEASIBILITY-200 per Test geprüft).
+3. `DirectShortPaths_AlphaHigh`: Z-Spitze bis `49.8 mm` (Limit 54) und kurzer vertikaler Ast bei `X≈-55` im Plot — visuell unorganisch; Z-Regularisierung prüfen. Alle Morphologien zeigen noch lokale Schlaufen (`HighBundling` bei `Y≈-75`).
+4. AP 4.3a.3 Rest: visueller A/B-Vergleich v4 vs. v3 mit dem Nutzer, `snappyHexMesh`/`simpleFoam`-Check auf `BIC_09`/`BIC_12`.
+5. AP 4.3a.4: Gewinner-Entscheidung v4 vs. v3 erst nach Punkt 4; danach Final-Review `APPROVE`.

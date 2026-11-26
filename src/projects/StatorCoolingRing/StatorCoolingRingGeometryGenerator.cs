@@ -135,6 +135,11 @@ namespace FluidForge.Projects.StatorCoolingRing
             result.AddMetric("MinBranchRadiusMm", packaging.MinBranchRadiusMm, MetricScaling.Linear);
             result.AddMetric("MinUnbundledGapMm", packaging.MinUnbundledGapMm, MetricScaling.Linear);
             result.AddMetric("SliverGapCount", packaging.SliverGapCount, MetricScaling.None);
+            result.AddMetric("SelfIntersectionCount", packaging.SelfIntersectionCount, MetricScaling.None);
+            result.AddMetric("UnintendedCrossOrMergeCount", packaging.UnintendedCrossOrMergeCount, MetricScaling.None);
+            result.AddMetric("MinBendRadiusRatio", packaging.MinBendRadiusRatio, MetricScaling.None);
+            result.AddMetric("MinBifurcationAngleDeg", packaging.MinBifurcationAngleDeg, MetricScaling.None);
+            result.AddMetric("MaxBifurcationAngleDeg", packaging.MaxBifurcationAngleDeg, MetricScaling.None);
             result.AddMetric("PrintableSolidVolume", printableSolidVolume, MetricScaling.Volume);
             return result;
         }

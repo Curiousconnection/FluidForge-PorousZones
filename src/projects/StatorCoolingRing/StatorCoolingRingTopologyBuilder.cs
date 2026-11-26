@@ -9,8 +9,9 @@ using PicoGK;
 namespace FluidForge.Projects.StatorCoolingRing
 {
     /// <summary>
-    /// Slim PicoGK voxel bridge for <c>StatorCoolingRing</c> v3, delegating pure-C# vascular synthesis,
-    /// teardrop cross-section evaluation, and analytical packaging checks to <see cref="StatorCoolingRingVascularEngine"/>.
+    /// Slim PicoGK voxel bridge for <c>StatorCoolingRing</c> v4, sweeping each edge in <see cref="VascularTree.Edges"/>
+    /// exactly once with <see cref="Frames.EFrameType.MIN_ROTATION"/> and 45-degree teardrop envelopes plus smooth
+    /// bifurcation junction blends, delegating pure-C# vascular synthesis to <see cref="StatorCoolingRingVascularEngine"/>.
     /// </summary>
     public static class StatorCoolingRingTopologyBuilder
     {
@@ -153,24 +154,71 @@ namespace FluidForge.Projects.StatorCoolingRing
 
             try
             {
-                // 2. Sweep all 12 emergent vascular paths with frame-invariant 45-degree teardrop cross-sections
-                foreach (VascularPath path in network.Paths)
+                VascularTree tree = network.Tree;
+
+                // 2. Sweep EVERY edge in VascularTree.Edges exactly ONCE with frame-invariant 45-degree teardrop
+                foreach (VascularTreeEdge edge in tree.Edges)
                 {
-                    BuildSweepWithOutletExtension(path, targets, out List<Vector3> pts, out List<float> radii, out List<float> fades);
-                    using Voxels pathVox = ConstructSweptTeardropVoxels(
+                    bool isTerminal = tree.Nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
+                    BuildEdgeSweepData(edge, isTerminal, targets, out List<Vector3> pts, out List<float> radii, out List<float> fades, out float totalLen);
+                    uint lengthSteps = (uint)Math.Clamp((int)MathF.Ceiling(totalLen / 0.55f), 48, 220);
+
+                    using Voxels edgeVox = ConstructSweptTeardropVoxels(
                         pts,
                         radii,
                         fades,
                         Frames.EFrameType.MIN_ROTATION,
                         reparamSpacing: 0.35f,
                         polarSteps: 76,
-                        lengthSteps: (uint)Math.Max(96, pts.Count * 2),
+                        lengthSteps: lengthSteps,
                         aspect: p.CrossSectionAspect,
                         targets: targets,
                         includeWallOffset: includeWallOffset);
-                    ReplaceWithUnion(ref assembled, pathVox);
+                    ReplaceWithUnion(ref assembled, edgeVox);
                 }
 
+                // 3. Smooth spherical transition blends at Bifurcation and InletRoot nodes to eliminate Y-crotch voxel steps
+                var junctionLattice = new Lattice();
+                bool hasJunctions = false;
+                float sqrtAspect = MathF.Sqrt(MathF.Max(0.25f, p.CrossSectionAspect));
+                float safeAspectScale = MathF.Min(0.96f, MathF.Min(sqrtAspect, 1.0f / sqrtAspect));
+
+                foreach (VascularTreeNode node in tree.Nodes)
+                {
+                    if (node.Kind == VascularTreeNodeKind.OutletTerminal)
+                        continue;
+
+                    float rNodeFluid = 0f;
+                    if (node.ParentEdgeId >= 0 && node.ParentEdgeId < tree.Edges.Count)
+                    {
+                        VascularTreeEdge pe = tree.Edges[node.ParentEdgeId];
+                        if (pe.Radii.Count > 0)
+                            rNodeFluid = MathF.Max(rNodeFluid, pe.Radii[^1]);
+                    }
+                    foreach (int ceId in node.ChildEdgeIds)
+                    {
+                        if (ceId >= 0 && ceId < tree.Edges.Count && tree.Edges[ceId].Radii.Count > 0)
+                            rNodeFluid = MathF.Max(rNodeFluid, tree.Edges[ceId].Radii[0]);
+                    }
+                    if (rNodeFluid <= 0f) continue;
+
+                    float rBlendFluid = rNodeFluid * safeAspectScale;
+                    float rBlend = includeWallOffset
+                        ? rBlendFluid + EvaluateLocalWallThicknessMm(rNodeFluid, targets)
+                        : rBlendFluid;
+
+                    Vector3 dir = node.Tangent.LengthSquared() > 1e-6f ? Vector3.Normalize(node.Tangent) : Vector3.UnitX;
+                    junctionLattice.AddBeam(node.Position - 0.025f * dir, node.Position + 0.025f * dir, rBlend, rBlend, true);
+                    hasJunctions = true;
+                }
+
+                if (hasJunctions)
+                {
+                    using Voxels junctionVox = new(junctionLattice);
+                    ReplaceWithUnion(ref assembled, junctionVox);
+                }
+
+                // 4. Fillet internal fluid volume only (printable solid gets its own closing + smoothing in SolidBuilder)
                 if (!includeWallOffset)
                 {
                     Voxels filleted = assembled.voxSmoothen(0.35f);
@@ -187,40 +235,48 @@ namespace FluidForge.Projects.StatorCoolingRing
             }
         }
 
-        private static void BuildSweepWithOutletExtension(
-            VascularPath path,
+        private static void BuildEdgeSweepData(
+            VascularTreeEdge edge,
+            bool isTerminal,
             StatorCoolingRingTargets targets,
             out List<Vector3> points,
             out List<float> radii,
-            out List<float> fades)
+            out List<float> fades,
+            out float totalLen)
         {
             const int ExtensionSteps = 6;
-            int n = path.Points.Count;
-            points = new List<Vector3>(n + ExtensionSteps);
-            radii = new List<float>(n + ExtensionSteps);
-            fades = new List<float>(n + ExtensionSteps);
+            int n = edge.Points.Count;
+            int cap = isTerminal ? n + ExtensionSteps : n;
+            points = new List<Vector3>(cap);
+            radii = new List<float>(cap);
+            fades = new List<float>(cap);
+            totalLen = 0f;
 
-            float totalLen = MathF.Max(1e-4f, path.PathLengthMm);
-            float accum = 0f;
             for (int s = 0; s < n; s++)
             {
                 if (s > 0)
-                    accum += Vector3.Distance(path.Points[s], path.Points[s - 1]);
-                float u = accum / totalLen;
-                points.Add(path.Points[s]);
-                radii.Add(path.FluidRadii[s]);
-                fades.Add(StatorCoolingRingVascularEngine.EvaluateEndCircularFade(u));
+                    totalLen += Vector3.Distance(edge.Points[s], edge.Points[s - 1]);
+                points.Add(edge.Points[s]);
+                radii.Add(edge.Radii[s]);
+                fades.Add(edge.EndCircularFades[s]);
             }
 
-            Vector3 knee = path.Points[^1];
-            float zEnd = -StatorCoolingRingConstants.PortOverhangMm;
-            for (int k = 1; k <= ExtensionSteps; k++)
+            if (isTerminal)
             {
-                float frac = k / (float)ExtensionSteps;
-                float z = knee.Z + frac * (zEnd - knee.Z);
-                points.Add(new Vector3(knee.X, knee.Y, z));
-                radii.Add(targets.OutletRadiusMm);
-                fades.Add(0f);
+                Vector3 knee = edge.Points[^1];
+                float zEnd = -StatorCoolingRingConstants.PortOverhangMm;
+                Vector3 prev = knee;
+                for (int k = 1; k <= ExtensionSteps; k++)
+                {
+                    float frac = k / (float)ExtensionSteps;
+                    float z = knee.Z + frac * (zEnd - knee.Z);
+                    Vector3 pt = new(knee.X, knee.Y, z);
+                    totalLen += Vector3.Distance(pt, prev);
+                    prev = pt;
+                    points.Add(pt);
+                    radii.Add(targets.OutletRadiusMm);
+                    fades.Add(0f);
+                }
             }
         }
 

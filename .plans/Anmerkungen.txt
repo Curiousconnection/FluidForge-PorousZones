@@ -1,11 +1,17 @@
-Anmerkungen zum Vasculären Algorithmus: Es kann Passieren, dass Pfade sich teilen und beim Kreuzen wieder verschmelzen. ich bezweifle dass das bei biologischen strukturen wie adern so ist oder? ich gehe davon aus, dass sich pfade nur weiter teilen können, aber nicht wieder verschmelzen. die frage ist ein bisschen ob das ein problem für uns ist oder nicht. das verhindern davon würde zumindest den folgenden punkt beheben: 
-schon garnicht soll das passieren, wenn sich pfade wirklich kreuzen, also nicht wirklich in die selbe richtung laufen. 
-die winkel in denen die pfade sich trennen sind mir gefühlt manchmal noch etwas zu steil und ich frage mich ob es nicht noch etwas flacher gehen könnte, also dass sich pfade etwas weicher voneinander trennen und nicht durch den plötzlich überwundenen snapp so stark auseinandergedrückt werden. andererseits dürfen die wände ja auch nicht zu dünn und scharf werden im gang, vielleicht ist es also auch hier sogar am besten einen minimalen winkel zu definieren, es soll dann aber auch möglich sein diesen zu erreichen, wenn es strömungstechnisch sinn macht. 
-und beim highbundling modell ist es so, dass fast alle seitenpfade im 90 grad winkel aus dem haupt pfad rausgehen. das wirkt total ineffizient und ich frage mich ob das ein artefakt ist oder tatächlich so gewollt von den pfaden. 
-auch darf sich ein pfad auf keinen fall nochmal selbst kreuzen bzw geschweige denn mit sich selbst verschmelzen, und noch schlimmer wenn er in sich selbt hin und zurückläuft.
-auch auf keinen fall dürfen sich pfade snappen wenn sie in unterschiedliche richtungen laufen, selbst wenn sie einen kleinen winkel zueinander haben.
-als ausgangssituaton versucht ja erstmal jeder pfad den kürzesten weg zu finden zu seinem ziel oder? das sieht teilweise noch nicht ganz so aus, ist da in der logik alles richtig?
+kritik an vascular version 4: 
 
-auch sollten knicke unbedingt verhindert werden, also dass sich ein pfad mit einem zu kleinen radius um einen zu großen winkel krümmt. teilweise gibt es richtige 120 grad turns mit mini radius wo eine unnötig strömungsbehindernde kammer enststeht. 
+wenn ich mir die modelle namens fluid anschaue, also das innere der rohre, dann fällt mir auf, dass sie sie teilweise 4 eckig sind und scharfe kanten und ecken haben. man kann sehr gut erkennen wie die segmente nacheinander nebeneinandergesetzt werden und jeweils aber fast gerade balken sind. 
+um einen smoothen flow zu erzeugen müssen die auf jeden fall viel glatter mit weniger scharfen kanten, wenn sich sich verjüngen oder um steile winkel sich bewegen.
+auch sieht es so aus, als wären auch hier 90 grad knicke von pfaden erlaubt, wo ich eigentlich dachte die hätten wir auf 70 grad maximum definiert. 
+an diesen ecken sieht es so aus als wäre einfach eine kugel als "gelenk" eingesetzt wordn, statt dass der pfad sich wirklich sauber krümmt. 
+und wie gesagt die rohre sind nichtmal rund
+aber die verästelung und form der äste ist viel besser als vorher. wobei ich das eventuell zurücknehmen muss:
+bei dem modell direct short paths, macht direkt am anfang der linke strang einen großen umweg und bogen, das kann nicht wirklich der kürzeste weg sein.
+generell machen viele äste bögen, die nicht notwenig aussehen bzw umwege gehen. 
 
-die ganzen kritikpunkte sollen den algorithmus natürlich nur noch mehr organisch und plausibel machen um die besten wege zu finden, nicht das ganze noch verschlechtern durch regeln die die pfade noch mehr davon abhalten den besten weg zu finden. 
+nicht zum algorithmus, aber was es vielleicht auch beeinflusst: die stützen, die vom base ring zu den rohren gehen sind unnötig. sie versperren teilweise den ästen den weg und helfen wahrscheinlich nicht wirklich der stabilität. das bitte einfach entfernen, es kommt ohne stützen aus oder die können im nachhinein noch per hand hinzugefügt werden.
+
+
+ bitte überlege dir wie diese fehler zustande kommen und wie man sie lösen könnte sodass der algorithmus besonders allgemein und problemunabhängig immer stabile und gute strukturen generiert, das ist notwendig um eine zuverlässige optimierungspipeline mit hundert modellen automatisch laufen zu lassen ohne jedes modell und einstellung per hand zu überprüfen
+ es muss also constraints geben, die fehler in der geometrie oder sehr unsinnige geometriene, die nie wirklich besser werden könnten verhindenrn, während die kreative lösungsoffenheit dennoch maßgeblich gegeben bleibt. 
+ schreibe unter .plans einen verbesserungsplan für diesen algorithmus der die probleme sauber und grundlegend behebt. 

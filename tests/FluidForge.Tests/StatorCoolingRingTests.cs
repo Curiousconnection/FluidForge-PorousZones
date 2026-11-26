@@ -61,8 +61,6 @@ namespace FluidForge.Tests
 
             // Warmup JIT
             _ = StatorCoolingRingVascularEngine.BuildVascularNetwork(p, targets);
-
-            // Warm up JIT once before measuring steady-state deterministic synthesis runtime
             VascularNetwork runA = StatorCoolingRingVascularEngine.BuildVascularNetwork(p, targets);
 
             var sw = Stopwatch.StartNew();
@@ -71,9 +69,24 @@ namespace FluidForge.Tests
             double elapsedMs = sw.Elapsed.TotalMilliseconds;
 
             Assert.Equal(StatorCoolingRingConstants.OutletCount, runA.Paths.Count);
+            Assert.Equal(runA.Tree.Nodes.Count, runB.Tree.Nodes.Count);
+            Assert.Equal(runA.Tree.Edges.Count, runB.Tree.Edges.Count);
             Assert.Equal(runA.UpperCount, runB.UpperCount);
             Assert.Equal(runA.LowerCount, runB.LowerCount);
             Assert.Equal(runA.MeanPairwiseCenterlineSpreadMm, runB.MeanPairwiseCenterlineSpreadMm);
+
+            for (int e = 0; e < runA.Tree.Edges.Count; e++)
+            {
+                VascularTreeEdge ea = runA.Tree.Edges[e];
+                VascularTreeEdge eb = runB.Tree.Edges[e];
+                Assert.Equal(ea.Points.Count, eb.Points.Count);
+                Assert.Equal(ea.MurrayRadiusMm, eb.MurrayRadiusMm);
+                for (int k = 0; k < ea.Points.Count; k++)
+                {
+                    Assert.Equal(ea.Points[k], eb.Points[k]);
+                    Assert.Equal(ea.Radii[k], eb.Radii[k]);
+                }
+            }
 
             for (int i = 0; i < runA.Paths.Count; i++)
             {
@@ -82,15 +95,9 @@ namespace FluidForge.Tests
                 Assert.Equal(pa.Points.Count, pb.Points.Count);
                 Assert.Equal(pa.BalanceFactor, pb.BalanceFactor);
                 Assert.Equal(pa.ResistanceIndex, pb.ResistanceIndex);
-                for (int s = 0; s < pa.Points.Count; s++)
-                {
-                    Assert.Equal(pa.Points[s], pb.Points[s]);
-                    Assert.Equal(pa.FluidRadii[s], pb.FluidRadii[s]);
-                    Assert.Equal(pa.LocalMultiplicity[s], pb.LocalMultiplicity[s]);
-                }
             }
 
-            _output.WriteLine($"BuildVascularNetwork runtime: {elapsedMs:F2} ms");
+            _output.WriteLine($"BuildVascularNetwork v4 runtime: {elapsedMs:F2} ms (Tree: {runA.Tree.Nodes.Count} nodes, {runA.Tree.Edges.Count} edges)");
             Assert.True(elapsedMs < 1500.0, $"Expected fast vascular synthesis (<1500 ms in Debug under parallel load), got {elapsedMs:F2} ms.");
         }
 
@@ -115,7 +122,10 @@ namespace FluidForge.Tests
                 _output.WriteLine(
                     $"{label} ({net.UpperCount}/{net.LowerCount}): Inner={report.InnerRadiusMm:F2}, Outer={report.OuterRadiusMm:F2}, " +
                     $"Height={report.TotalHeightMm:F2}, BoltClr={report.MinBoltClearanceMm:F2}, ObsClr={report.MinObstacleClearanceMm:F2}, " +
-                    $"MinR={report.MinBranchRadiusMm:F2}, MinGap={report.MinUnbundledGapMm:F2}, Slivers={report.SliverGapCount}, Feasible={report.IsFeasible}");
+                    $"MinR={report.MinBranchRadiusMm:F2}, MinGap={report.MinUnbundledGapMm:F2}, Slivers={report.SliverGapCount}, " +
+                    $"SelfInt={report.SelfIntersectionCount}, CrossMerge={report.UnintendedCrossOrMergeCount}, " +
+                    $"MinBendRatio={report.MinBendRadiusRatio:F2}, YAngle=[{report.MinBifurcationAngleDeg:F1}..{report.MaxBifurcationAngleDeg:F1}], " +
+                    $"Feasible={report.IsFeasible}");
 
                 Assert.True(report.IsFeasible, $"{label} parameters should be feasible, got {report}.");
                 Assert.True(report.InnerRadiusMm >= targets.MinInnerRadiusMm,
@@ -131,34 +141,40 @@ namespace FluidForge.Tests
                 Assert.True(report.MinBranchRadiusMm >= targets.MinBranchRadiusMm,
                     $"{label} MinBranchRadiusMm={report.MinBranchRadiusMm}");
                 Assert.Equal(0, report.SliverGapCount);
+                Assert.Equal(0, report.SelfIntersectionCount);
+                Assert.Equal(0, report.UnintendedCrossOrMergeCount);
+                Assert.True(report.MinBendRadiusRatio >= 1.15f,
+                    $"{label} MinBendRadiusRatio={report.MinBendRadiusRatio:F2} < 1.15");
+                Assert.True(report.MinBifurcationAngleDeg >= 20.0f && report.MaxBifurcationAngleDeg <= 72.0f,
+                    $"{label} YAngle=[{report.MinBifurcationAngleDeg:F1}..{report.MaxBifurcationAngleDeg:F1}] out of [20, 72] deg");
             }
         }
 
         [Fact]
-        public void VascularEngine_Shows_Genuine_Morphological_Diversity()
+        public void VascularEngine_Shows_Genuine_Morphological_Diversity_And_PathBalanceWeight_Effect()
         {
             ProjectConfig project = LoadProjectConfig();
             StatorCoolingRingTargets targets = StatorCoolingRingTargets.FromProject(project);
             Dictionary<string, float> mid = BuildMidParameters(project);
 
-            // 1. BundlingStrength: open tree (0.05) vs bundled trunk (0.98)
-            var unbundledDict = new Dictionary<string, float>(mid) { ["BundlingStrength"] = 0.05f };
-            var bundledDict = new Dictionary<string, float>(mid) { ["BundlingStrength"] = 0.98f, ["BundlingRangeMm"] = 30.0f };
-            VascularNetwork netUnbundled = StatorCoolingRingVascularEngine.BuildVascularNetwork(StatorCoolingRingParams.Read(unbundledDict), targets);
+            // 1. BranchingAlpha: high bundling (0.25) vs direct spread paths (0.92)
+            var bundledDict = new Dictionary<string, float>(mid) { ["BranchingAlpha"] = 0.25f };
+            var directDict = new Dictionary<string, float>(mid) { ["BranchingAlpha"] = 0.92f };
             VascularNetwork netBundled = StatorCoolingRingVascularEngine.BuildVascularNetwork(StatorCoolingRingParams.Read(bundledDict), targets);
+            VascularNetwork netDirect = StatorCoolingRingVascularEngine.BuildVascularNetwork(StatorCoolingRingParams.Read(directDict), targets);
 
-            float meanKeffUnbundled = netUnbundled.Paths.SelectMany(p => p.LocalMultiplicity).Average();
-            float meanKeffBundled = netBundled.Paths.SelectMany(p => p.LocalMultiplicity).Average();
+            float meanFlowBundled = ComputeArcLengthWeightedMeanMultiplicity(netBundled);
+            float meanFlowDirect = ComputeArcLengthWeightedMeanMultiplicity(netDirect);
             _output.WriteLine(
-                $"Bundling diversity: spread {netUnbundled.MeanPairwiseCenterlineSpreadMm:F2} -> {netBundled.MeanPairwiseCenterlineSpreadMm:F2} mm; " +
-                $"mean k_eff {meanKeffUnbundled:F2} -> {meanKeffBundled:F2}");
+                $"BranchingAlpha diversity: spread {netBundled.MeanPairwiseCenterlineSpreadMm:F2} -> {netDirect.MeanPairwiseCenterlineSpreadMm:F2} mm; " +
+                $"mean flowWeight {meanFlowBundled:F2} -> {meanFlowDirect:F2}");
 
-            Assert.True(netUnbundled.MeanPairwiseCenterlineSpreadMm > netBundled.MeanPairwiseCenterlineSpreadMm + 2.5f,
-                $"Expected strong spread reduction when bundled: {netUnbundled.MeanPairwiseCenterlineSpreadMm} vs {netBundled.MeanPairwiseCenterlineSpreadMm}");
-            Assert.True(meanKeffBundled > meanKeffUnbundled + 0.8f,
-                $"Expected higher k_eff when bundled: {meanKeffBundled} vs {meanKeffUnbundled}");
+            Assert.True(netDirect.MeanPairwiseCenterlineSpreadMm > netBundled.MeanPairwiseCenterlineSpreadMm + 1.0f,
+                $"Expected larger spread for high BranchingAlpha=0.92 ({netDirect.MeanPairwiseCenterlineSpreadMm:F2}) vs 0.25 ({netBundled.MeanPairwiseCenterlineSpreadMm:F2}).");
+            Assert.True(meanFlowBundled > meanFlowDirect + 0.2f,
+                $"Expected higher shared flow multiplicity when bundled ({meanFlowBundled:F2}) vs direct ({meanFlowDirect:F2}).");
 
-            // 2. UpperLowerSplitBias: 6/6, 5/7, 4/8, 8/4 + continuous Mid +-5% shift
+            // 2. UpperLowerSplitBias: 6/6, 5/7, 4/8, 8/4
             var split0 = StatorCoolingRingVascularEngine.BuildVascularNetwork(
                 StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["UpperLowerSplitBias"] = 0.0f }), targets);
             var splitBase = StatorCoolingRingVascularEngine.BuildVascularNetwork(
@@ -173,22 +189,47 @@ namespace FluidForge.Tests
             Assert.Equal((4, 8), (splitPlus.UpperCount, splitPlus.LowerCount));
             Assert.Equal((8, 4), (splitMinus.UpperCount, splitMinus.LowerCount));
 
-            // 3. FarSideLoopAttraction: 0.0 (open tree) vs 1.0 (closed far-side loop with k_eff <= 1.25)
-            var openTree = StatorCoolingRingVascularEngine.BuildVascularNetwork(
-                StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["FarSideLoopAttraction"] = 0.0f }), targets);
-            var closedLoop = StatorCoolingRingVascularEngine.BuildVascularNetwork(
-                StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["FarSideLoopAttraction"] = 1.0f }), targets);
+            // 3. TargetBranchAngleDeg controls Y-opening angle
+            var narrowAngle = StatorCoolingRingVascularEngine.BuildVascularNetwork(
+                StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["TargetBranchAngleDeg"] = 25.0f }), targets);
+            var wideAngle = StatorCoolingRingVascularEngine.BuildVascularNetwork(
+                StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["TargetBranchAngleDeg"] = 60.0f }), targets);
+            var repNarrow = StatorCoolingRingVascularEngine.EvaluateAnalyticalPackaging(
+                narrowAngle, StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["TargetBranchAngleDeg"] = 25.0f }), targets);
+            var repWide = StatorCoolingRingVascularEngine.EvaluateAnalyticalPackaging(
+                wideAngle, StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["TargetBranchAngleDeg"] = 60.0f }), targets);
+            float meanAngleNarrow = ComputeMeanBifurcationAngle(narrowAngle);
+            float meanAngleWide = ComputeMeanBifurcationAngle(wideAngle);
+            _output.WriteLine(
+                $"TargetBranchAngleDeg: 25 -> [{repNarrow.MinBifurcationAngleDeg:F1}..{repNarrow.MaxBifurcationAngleDeg:F1}] (mean {meanAngleNarrow:F1}) deg; " +
+                $"60 -> [{repWide.MinBifurcationAngleDeg:F1}..{repWide.MaxBifurcationAngleDeg:F1}] (mean {meanAngleWide:F1}) deg");
+            Assert.True(meanAngleWide > meanAngleNarrow + 10.0f);
 
-            float minDistOpen = MinBridgeWindowDistance(openTree);
-            float minDistLoop = MinBridgeWindowDistance(closedLoop);
-            float maxBridgeKeff = MaxBridgeWindowKeff(closedLoop);
-            _output.WriteLine($"FarSideLoop: minBridgeDist open={minDistOpen:F2} mm vs loop={minDistLoop:F2} mm; maxBridgeKeff={maxBridgeKeff:F3}");
+            // 4. PathBalanceWeight: 0.0 vs 0.85 -> short paths lengthen, 1D dp variance drops, long paths stay short
+            var betaZeroDict = new Dictionary<string, float>(project.BaseParameters) { ["PathBalanceWeight"] = 0.0f };
+            var betaHighDict = new Dictionary<string, float>(project.BaseParameters) { ["PathBalanceWeight"] = 0.85f };
+            VascularNetwork netBeta0 = StatorCoolingRingVascularEngine.BuildVascularNetwork(StatorCoolingRingParams.Read(betaZeroDict), targets);
+            VascularNetwork netBetaHigh = StatorCoolingRingVascularEngine.BuildVascularNetwork(StatorCoolingRingParams.Read(betaHighDict), targets);
 
-            Assert.True(minDistOpen > 10.0f, $"Expected separated boundary arcs for FarSideLoopAttraction=0, got {minDistOpen}");
-            Assert.True(minDistLoop < minDistOpen * 0.4f, $"Expected far-side boundary attraction for FarSideLoopAttraction=1, got {minDistLoop} vs {minDistOpen}");
-            Assert.True(maxBridgeKeff <= 1.25f + 1e-4f, $"Expected capped bridge k_eff <= 1.25, got {maxBridgeKeff}");
+            float minLen0 = netBeta0.Paths.Min(p => p.PathLengthMm);
+            float minLenHigh = netBetaHigh.Paths.Min(p => p.PathLengthMm);
+            float maxLen0 = netBeta0.Paths.Max(p => p.PathLengthMm);
+            float maxLenHigh = netBetaHigh.Paths.Max(p => p.PathLengthMm);
+            float dpStd0 = ComputeStdDev(netBeta0.Paths.Select(p => p.ResistanceIndex));
+            float dpStdHigh = ComputeStdDev(netBetaHigh.Paths.Select(p => p.ResistanceIndex));
 
-            // 4. HydraulicBalanceGain & ResidualThroatTilt modulate terminal radii
+            _output.WriteLine(
+                $"PathBalanceWeight 0.0 -> 0.85: minLen {minLen0:F2} -> {minLenHigh:F2} mm, " +
+                $"maxLen {maxLen0:F2} -> {maxLenHigh:F2} mm, dpStd {dpStd0:F1} -> {dpStdHigh:F1} Pa");
+
+            Assert.True(minLenHigh > minLen0 + 1.5f,
+                $"Expected short near-inlet paths to lengthen with PathBalanceWeight=0.85 ({minLenHigh:F2} vs {minLen0:F2}).");
+            Assert.True(dpStdHigh < dpStd0,
+                $"Expected lower 1D pressure-drop variance with PathBalanceWeight=0.85 ({dpStdHigh:F1} vs {dpStd0:F1}).");
+            Assert.True(maxLenHigh <= maxLen0 + 10.0f,
+                $"Expected long far-side paths not to be artificially lengthened ({maxLenHigh:F2} vs {maxLen0:F2}).");
+
+            // 5. HydraulicBalanceGain & ResidualThroatTilt modulate terminal radii
             var noBal = StatorCoolingRingVascularEngine.BuildVascularNetwork(
                 StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["HydraulicBalanceGain"] = 0.0f, ["ResidualThroatTilt"] = 0.0f }), targets);
             var fullBal = StatorCoolingRingVascularEngine.BuildVascularNetwork(
@@ -197,134 +238,105 @@ namespace FluidForge.Tests
                 StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["HydraulicBalanceGain"] = 1.0f, ["ResidualThroatTilt"] = 0.25f }), targets);
 
             Assert.All(noBal.Paths, p => Assert.Equal(1.0f, p.BalanceFactor, 5));
-            float farBalRadius = fullBal.Paths[0].FluidRadii[38];   // 15 deg (far)
-            float nearBalRadius = fullBal.Paths[5].FluidRadii[38];  // 165 deg (near inlet)
+            float farBalRadius = SampleTerminalEdgeMidRadius(fullBal, outletIndex: 0);   // 15 deg (far)
+            float nearBalRadius = SampleTerminalEdgeMidRadius(fullBal, outletIndex: 5);  // 165 deg (near inlet)
             Assert.True(farBalRadius > nearBalRadius,
                 $"Expected larger terminal radius on long far-side path ({farBalRadius}) than short near-inlet path ({nearBalRadius}).");
 
-            float farTiltRadius = tilted.Paths[0].FluidRadii[38];
+            float farTiltRadius = SampleTerminalEdgeMidRadius(tilted, outletIndex: 0);
             Assert.NotEqual(farBalRadius, farTiltRadius);
-
-            // 5. ClosedLoop preview configuration must form an arched far-side loop without cutting into rotor bore
-            var closedLoopPreview = new Dictionary<string, float>(mid)
-            {
-                ["BundlingStrength"] = 0.78f,
-                ["BundlingRangeMm"] = 26.0f,
-                ["SplitReleaseBias"] = 0.30f,
-                ["UpperLowerSplitBias"] = 0.05f,
-                ["FarSideLoopAttraction"] = 1.0f,
-                ["ObstacleOverpassBias"] = 0.85f
-            };
-            StatorCoolingRingParams closedP = StatorCoolingRingParams.Read(closedLoopPreview);
-            VascularNetwork closedNet = StatorCoolingRingVascularEngine.BuildVascularNetwork(closedP, targets);
-            StatorCoolingRingPackagingReport closedRep = StatorCoolingRingVascularEngine.EvaluateAnalyticalPackaging(closedNet, closedP, targets);
-            _output.WriteLine(
-                $"ClosedLoop: Inner={closedRep.InnerRadiusMm:F2}, Outer={closedRep.OuterRadiusMm:F2}, " +
-                $"Height={closedRep.TotalHeightMm:F2}, BoltClr={closedRep.MinBoltClearanceMm:F2}, ObsClr={closedRep.MinObstacleClearanceMm:F2}, " +
-                $"MinR={closedRep.MinBranchRadiusMm:F2}, Slivers={closedRep.SliverGapCount}, Feasible={closedRep.IsFeasible}");
-            Assert.True(closedRep.IsFeasible, $"ClosedLoop preview should be feasible, got {closedRep}");
-            Assert.True(closedRep.InnerRadiusMm >= targets.MinInnerRadiusMm);
         }
 
         [Fact]
-        public void OpenDendriticTree_And_All_Showcase_Morphologies_Keep_SW24_Hex_Zone_Clear()
+        public void Showcase_Morphologies_Satisfy_All_Hard_V4_Invariants_And_Keep_SW24_Clear()
         {
             ProjectConfig project = LoadProjectConfig();
             StatorCoolingRingTargets targets = StatorCoolingRingTargets.FromProject(project);
 
-            var morphologies = new (string Name, bool RequireZeroSlivers, Dictionary<string, float> Params)[]
+            var morphologies = new (string Name, Dictionary<string, float> Params)[]
             {
-                ("Base", true, new Dictionary<string, float>(project.BaseParameters)),
-                ("HighBundling_Asym4_8", true, new Dictionary<string, float>(project.BaseParameters)
+                ("Base", new Dictionary<string, float>(project.BaseParameters)),
+                ("HighBundling_Asym4_8", new Dictionary<string, float>(project.BaseParameters)
                 {
-                    ["BundlingStrength"] = 0.96f,
-                    ["BundlingRangeMm"] = 30.0f,
-                    ["SplitReleaseBias"] = 0.24f,
-                    ["UpperLowerSplitBias"] = 0.55f,
-                    ["FarSideLoopAttraction"] = 0.05f,
+                    ["BranchingAlpha"] = 0.25f,
+                    ["UpperLowerSplitBias"] = 0.52f,
+                    ["TargetBranchAngleDeg"] = 36.0f,
                     ["MurrayExponent"] = 2.30f
                 }),
-                ("OpenDendriticTree", true, new Dictionary<string, float>(project.BaseParameters)
+                ("DirectShortPaths_AlphaHigh", new Dictionary<string, float>(project.BaseParameters)
                 {
-                    ["BundlingStrength"] = 0.12f,
-                    ["BundlingRangeMm"] = 11.0f,
-                    ["SplitReleaseBias"] = 0.64f,
-                    ["UpperLowerSplitBias"] = 0.00f,
-                    ["FarSideLoopAttraction"] = 0.00f,
-                    ["ElevationTiltMm"] = 8.0f,
-                    ["HydraulicBalanceGain"] = 0.90f
+                    ["BranchingAlpha"] = 0.92f,
+                    ["PathBalanceWeight"] = 0.00f,
+                    ["UpperLowerSplitBias"] = 0.28f,
+                    ["TargetBranchAngleDeg"] = 44.0f
                 }),
-                ("ClosedLoop", false, new Dictionary<string, float>(project.BaseParameters)
+                ("BalancedLongShort_BetaHigh", new Dictionary<string, float>(project.BaseParameters)
                 {
-                    ["BundlingStrength"] = 0.78f,
-                    ["BundlingRangeMm"] = 26.0f,
-                    ["SplitReleaseBias"] = 0.30f,
-                    ["UpperLowerSplitBias"] = 0.05f,
-                    ["FarSideLoopAttraction"] = 1.00f,
-                    ["ObstacleOverpassBias"] = 0.85f
+                    ["PathBalanceWeight"] = 0.85f,
+                    ["BranchingAlpha"] = 0.65f,
+                    ["HydraulicBalanceGain"] = 0.80f
                 })
             };
 
-            foreach (var (name, requireZeroSlivers, prms) in morphologies)
+            foreach (var (name, prms) in morphologies)
             {
                 StatorCoolingRingParams p = StatorCoolingRingParams.Read(prms);
                 VascularNetwork net = StatorCoolingRingVascularEngine.BuildVascularNetwork(p, targets);
                 StatorCoolingRingPackagingReport rep =
                     StatorCoolingRingVascularEngine.EvaluateAnalyticalPackaging(net, p, targets);
 
-                float minBackWallX = float.MaxValue;
-                foreach (VascularPath path in net.Paths)
-                {
-                    float totalLen = MathF.Max(1e-6f, path.PathLengthMm);
-                    float accum = 0f;
-                    for (int s = 0; s < path.Points.Count; s++)
-                    {
-                        if (s > 0)
-                            accum += Vector3.Distance(path.Points[s], path.Points[s - 1]);
-                        if (s < 3)
-                            continue;
-
-                        Vector3 center = path.Points[s];
-                        float dy = center.Y;
-                        float dz = center.Z - StatorCoolingRingConstants.DefaultInletZMm;
-                        float rInletAxis = MathF.Sqrt(dy * dy + dz * dz);
-                        if (rInletAxis <= 4.0f)
-                            continue;
-
-                        float u = accum / totalLen;
-                        float rFluid = path.FluidRadii[s];
-                        float wall = StatorCoolingRingVascularEngine.EvaluateLocalWallThicknessMm(rFluid, targets);
-                        Vector3 tangent = EstimateTangent(path.Points, s);
-                        float endFade = StatorCoolingRingVascularEngine.EvaluateEndCircularFade(u);
-                        float rBackX = StatorCoolingRingVascularEngine.EvaluateTeardropCrossSectionRadius(
-                            rFluid, p.CrossSectionAspect, -Vector3.UnitX, tangent, endFade) + wall;
-                        minBackWallX = MathF.Min(minBackWallX, center.X - rBackX);
-                    }
-                }
+                float minBackWallX = ComputeMinBackWallX(net, p, targets);
 
                 _output.WriteLine(
-                    $"{name} ({net.UpperCount}/{net.LowerCount}): Feasible={rep.IsFeasible}, Slivers={rep.SliverGapCount}, MinGap={rep.MinUnbundledGapMm:F2}, " +
+                    $"{name} ({net.UpperCount}/{net.LowerCount}): Feasible={rep.IsFeasible}, SelfInt={rep.SelfIntersectionCount}, " +
+                    $"CrossMerge={rep.UnintendedCrossOrMergeCount}, Slivers={rep.SliverGapCount}, MinGap={rep.MinUnbundledGapMm:F2}, " +
+                    $"MinBendRatio={rep.MinBendRadiusRatio:F2}, YAngle=[{rep.MinBifurcationAngleDeg:F1}..{rep.MaxBifurcationAngleDeg:F1}], " +
                     $"Inner={rep.InnerRadiusMm:F2}, Outer={rep.OuterRadiusMm:F2}, Height={rep.TotalHeightMm:F2}, " +
                     $"BoltClr={rep.MinBoltClearanceMm:F2}, ObsClr={rep.MinObstacleClearanceMm:F2}, MinBackWallX={minBackWallX:F2}");
 
+                if (rep.UnintendedCrossOrMergeCount > 0 || rep.SliverGapCount > 0)
+                    DumpCloseEdgePairs(net, p, targets);
+                if (rep.MinBendRadiusRatio < 1.15f)
+                {
+                    foreach (VascularTreeEdge e in net.Tree.Edges)
+                    {
+                        float refD = 2.0f * e.MurrayRadiusMm;
+                        for (int k = 1; k < e.Points.Count - 1; k++)
+                        {
+                            Vector3 u = e.Points[k] - e.Points[k - 1];
+                            Vector3 v = e.Points[k + 1] - e.Points[k];
+                            Vector3 w = e.Points[k + 1] - e.Points[k - 1];
+                            float cl = Vector3.Cross(u, v).Length();
+                            float rc = cl > 1e-6f ? (u.Length() * v.Length() * w.Length()) / (2f * cl) : 100f;
+                            if (rc / refD < 1.15f)
+                                _output.WriteLine($"  LOW BEND edge={e.Id} (P={e.ParentNodeId}->C={e.ChildNodeId}, n={e.Points.Count}) k={k}: rc/D={rc / refD:F3}, lu={u.Length():F2}, lv={v.Length():F2}");
+                        }
+                    }
+                }
+
                 Assert.True(rep.IsFeasible, $"{name} should be feasible, got {rep}");
+                Assert.Equal(0, rep.SelfIntersectionCount);
+                Assert.Equal(0, rep.UnintendedCrossOrMergeCount);
+                Assert.Equal(0, rep.SliverGapCount);
                 Assert.True(rep.MinUnbundledGapMm >= 1.5f,
                     $"{name} MinUnbundledGapMm={rep.MinUnbundledGapMm:F2} < 1.5 mm.");
-                if (requireZeroSlivers)
-                    Assert.Equal(0, rep.SliverGapCount);
+                Assert.True(rep.MinBendRadiusRatio >= 1.15f,
+                    $"{name} MinBendRadiusRatio={rep.MinBendRadiusRatio:F2} < 1.15.");
+                Assert.True(rep.MinBifurcationAngleDeg >= 20.0f && rep.MaxBifurcationAngleDeg <= 72.0f,
+                    $"{name} YAngle=[{rep.MinBifurcationAngleDeg:F1}..{rep.MaxBifurcationAngleDeg:F1}] out of [20, 72] deg.");
                 Assert.True(minBackWallX >= -94.5f,
                     $"{name} intruded SW-24 hex zone: min(center.X - rBackX) = {minBackWallX:F2} mm < -94.5 mm.");
             }
         }
 
         [Fact]
-        public void DesignSpace14D_RandomSample_Achieves_High_Feasibility()
+        public void DesignSpace13D_Random200Sample_Achieves_High_Feasibility_With_Zero_Intersections()
         {
             ProjectConfig project = LoadProjectConfig();
             StatorCoolingRingTargets targets = StatorCoolingRingTargets.FromProject(project);
             var rng = new Random(42);
 
-            const int SampleCount = 100;
+            const int SampleCount = 200;
             int feasibleCount = 0;
             int innerFails = 0;
             int outerFails = 0;
@@ -332,6 +344,8 @@ namespace FluidForge.Tests
             int boltFails = 0;
             int obsFails = 0;
             int minRFails = 0;
+            int selfIntFails = 0;
+            int crossMergeFails = 0;
 
             for (int k = 0; k < SampleCount; k++)
             {
@@ -341,27 +355,36 @@ namespace FluidForge.Tests
 
                 StatorCoolingRingPackagingReport rep =
                     StatorCoolingRingVascularEngine.EvaluateAnalyticalPackaging(prms, project);
-                if (rep.IsFeasible) feasibleCount++;
+                if (rep.IsFeasible)
+                {
+                    feasibleCount++;
+                    Assert.Equal(0, rep.SelfIntersectionCount);
+                    Assert.Equal(0, rep.UnintendedCrossOrMergeCount);
+                }
                 if (rep.InnerRadiusMm < targets.MinInnerRadiusMm) innerFails++;
                 if (rep.OuterRadiusMm > targets.MaxOuterRadiusMm) outerFails++;
                 if (rep.TotalHeightMm > targets.MaxTotalHeightMm) heightFails++;
                 if (rep.MinBoltClearanceMm < targets.MinRequiredBoltClearanceMm) boltFails++;
                 if (rep.MinObstacleClearanceMm < targets.MinRequiredObstacleClearanceMm) obsFails++;
                 if (rep.MinBranchRadiusMm < targets.MinBranchRadiusMm) minRFails++;
+                if (rep.SelfIntersectionCount > 0) selfIntFails++;
+                if (rep.UnintendedCrossOrMergeCount > 0) crossMergeFails++;
             }
 
+            float pct = 100.0f * feasibleCount / SampleCount;
             _output.WriteLine(
-                $"100-Sample 14D Box Feasibility: {feasibleCount}/{SampleCount} ({feasibleCount}%) | " +
-                $"Fails: Inner={innerFails}, Outer={outerFails}, Height={heightFails}, Bolt={boltFails}, Obs={obsFails}, MinR={minRFails}");
-            Assert.True(feasibleCount >= 70, $"Expected >= 70% 14D feasibility, got {feasibleCount}%.");
+                $"FEASIBILITY-200 13D Box: {feasibleCount}/{SampleCount} ({pct:F1}%) | " +
+                $"Fails: Inner={innerFails}, Outer={outerFails}, Height={heightFails}, Bolt={boltFails}, Obs={obsFails}, MinR={minRFails}, " +
+                $"SelfInt={selfIntFails}, CrossMerge={crossMergeFails}");
+            Assert.True(pct >= 85.0f, $"Expected >= 85% 13D feasibility, got {pct:F1}%.");
         }
 
         [Fact]
-        public void All_14_Parameters_Induce_NonZero_Geometry_Sensitivity_Around_Mid()
+        public void All_13_Parameters_Induce_NonZero_Geometry_Sensitivity_Around_Mid()
         {
             ProjectConfig project = LoadProjectConfig();
-            Assert.Equal(14, StatorCoolingRingParams.ParameterNames.Length);
-            Assert.Equal(14, project.ParameterBounds.Count);
+            Assert.Equal(13, StatorCoolingRingParams.ParameterNames.Length);
+            Assert.Equal(13, project.ParameterBounds.Count);
 
             StatorCoolingRingTargets targets = StatorCoolingRingTargets.FromProject(project);
             Dictionary<string, float> mid = BuildMidParameters(project);
@@ -389,21 +412,22 @@ namespace FluidForge.Tests
                 float maxRadiusDelta = 0f;
                 float maxTeardropDelta = 0f;
 
-                for (int i = 0; i < netPlus.Paths.Count; i++)
+                for (int e = 0; e < Math.Min(netPlus.Tree.Edges.Count, netMinus.Tree.Edges.Count); e++)
                 {
-                    VascularPath a = netPlus.Paths[i];
-                    VascularPath b = netMinus.Paths[i];
-                    for (int s = 0; s < a.Points.Count; s++)
+                    VascularTreeEdge a = netPlus.Tree.Edges[e];
+                    VascularTreeEdge b = netMinus.Tree.Edges[e];
+                    int count = Math.Min(a.Points.Count, b.Points.Count);
+                    for (int s = 0; s < count; s++)
                     {
                         maxPointDelta = MathF.Max(maxPointDelta, Vector3.Distance(a.Points[s], b.Points[s]));
-                        maxRadiusDelta = MathF.Max(maxRadiusDelta, MathF.Abs(a.FluidRadii[s] - b.FluidRadii[s]));
+                        maxRadiusDelta = MathF.Max(maxRadiusDelta, MathF.Abs(a.Radii[s] - b.Radii[s]));
 
                         Vector3 tanA = EstimateTangent(a.Points, s);
                         Vector3 tanB = EstimateTangent(b.Points, s);
                         float tdA = StatorCoolingRingVascularEngine.EvaluateTeardropCrossSectionRadius(
-                            a.FluidRadii[s], pPlus.CrossSectionAspect, Vector3.UnitZ, tanA, 1.0f);
+                            a.Radii[s], pPlus.CrossSectionAspect, Vector3.UnitZ, tanA, 1.0f);
                         float tdB = StatorCoolingRingVascularEngine.EvaluateTeardropCrossSectionRadius(
-                            b.FluidRadii[s], pMinus.CrossSectionAspect, Vector3.UnitZ, tanB, 1.0f);
+                            b.Radii[s], pMinus.CrossSectionAspect, Vector3.UnitZ, tanB, 1.0f);
                         maxTeardropDelta = MathF.Max(maxTeardropDelta, MathF.Abs(tdA - tdB));
                     }
                 }
@@ -426,7 +450,7 @@ namespace FluidForge.Tests
             var oversizedScale = new Dictionary<string, float>(mid)
             {
                 ["BaseChannelScale"] = 6.50f,
-                ["BundlingStrength"] = 0.95f
+                ["BranchingAlpha"] = 0.25f
             };
             StatorCoolingRingPackagingReport scaleReport =
                 StatorCoolingRingGeometryGenerator.EvaluateAnalyticalPackaging(oversizedScale, project);
@@ -441,7 +465,7 @@ namespace FluidForge.Tests
             {
                 ["ElevationBaseMm"] = 68.0f,
                 ["ElevationTiltMm"] = 20.0f,
-                ["PathStiffness"] = 0.85f
+                ["BaseChannelScale"] = 5.50f
             };
             StatorCoolingRingPackagingReport tallReport =
                 StatorCoolingRingGeometryGenerator.EvaluateAnalyticalPackaging(tooTall, project);
@@ -453,8 +477,7 @@ namespace FluidForge.Tests
             var boltViolation = new Dictionary<string, float>(mid)
             {
                 ["BaseChannelScale"] = 5.50f,
-                ["ElevationBaseMm"] = 24.0f,
-                ["PathStiffness"] = 0.85f
+                ["ElevationBaseMm"] = 24.0f
             };
             StatorCoolingRingPackagingReport boltReport =
                 StatorCoolingRingGeometryGenerator.EvaluateAnalyticalPackaging(boltViolation, project);
@@ -468,8 +491,7 @@ namespace FluidForge.Tests
                 ["ElevationBaseMm"] = 12.0f,
                 ["ElevationTiltMm"] = -6.0f,
                 ["ObstacleOverpassBias"] = -2.5f,
-                ["BaseChannelScale"] = 3.40f,
-                ["PathStiffness"] = 0.85f
+                ["BaseChannelScale"] = 3.80f
             };
             StatorCoolingRingPackagingReport obsReport =
                 StatorCoolingRingGeometryGenerator.EvaluateAnalyticalPackaging(obstacleViolation, project);
@@ -743,11 +765,11 @@ namespace FluidForge.Tests
         }
 
         [Fact]
-        public void ConfigFiles_And_ProjectWiring_Match_V3_Specification()
+        public void ConfigFiles_And_ProjectWiring_Match_V4_Specification()
         {
             ProjectConfig project = LoadProjectConfig();
-            Assert.Equal(14, project.BaseParameters.Count);
-            Assert.Equal(14, project.ParameterBounds.Count);
+            Assert.Equal(13, project.BaseParameters.Count);
+            Assert.Equal(13, project.ParameterBounds.Count);
             Assert.Empty(project.DimensionalParameters);
             foreach (string name in StatorCoolingRingParams.ParameterNames)
             {
@@ -817,43 +839,165 @@ namespace FluidForge.Tests
             }
         }
 
-        private static float MinBridgeWindowDistance(VascularNetwork net)
+        private void DumpCloseEdgePairs(VascularNetwork net, StatorCoolingRingParams p, StatorCoolingRingTargets targets)
         {
-            VascularPath up = net.Paths[net.UpperBoundaryPathIndex];
-            VascularPath lo = net.Paths[net.LowerBoundaryPathIndex];
-            float minDist = float.MaxValue;
-            for (int s = 34; s <= 43; s++)
+            var tree = net.Tree;
+            int n = tree.Edges.Count;
+            var arcs = new float[n][];
+            var lens = new float[n];
+            for (int i = 0; i < n; i++)
             {
-                for (int t = 34; t <= 43; t++)
-                    minDist = MathF.Min(minDist, Vector3.Distance(up.Points[s], lo.Points[t]));
+                var pts = tree.Edges[i].Points;
+                arcs[i] = new float[pts.Count];
+                float t = 0f;
+                for (int k = 1; k < pts.Count; k++) { t += Vector3.Distance(pts[k], pts[k - 1]); arcs[i][k] = t; }
+                lens[i] = t;
             }
-            return minDist;
-        }
-
-        private static float MaxBridgeWindowKeff(VascularNetwork net)
-        {
-            VascularPath up = net.Paths[net.UpperBoundaryPathIndex];
-            VascularPath lo = net.Paths[net.LowerBoundaryPathIndex];
-            float maxK = 0f;
-            for (int s = 34; s <= 43; s++)
+            for (int i = 0; i < n; i++)
             {
-                Vector3 tUp = EstimateTangent(up.Points, s);
-                float dMin = float.MaxValue;
-                int bestT = s;
-                for (int t = 34; t <= 43; t++)
+                var ea = tree.Edges[i];
+                float minBendArc = MathF.PI * MathF.Max(p.MinBendRadiusRatio * 2f * ea.MurrayRadiusMm, ea.MurrayRadiusMm + StatorCoolingRingVascularEngine.EvaluateLocalWallThicknessMm(ea.MurrayRadiusMm, targets)) + 2f;
+                for (int sa = 0; sa < ea.Points.Count - 1; sa++)
                 {
-                    float d = Vector3.Distance(up.Points[s], lo.Points[t]);
-                    if (d < dMin)
+                    float aA = 0.5f * (arcs[i][sa] + arcs[i][sa + 1]);
+                    for (int sb = sa + 2; sb < ea.Points.Count - 1; sb++)
                     {
-                        dMin = d;
-                        bestT = t;
+                        float aB = 0.5f * (arcs[i][sb] + arcs[i][sb + 1]);
+                        if (aB - aA <= minBendArc) continue;
+                        float d = SegmentDistTest(ea.Points[sa], ea.Points[sa + 1], ea.Points[sb], ea.Points[sb + 1]);
+                        float fg = d - 0.5f * (ea.Radii[sa] + ea.Radii[sa + 1]) - 0.5f * (ea.Radii[sb] + ea.Radii[sb + 1]);
+                        if (fg < 2.0f)
+                        {
+                            _output.WriteLine($"  SELF e{i}({ea.ParentNodeId}->{ea.ChildNodeId}, n={ea.Points.Count})[{sa} vs {sb}]: fg={fg:F2}, arc={aB - aA:F1}>{minBendArc:F1}");
+                            for (int kk = Math.Max(0, sa - 1); kk < ea.Points.Count; kk++)
+                                _output.WriteLine($"    pt[{kk}]={ea.Points[kk]}");
+                        }
                     }
                 }
-                Vector3 tLo = EstimateTangent(lo.Points, bestT);
-                if (dMin < 4.5f && Vector3.Dot(tUp, tLo) < 0.25f)
-                    maxK = MathF.Max(maxK, up.LocalMultiplicity[s]);
+                for (int j = i + 1; j < n; j++)
+                {
+                    var eb = tree.Edges[j];
+                    bool shareParent = ea.ParentNodeId == eb.ParentNodeId;
+                    bool pcAB = ea.ChildNodeId == eb.ParentNodeId;
+                    bool pcBA = eb.ChildNodeId == ea.ParentNodeId;
+                    float crotch = 0f;
+                    if (shareParent)
+                    {
+                        float wA = StatorCoolingRingVascularEngine.EvaluateLocalWallThicknessMm(ea.MurrayRadiusMm, targets);
+                        float wB = StatorCoolingRingVascularEngine.EvaluateLocalWallThicknessMm(eb.MurrayRadiusMm, targets);
+                        float aDeg = MathF.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(ea.Points[1] - ea.Points[0]), Vector3.Normalize(eb.Points[1] - eb.Points[0])), -1f, 1f)) * 180f / MathF.PI;
+                        float eff = MathF.Max(20f, MathF.Min(Math.Clamp(p.TargetBranchAngleDeg, 22f, 68f), aDeg));
+                        crotch = (ea.MurrayRadiusMm + wA + eb.MurrayRadiusMm + wB + 2.5f) / MathF.Max(0.25f, 2f * MathF.Sin(0.5f * eff * MathF.PI / 180f));
+                    }
+                    for (int sa = 0; sa < ea.Points.Count - 1; sa++)
+                    {
+                        float aA = 0.5f * (arcs[i][sa] + arcs[i][sa + 1]);
+                        for (int sb = 0; sb < eb.Points.Count - 1; sb++)
+                        {
+                            float aB = 0.5f * (arcs[j][sb] + arcs[j][sb + 1]);
+                            if (shareParent && MathF.Max(aA, aB) <= crotch) continue;
+                            if (pcAB && (lens[i] - aA + aB) <= MathF.PI * MathF.Max(ea.MurrayRadiusMm + StatorCoolingRingVascularEngine.EvaluateLocalWallThicknessMm(ea.MurrayRadiusMm, targets), 5f)) continue;
+                            if (pcBA && (aA + lens[j] - aB) <= MathF.PI * MathF.Max(eb.MurrayRadiusMm + StatorCoolingRingVascularEngine.EvaluateLocalWallThicknessMm(eb.MurrayRadiusMm, targets), 5f)) continue;
+                            float d = SegmentDistTest(ea.Points[sa], ea.Points[sa + 1], eb.Points[sb], eb.Points[sb + 1]);
+                            float fg = d - 0.5f * (ea.Radii[sa] + ea.Radii[sa + 1]) - 0.5f * (eb.Radii[sb] + eb.Radii[sb + 1]);
+                            if (fg < 2.0f)
+                                _output.WriteLine($"  PAIR e{i}({ea.ParentNodeId}->{ea.ChildNodeId})[{sa}] vs e{j}({eb.ParentNodeId}->{eb.ChildNodeId})[{sb}]: fg={fg:F2}, shareP={shareParent}, pc={pcAB || pcBA}, aA={aA:F1}, aB={aB:F1}, crotch={crotch:F1}");
+                        }
+                    }
+                }
             }
-            return maxK;
+        }
+
+        private static float SegmentDistTest(Vector3 p1, Vector3 q1, Vector3 p2, Vector3 q2)
+        {
+            Vector3 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
+            float a = Vector3.Dot(d1, d1), e = Vector3.Dot(d2, d2), f = Vector3.Dot(d2, r);
+            float s = 0f, t = 0f;
+            if (a > 1e-8f && e > 1e-8f)
+            {
+                float c = Vector3.Dot(d1, r), b = Vector3.Dot(d1, d2), denom = a * e - b * b;
+                s = denom != 0f ? Math.Clamp((b * f - c * e) / denom, 0f, 1f) : 0f;
+                t = (b * s + f) / e;
+                if (t < 0f) { t = 0f; s = Math.Clamp(-c / a, 0f, 1f); }
+                else if (t > 1f) { t = 1f; s = Math.Clamp((b - c) / a, 0f, 1f); }
+            }
+            return Vector3.Distance(p1 + s * d1, p2 + t * d2);
+        }
+
+        private static float ComputeMeanBifurcationAngle(VascularNetwork net)
+        {
+            float sum = 0f;
+            int count = 0;
+            foreach (VascularTreeNode node in net.Tree.Nodes)
+            {
+                if (node.Kind != VascularTreeNodeKind.Bifurcation || node.ChildEdgeIds.Count < 2) continue;
+                VascularTreeEdge c1 = net.Tree.Edges[node.ChildEdgeIds[0]];
+                VascularTreeEdge c2 = net.Tree.Edges[node.ChildEdgeIds[1]];
+                Vector3 t1 = Vector3.Normalize(c1.Points[1] - c1.Points[0]);
+                Vector3 t2 = Vector3.Normalize(c2.Points[1] - c2.Points[0]);
+                sum += MathF.Acos(Math.Clamp(Vector3.Dot(t1, t2), -1f, 1f)) * (180.0f / MathF.PI);
+                count++;
+            }
+            return count > 0 ? sum / count : 0f;
+        }
+
+        private static float ComputeArcLengthWeightedMeanMultiplicity(VascularNetwork net)
+        {
+            double weightedSum = 0.0;
+            double totalLen = 0.0;
+            foreach (VascularPath path in net.Paths)
+            {
+                for (int k = 1; k < path.Points.Count; k++)
+                {
+                    float ds = Vector3.Distance(path.Points[k], path.Points[k - 1]);
+                    float mult = 0.5f * (path.LocalMultiplicity[k - 1] + path.LocalMultiplicity[k]);
+                    weightedSum += ds * mult;
+                    totalLen += ds;
+                }
+            }
+            return totalLen > 1e-6 ? (float)(weightedSum / totalLen) : 0f;
+        }
+
+        private static float SampleTerminalEdgeMidRadius(VascularNetwork net, int outletIndex)
+        {
+            VascularTreeNode term = net.Tree.Nodes.Single(n => n.Kind == VascularTreeNodeKind.OutletTerminal && n.OutletIndex == outletIndex);
+            VascularTreeEdge edge = net.Tree.Edges[term.ParentEdgeId];
+            return edge.Radii[edge.Radii.Count / 2];
+        }
+
+        private static float ComputeStdDev(IEnumerable<float> values)
+        {
+            var list = values.ToList();
+            if (list.Count == 0) return 0f;
+            float mean = list.Average();
+            float sumSq = list.Sum(v => (v - mean) * (v - mean));
+            return MathF.Sqrt(sumSq / list.Count);
+        }
+
+        private static float ComputeMinBackWallX(VascularNetwork net, StatorCoolingRingParams p, StatorCoolingRingTargets targets)
+        {
+            float minBackWallX = float.MaxValue;
+            foreach (VascularTreeEdge edge in net.Tree.Edges)
+            {
+                for (int s = 0; s < edge.Points.Count; s++)
+                {
+                    Vector3 center = edge.Points[s];
+                    float dy = center.Y;
+                    float dz = center.Z - StatorCoolingRingConstants.DefaultInletZMm;
+                    float rInletAxis = MathF.Sqrt(dy * dy + dz * dz);
+                    if (edge.Id == 0 && rInletAxis <= 4.0f)
+                        continue;
+
+                    float rFluid = edge.Radii[s];
+                    float wall = StatorCoolingRingVascularEngine.EvaluateLocalWallThicknessMm(rFluid, targets);
+                    Vector3 tangent = EstimateTangent(edge.Points, s);
+                    float endFade = edge.EndCircularFades[s];
+                    float rBackX = StatorCoolingRingVascularEngine.EvaluateTeardropCrossSectionRadius(
+                        rFluid, p.CrossSectionAspect, -Vector3.UnitX, tangent, endFade) + wall;
+                    minBackWallX = MathF.Min(minBackWallX, center.X - rBackX);
+                }
+            }
+            return minBackWallX;
         }
 
         private static void ValidateRibSegments(

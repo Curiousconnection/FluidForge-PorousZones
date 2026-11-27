@@ -12,6 +12,9 @@ namespace FluidForge.Projects.StatorCoolingRing
     {
         public const float DefaultMinFluidVolumeMm3 = 1000.0f;
 
+        /// <summary>Minimum homotopy fraction for a repair-stage-4 projection to be simulated (plan section 10).</summary>
+        public const float MinAcceptedHomotopyT = 0.5f;
+
         /// <inheritdoc />
         public IReadOnlyList<ConstraintEvaluation> EvaluateGeometryConstraints(ModelRecord record, ProjectConfig project)
         {
@@ -20,28 +23,28 @@ namespace FluidForge.Projects.StatorCoolingRing
 
             StatorCoolingRingTargets targets = StatorCoolingRingTargets.FromProject(project);
 
-            float innerRadius = ReadMetric(record, "InnerRadiusMm");
-            float outerRadius = ReadMetric(record, "OuterRadiusMm");
-            float totalHeight = ReadMetric(record, "TotalHeightMm");
-            float minBoltClearance = ReadMetric(record, "MinBoltClearanceMm");
-            float minObstacleClearance = ReadMetric(record, "MinObstacleClearanceMm");
-            float minBranchRadius = ReadMetric(record, "MinBranchRadiusMm");
+            // All 17 hard geometry gates come from one definition list (VascularGateEvaluator / VascularQualityLimits).
+            string[] names = VascularGateEvaluator.GateNames;
+            var values = new float[names.Length];
+            bool missingAny = false;
+            for (int i = 0; i < names.Length; i++)
+            {
+                values[i] = ReadMetric(record, names[i]);
+                missingAny |= !float.IsFinite(values[i]);
+            }
 
             // Allow pure-analytical constraint evaluation in tests even when PicoGK metrics weren't populated.
-            if ((!float.IsFinite(innerRadius) || !float.IsFinite(outerRadius) || !float.IsFinite(totalHeight) ||
-                 !float.IsFinite(minBoltClearance) || !float.IsFinite(minObstacleClearance) || !float.IsFinite(minBranchRadius)) &&
-                StatorCoolingRingParams.HasAllParameters(record, project))
+            if (missingAny && StatorCoolingRingParams.HasAllParameters(record, project))
             {
                 Dictionary<string, float> mergedParams = BuildMergedParameters(record, project);
                 StatorCoolingRingPackagingReport report =
                     StatorCoolingRingVascularEngine.EvaluateAnalyticalPackaging(mergedParams, project);
-
-                if (!float.IsFinite(innerRadius)) innerRadius = report.InnerRadiusMm;
-                if (!float.IsFinite(outerRadius)) outerRadius = report.OuterRadiusMm;
-                if (!float.IsFinite(totalHeight)) totalHeight = report.TotalHeightMm;
-                if (!float.IsFinite(minBoltClearance)) minBoltClearance = report.MinBoltClearanceMm;
-                if (!float.IsFinite(minObstacleClearance)) minObstacleClearance = report.MinObstacleClearanceMm;
-                if (!float.IsFinite(minBranchRadius)) minBranchRadius = report.MinBranchRadiusMm;
+                float[] analytical = VascularGateEvaluator.GetValues(report);
+                for (int i = 0; i < names.Length; i++)
+                {
+                    if (!float.IsFinite(values[i]))
+                        values[i] = analytical[i];
+                }
             }
 
             float volume = ReadMetric(record, "Volume");
@@ -49,17 +52,22 @@ namespace FluidForge.Projects.StatorCoolingRing
                 ? mv
                 : DefaultMinFluidVolumeMm3;
 
-            var constraints = new List<ConstraintEvaluation>(9)
+            var constraints = new List<ConstraintEvaluation>(20);
+            foreach (VascularGateResult gate in VascularGateEvaluator.Evaluate(values, targets))
             {
-                ConstraintEvaluation.AtLeast("InnerRadiusMm", innerRadius, targets.MinInnerRadiusMm, isPreSolve: true),
-                ConstraintEvaluation.AtMost("OuterRadiusMm", outerRadius, targets.MaxOuterRadiusMm, isPreSolve: true),
-                ConstraintEvaluation.AtMost("TotalHeightMm", totalHeight, targets.MaxTotalHeightMm, isPreSolve: true),
-                ConstraintEvaluation.AtLeast("MinBoltClearanceMm", minBoltClearance, targets.MinRequiredBoltClearanceMm, isPreSolve: true),
-                ConstraintEvaluation.AtLeast("MinObstacleClearanceMm", minObstacleClearance, targets.MinRequiredObstacleClearanceMm, isPreSolve: true),
-                ConstraintEvaluation.AtLeast("MinBranchRadiusMm", minBranchRadius, targets.MinBranchRadiusMm, isPreSolve: true)
-            };
+                constraints.Add(gate.IsLowerBound
+                    ? ConstraintEvaluation.AtLeast(gate.Name, gate.Value, gate.Limit, isPreSolve: true)
+                    : ConstraintEvaluation.AtMost(gate.Name, gate.Value, gate.Limit, isPreSolve: true));
+            }
             constraints.AddRange(ConstraintEvaluation.InRange(
                 "Volume", volume, minFluidVolume, targets.MaxFluidVolumeMm3, isPreSolve: true));
+
+            // Safety-net projections (repair stage 4) are simulated only if they are a substantially new design
+            // (plan section 10, rule 2a): t >= 0.5, otherwise GeometryInfeasible with continuous margin.
+            float repairStage = ReadMetric(record, "RepairStage");
+            float homotopyT = ReadMetric(record, "HomotopyT");
+            if (float.IsFinite(repairStage) && repairStage >= 4f && float.IsFinite(homotopyT))
+                constraints.Add(ConstraintEvaluation.AtLeast("HomotopyT", homotopyT, MinAcceptedHomotopyT, isPreSolve: true));
 
             float solidVolume = ReadMetric(record, "PrintableSolidVolume");
             if (float.IsFinite(solidVolume) && solidVolume > 0f)

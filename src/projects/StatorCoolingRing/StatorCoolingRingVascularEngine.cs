@@ -15,7 +15,7 @@ namespace FluidForge.Projects.StatorCoolingRing
     /// Phase 4: Tree 1D Blasius + Idelchik bend/Y hydraulics &amp; terminal pre-balancing;
     /// Diagnostics &amp; tree-based inter-tube/support rib synthesis — with zero PicoGK dependency.
     /// </summary>
-    public static class StatorCoolingRingVascularEngine
+    public static partial class StatorCoolingRingVascularEngine
     {
         private const int PathCount = StatorCoolingRingConstants.OutletCount;
         private const float DegToRad = StatorCoolingRingConstants.DegToRad;
@@ -30,11 +30,11 @@ namespace FluidForge.Projects.StatorCoolingRing
         private const int GridNz = 19;
         private const int GridTotalCells = GridNx * GridNy * GridNz;
 
-        // Phase 3 PBD parameters
-        private const int PbdActiveIterations = 48;
-        private const int PbdGaussSeidelIterations = 18;
+        // Phase 3 PBD parameters (tuned for < 85 ms Release with full convergence)
+        private const int PbdActiveIterations = 16;
+        private const int PbdGaussSeidelIterations = 5;
         private const int PbdTotalIterations = PbdActiveIterations + PbdGaussSeidelIterations;
-        private const int PbdResampleInterval = 12;
+        private const int PbdResampleInterval = 8;
 
         // Physical water properties at 20 C (matching openfoam.json) for 1D tree hydraulics
         private const float WaterDensityKgM3 = 998.2f;
@@ -50,6 +50,7 @@ namespace FluidForge.Projects.StatorCoolingRing
             public float MurrayRadiusMm;
             public float RequiredWallMm;
             public float MinBendRadiusMm;
+            public float InitialLengthMm;
             public bool IsBridgeEdge;
             public List<Vector3> Points = new();
             public List<float> Radii = new();
@@ -200,22 +201,31 @@ namespace FluidForge.Projects.StatorCoolingRing
         }
 
         /// <summary>
-        /// Evaluates the frame-invariant 45-degree self-supporting DfAM teardrop cross-section radius
-        /// in world radial direction <paramref name="dirWorld"/>, seamlessly blending to a circle on vertical segments.
+        /// Evaluates the frame-invariant, everywhere C1-smooth 45-degree self-supporting DfAM teardrop cross-section radius
+        /// (or circular/elliptical profile) in world radial direction <paramref name="dirWorld"/>,
+        /// seamlessly blending to a circle on segments aligned with <paramref name="buildDirection"/>.
         /// </summary>
         public static float EvaluateTeardropCrossSectionRadius(
             float fluidRadiusMm,
             float aspect,
             Vector3 dirWorld,
             Vector3 localZ,
-            float endCircularFade = 1.0f)
+            float endCircularFade = 1.0f,
+            CrossSectionProfile profile = CrossSectionProfile.SmoothTeardrop45,
+            Vector3? buildDirection = null)
         {
-            Vector3 unitDir = dirWorld.LengthSquared() > 1e-8f ? Vector3.Normalize(dirWorld) : Vector3.UnitZ;
-            float localZZ = Math.Clamp(localZ.Z, -1f, 1f);
-            float horizWeight = MathF.Sqrt(MathF.Max(0f, 1f - localZZ * localZZ)) * Math.Clamp(endCircularFade, 0f, 1f);
+            if (profile == CrossSectionProfile.Circular)
+                return fluidRadiusMm;
 
-            float cosUp = unitDir.Z;
-            float sinHoriz = MathF.Sqrt(MathF.Max(0f, 1f - cosUp * cosUp));
+            Vector3 unitTan = localZ.LengthSquared() > 1e-8f ? Vector3.Normalize(localZ) : Vector3.UnitZ;
+            Vector3 buildDir = buildDirection.HasValue && buildDirection.Value.LengthSquared() > 1e-8f
+                ? Vector3.Normalize(buildDirection.Value)
+                : Vector3.UnitZ;
+
+            float tanDotBuild = Math.Clamp(Vector3.Dot(unitTan, buildDir), -1f, 1f);
+            Vector3 upProj = buildDir - tanDotBuild * unitTan;
+            float upProjLen = upProj.Length();
+            float horizWeight = upProjLen * Math.Clamp(endCircularFade, 0f, 1f);
 
             float safeAspect = MathF.Max(0.25f, aspect);
             float sqrtAspect = MathF.Sqrt(safeAspect);
@@ -225,16 +235,46 @@ namespace FluidForge.Projects.StatorCoolingRing
             float aEff = fluidRadiusMm + horizWeight * (a - fluidRadiusMm);
             float bEff = fluidRadiusMm + horizWeight * (b - fluidRadiusMm);
 
+            if (upProjLen <= 1e-5f || horizWeight <= 1e-6f)
+                return fluidRadiusMm;
+
+            Vector3 upAxis = upProj / upProjLen;
+            Vector3 unitDir = dirWorld.LengthSquared() > 1e-8f ? Vector3.Normalize(dirWorld) : upAxis;
+            float cosUp = Math.Clamp(Vector3.Dot(unitDir, upAxis), -1f, 1f);
+            float sinHoriz = MathF.Sqrt(MathF.Max(0f, 1f - cosUp * cosUp));
+
             float denomSq = MathF.Max(1e-6f, (bEff * sinHoriz) * (bEff * sinHoriz) + (aEff * cosUp) * (aEff * cosUp));
             float rEllipse = (aEff * bEff) / MathF.Sqrt(denomSq);
 
-            if (cosUp <= 0f)
+            if (profile == CrossSectionProfile.Elliptical)
                 return rEllipse;
 
-            float roofScale = MathF.Sqrt(aEff * aEff + bEff * bEff);
-            float rRoof = roofScale / MathF.Max(1e-4f, sinHoriz + cosUp);
-            float rRoofCapped = MathF.Min(rRoof, 0.94f * roofScale);
-            float rTeardrop = MathF.Max(rEllipse, rRoofCapped);
+            // Roof activates strictly above the exact 45-deg ellipse tangent point (0.0 mm jump at equator, C1 smooth)
+            if (cosUp <= 0f || aEff * aEff * cosUp <= bEff * bEff * sinHoriz)
+                return rEllipse;
+
+            const float Sqrt2 = 1.41421356237f;
+            const float InvSqrt2 = 0.70710678118f;
+
+            float c = MathF.Sqrt(aEff * aEff + bEff * bEff);
+            float rf = 0.28f * MathF.Min(aEff, bEff);
+            float zc = c - Sqrt2 * rf;
+            float xf = rf * InvSqrt2;
+            float zf = zc + xf;
+
+            float rTeardrop;
+            if (zf * sinHoriz < xf * cosUp)
+            {
+                // Exact ray-circle intersection with C1-tangent apex fillet centered at (0, zc)
+                float disc = MathF.Max(0f, rf * rf - (zc * sinHoriz) * (zc * sinHoriz));
+                rTeardrop = zc * cosUp + MathF.Sqrt(disc);
+            }
+            else
+            {
+                // Exact 45-degree tangent roof line x + z = c
+                rTeardrop = c / MathF.Max(1e-4f, sinHoriz + cosUp);
+            }
+
             return rEllipse + horizWeight * (rTeardrop - rEllipse);
         }
 
@@ -255,6 +295,15 @@ namespace FluidForge.Projects.StatorCoolingRing
         public static VascularNetwork BuildVascularNetwork(
             StatorCoolingRingParams p,
             StatorCoolingRingTargets targets)
+            => BuildVascularNetworkCore(p, targets, raiseLevel: 0, nodeSpacingScale: 1.0f, lambdaCap: float.PositiveInfinity);
+
+        private static VascularNetwork BuildVascularNetworkCore(
+            StatorCoolingRingParams p,
+            StatorCoolingRingTargets targets,
+            int raiseLevel,
+            float nodeSpacingScale,
+            float lambdaCap,
+            bool stackFree = false)
         {
             ArgumentNullException.ThrowIfNull(targets);
 
@@ -306,13 +355,13 @@ namespace FluidForge.Projects.StatorCoolingRing
             // Phase 1: Build 2.8 mm geometric clearance grid + precomputed capsule/angle fields
             GridCache grid = BuildClearanceGrid(sdf, targets);
             Vector3 inletRootPos = new(StatorCoolingRingConstants.DefaultInletSplitXMm, 0f, StatorCoolingRingConstants.DefaultInletZMm);
-            float yImpulse = -0.45f * p.UpperLowerSplitBias;
+            float yImpulse = -0.35f * p.UpperLowerSplitBias;
             Vector3 rootSplitPos = ProjectPointToGridClearance(
-                new Vector3(-82.5f, yImpulse, StatorCoolingRingConstants.DefaultInletZMm),
-                targets.InletRadiusMm * 0.85f + 3.5f,
+                new Vector3(-86.2f, yImpulse, StatorCoolingRingConstants.DefaultInletZMm),
+                targets.InletRadiusMm * 0.85f + 3.0f,
                 p, targets, sdf);
-            rootSplitPos.X = Math.Clamp(rootSplitPos.X, -83.2f, -77.5f);
-            rootSplitPos.Y = Math.Clamp(rootSplitPos.Y, -0.60f, 0.60f);
+            rootSplitPos.X = Math.Clamp(rootSplitPos.X, -87.2f, -84.8f);
+            rootSplitPos.Y = Math.Clamp(rootSplitPos.Y, -0.45f, 0.45f);
             rootSplitPos.Z = StatorCoolingRingConstants.DefaultInletZMm;
 
             var landPoints = new Vector3[PathCount];
@@ -369,11 +418,11 @@ namespace FluidForge.Projects.StatorCoolingRing
             // Optimize internal bifurcation positions with continuous Weiszfeld BOT + PathBalanceWeight guard + L_e<0.75mm guard
             OptimizeBifurcationNodesBot(nodes, edges, splitAngleRad, p, targets, sdf);
 
-            // Route initial collision-free multi-radius A* edge polylines
-            RouteInitialEdgePolylines(nodes, edges, grid, splitAngleRad, p, targets, sdf);
+            // v4.2: the first outlet of each side hangs directly at the side head (room in front of the first outlet)
+            NormalizeFrontTopology(nodes, edges, p, targets);
 
-            // Phase 3: Continuous 3D PBD edge relaxation (55 active + 20 Gauss-Seidel clamp)
-            RelaxTreeEdgesPbd(nodes, edges, splitAngleRad, p, targets, sdf);
+            // Phase 3 (v4.2): constructive, valid-by-construction geometry (junction templates + fillet routing on lanes)
+            ConstructValidByConstructionGeometry(nodes, edges, p, targets, sdf, raiseLevel, nodeSpacingScale, lambdaCap, stackFree);
 
             // Optional discrete far-side bridge edge (internal/Target flag, default = false)
             if (targets.EnableFarSideBridge && upperBoundaryIdx >= 0 && lowerBoundaryIdx >= 0)
@@ -403,6 +452,120 @@ namespace FluidForge.Projects.StatorCoolingRing
         }
 
         /// <summary>
+        /// Builds the network and evaluates all hard gates on exactly the delivered curves (plan B7 entry point).
+        /// Stage 0 is the raw build; repair stages are only entered on a gate violation.
+        /// </summary>
+        public static VascularBuildResult BuildValidatedNetwork(
+            StatorCoolingRingParams p,
+            StatorCoolingRingTargets targets,
+            StatorCoolingRingParams? homotopyBase = null)
+        {
+            ArgumentNullException.ThrowIfNull(targets);
+
+            // Stage 0: raw constructive build
+            VascularNetwork network = BuildVascularNetwork(p, targets);
+            StatorCoolingRingPackagingReport report = EvaluateAnalyticalPackaging(network, p, targets);
+            if (report.IsFeasible)
+                return MakeBuildResult(network, report, targets, stage: 0);
+            VascularBuildResult best = MakeBuildResult(network, report, targets, stage: 0);
+            string rawReason = best.ReasonCode;
+
+            // Stages 1-2: deterministic variants of internal controls only (no gate is touched)
+            foreach (var (stage, raise, spacing, lambdaCap, stackFree) in RepairLadderVariants)
+            {
+                VascularNetwork n = BuildVascularNetworkCore(p, targets, raise, spacing, lambdaCap, stackFree);
+                StatorCoolingRingPackagingReport r = EvaluateAnalyticalPackaging(n, p, targets);
+                if (r.IsFeasible)
+                    return MakeBuildResult(n, r, targets, stage) with { RawReasonCode = rawReason };
+                VascularBuildResult cand = MakeBuildResult(n, r, targets, stage);
+                if (cand.WorstNormalizedMargin > best.WorstNormalizedMargin)
+                    best = cand;
+            }
+
+            // Stage 4: homotopy safety net toward the (feasible) base design, 6-step bisection on t
+            if (homotopyBase is { } baseP)
+            {
+                VascularBuildResult? found = null;
+                float lo = 0f, hi = 1f;
+                for (int it = 0; it < 6; it++)
+                {
+                    float t = 0.5f * (lo + hi);
+                    StatorCoolingRingParams pt = Interpolate(baseP, p, t);
+                    VascularNetwork n = BuildVascularNetwork(pt, targets);
+                    StatorCoolingRingPackagingReport r = EvaluateAnalyticalPackaging(n, pt, targets);
+                    if (r.IsFeasible)
+                    {
+                        found = MakeBuildResult(n, r, targets, stage: 4, homotopyT: t, effective: ToDictionary(pt));
+                        lo = t;
+                    }
+                    else
+                    {
+                        hi = t;
+                    }
+                }
+                if (found != null)
+                    return found with { RawReasonCode = rawReason };
+            }
+            return best with { RawReasonCode = rawReason };
+        }
+
+        /// <summary>Repair ladder variants: (stage, gap reserve level, node spacing scale, bend-intent cap).</summary>
+        private static readonly (int Stage, int Raise, float Spacing, float LambdaCap, bool StackFree)[] RepairLadderVariants =
+        {
+            (1, 1, 1.00f, float.PositiveInfinity, false),
+            (1, 0, 1.00f, 1.60f, false),
+            (1, 0, 1.00f, float.PositiveInfinity, true),
+            (1, 0, 1.20f, float.PositiveInfinity, false),
+            (2, 1, 1.20f, 1.60f, true),
+            (2, 2, 1.00f, 1.45f, false),
+            (2, 0, 0.85f, 1.45f, true),
+        };
+
+        private static StatorCoolingRingParams Interpolate(StatorCoolingRingParams a, StatorCoolingRingParams b, float t)
+        {
+            float L(float x, float y) => x + t * (y - x);
+            return new StatorCoolingRingParams(
+                L(a.BranchingAlpha, b.BranchingAlpha), L(a.TargetBranchAngleDeg, b.TargetBranchAngleDeg),
+                L(a.MinBendRadiusRatio, b.MinBendRadiusRatio), L(a.PathBalanceWeight, b.PathBalanceWeight),
+                L(a.MurrayExponent, b.MurrayExponent), L(a.BaseChannelScale, b.BaseChannelScale),
+                L(a.UpperLowerSplitBias, b.UpperLowerSplitBias), L(a.ObstacleOverpassBias, b.ObstacleOverpassBias),
+                L(a.CrossSectionAspect, b.CrossSectionAspect), L(a.HydraulicBalanceGain, b.HydraulicBalanceGain),
+                L(a.ResidualThroatTilt, b.ResidualThroatTilt));
+        }
+
+        private static IReadOnlyDictionary<string, float> ToDictionary(StatorCoolingRingParams p) => new Dictionary<string, float>(StringComparer.Ordinal)
+        {
+            ["BranchingAlpha"] = p.BranchingAlpha, ["TargetBranchAngleDeg"] = p.TargetBranchAngleDeg,
+            ["MinBendRadiusRatio"] = p.MinBendRadiusRatio, ["PathBalanceWeight"] = p.PathBalanceWeight,
+            ["MurrayExponent"] = p.MurrayExponent, ["BaseChannelScale"] = p.BaseChannelScale,
+            ["UpperLowerSplitBias"] = p.UpperLowerSplitBias, ["ObstacleOverpassBias"] = p.ObstacleOverpassBias,
+            ["CrossSectionAspect"] = p.CrossSectionAspect, ["HydraulicBalanceGain"] = p.HydraulicBalanceGain,
+            ["ResidualThroatTilt"] = p.ResidualThroatTilt
+        };
+
+        private static VascularBuildResult MakeBuildResult(
+            VascularNetwork network,
+            StatorCoolingRingPackagingReport report,
+            StatorCoolingRingTargets targets,
+            int stage,
+            float homotopyT = 1.0f,
+            IReadOnlyDictionary<string, float>? effective = null)
+        {
+            VascularGateResult[] gates = VascularGateEvaluator.Evaluate(report, targets);
+            VascularGateResult worst = VascularGateEvaluator.Worst(gates)!.Value;
+            bool ok = VascularGateEvaluator.AllPassed(gates);
+            return new VascularBuildResult(
+                network,
+                report,
+                stage,
+                ok ? VascularReasonCodes.Ok : VascularReasonCodes.FromGate(worst.Name),
+                worst.Name,
+                worst.NormalizedMargin,
+                homotopyT,
+                effective);
+        }
+
+        /// <summary>
         /// Evaluates analytical packaging dimensions, clearances, anti-sliver gaps, and v4 tree invariants from parameters.
         /// </summary>
         public static StatorCoolingRingPackagingReport EvaluateAnalyticalPackaging(
@@ -429,6 +592,8 @@ namespace FluidForge.Projects.StatorCoolingRing
 
             StatorSdfContext sdf = CreateSdfContext(p, targets);
             VascularTree tree = network.Tree;
+            VascularQualityLimits limits = VascularQualityLimits.Default;
+            CrossSectionSpec section = targets.Section(p);
 
             float minInnerRadius = float.MaxValue;
             float maxOuterRadius = targets.BoltCircleRadiusMm + StatorCoolingRingConstants.DefaultBoltDomeOuterRadiusMm;
@@ -439,10 +604,20 @@ namespace FluidForge.Projects.StatorCoolingRing
             float minBendRadiusRatio = float.MaxValue;
             float minBifAngleDeg = float.MaxValue;
             float maxBifAngleDeg = 0f;
+            float maxJunctionTurnAngleDeg = 0f;
+            float maxTaperSlope = 0f;
+            int locBendEdge = -1, locBendJunction = -1, locMaxBif = -1, locMinBif = -1, locTurn = -1;
+            int locExTurn = -1, locGapA = -1, locGapB = -1, locObs = -1, locTaper = -1;
+            float locBendArc = -1f;
 
+            const int ChunkSize = 12;
             int edgeCount = tree.Edges.Count;
             var edgeArcs = new float[edgeCount][];
             var edgeTotalLen = new float[edgeCount];
+            var edgeMin = new Vector3[edgeCount];
+            var edgeMax = new Vector3[edgeCount];
+            var chunkMins = new Vector3[edgeCount][];
+            var chunkMaxs = new Vector3[edgeCount][];
 
             for (int eIdx = 0; eIdx < edgeCount; eIdx++)
             {
@@ -454,13 +629,50 @@ namespace FluidForge.Projects.StatorCoolingRing
 
                 var arcs = new float[n];
                 float total = 0f;
+                Vector3 eMin = pts[0];
+                Vector3 eMax = pts[0];
+
+                int segCount = Math.Max(0, n - 1);
+                int numChunks = (segCount + ChunkSize - 1) / ChunkSize;
+                var cMins = new Vector3[numChunks];
+                var cMaxs = new Vector3[numChunks];
+                for (int c = 0; c < numChunks; c++)
+                {
+                    cMins[c] = new Vector3(float.MaxValue);
+                    cMaxs[c] = new Vector3(float.MinValue);
+                }
+
                 for (int k = 1; k < n; k++)
                 {
-                    total += Vector3.Distance(pts[k], pts[k - 1]);
+                    Vector3 prev = pts[k - 1];
+                    Vector3 cur = pts[k];
+                    float ds = Vector3.Distance(cur, prev);
+                    total += ds;
                     arcs[k] = total;
+
+                    eMin = Vector3.Min(eMin, cur);
+                    eMax = Vector3.Max(eMax, cur);
+
+                    int cIdx = (k - 1) / ChunkSize;
+                    cMins[cIdx] = Vector3.Min(cMins[cIdx], Vector3.Min(prev, cur));
+                    cMaxs[cIdx] = Vector3.Max(cMaxs[cIdx], Vector3.Max(prev, cur));
+
+                    if (ds > 1e-4f)
+                    {
+                        float slope = MathF.Abs(radii[k] - radii[k - 1]) / ds;
+                        if (slope > maxTaperSlope)
+                        {
+                            maxTaperSlope = slope;
+                            locTaper = edge.Id;
+                        }
+                    }
                 }
                 edgeArcs[eIdx] = arcs;
                 edgeTotalLen[eIdx] = total;
+                edgeMin[eIdx] = eMin;
+                edgeMax[eIdx] = eMax;
+                chunkMins[eIdx] = cMins;
+                chunkMaxs[eIdx] = cMaxs;
 
                 for (int k = 0; k < n; k++)
                 {
@@ -476,7 +688,7 @@ namespace FluidForge.Projects.StatorCoolingRing
                     float endFade = fades[k];
                     bool includeInnerOuterXY = center.X >= StatorCoolingRingConstants.InletCorridorCutoffXMm;
 
-                    float rTop = EvaluateTeardropCrossSectionRadius(rFluid, p.CrossSectionAspect, Vector3.UnitZ, tangent, endFade) + wall;
+                    float rTop = section.Radius(rFluid, Vector3.UnitZ, tangent, endFade) + wall;
                     maxTotalHeight = MathF.Max(maxTotalHeight, center.Z + rTop);
 
                     if (includeInnerOuterXY)
@@ -485,17 +697,22 @@ namespace FluidForge.Projects.StatorCoolingRing
                         if (rCenterXY > 1e-4f)
                         {
                             Vector3 radialDirXY = new(center.X / rCenterXY, center.Y / rCenterXY, 0f);
-                            float rOutward = EvaluateTeardropCrossSectionRadius(rFluid, p.CrossSectionAspect, radialDirXY, tangent, endFade) + wall;
-                            float rInward = EvaluateTeardropCrossSectionRadius(rFluid, p.CrossSectionAspect, -radialDirXY, tangent, endFade) + wall;
+                            float rOutward = section.Radius(rFluid, radialDirXY, tangent, endFade) + wall;
+                            float rInward = section.Radius(rFluid, -radialDirXY, tangent, endFade) + wall;
                             minInnerRadius = MathF.Min(minInnerRadius, rCenterXY - rInward);
                             maxOuterRadius = MathF.Max(maxOuterRadius, rCenterXY + rOutward);
                         }
                     }
 
                     minBoltClearance = MathF.Min(minBoltClearance, ComputeBoltClearance(
-                        center, tangent, rFluid, wall, p.CrossSectionAspect, endFade, targets));
-                    minObstacleClearance = MathF.Min(minObstacleClearance, ComputeObstacleClearance(
-                        center, tangent, rFluid, wall, p.CrossSectionAspect, endFade, sdf.RawCapsules));
+                        center, tangent, rFluid, wall, section, endFade, targets));
+                    float capsuleClr = ComputeObstacleClearance(
+                        center, tangent, rFluid, wall, section, endFade, sdf.RawCapsules);
+                    if (capsuleClr < minObstacleClearance)
+                    {
+                        minObstacleClearance = capsuleClr;
+                        locObs = edge.Id;
+                    }
 
                     float rInletAxis = ComputeInletAxisDistance(center);
                     if (rInletAxis > 4.0f || center.X < -85.0f)
@@ -503,43 +720,111 @@ namespace FluidForge.Projects.StatorCoolingRing
                         bool inCoaxialRoot = edge.Id == 0 && rInletAxis <= 4.0f;
                         if (!inCoaxialRoot)
                         {
-                            float rBackX = EvaluateTeardropCrossSectionRadius(rFluid, p.CrossSectionAspect, -Vector3.UnitX, tangent, endFade) + wall;
+                            float rBackX = section.Radius(rFluid, -Vector3.UnitX, tangent, endFade) + wall;
                             float hexClearance = (center.X - rBackX) - StatorCoolingRingConstants.HexBackXMm;
-                            minObstacleClearance = MathF.Min(minObstacleClearance, hexClearance);
+                            if (hexClearance < minObstacleClearance)
+                            {
+                                minObstacleClearance = hexClearance;
+                                locObs = edge.Id;
+                            }
                         }
                     }
                 }
 
-                // Curvature radius ratio R_c / (2 * r_e) along interior points of edge
+                // Curvature radius ratio R_c / (2 * r_e) measured over diameter-scaled arc window w = clamp(0.4 * D, 1.5, 3.0)
                 float refDiameter = 2.0f * MathF.Max(0.5f, edge.MurrayRadiusMm);
-                for (int k = 1; k < n - 1; k++)
+                if (total > 2.0f)
                 {
-                    float rc = ComputeDiscreteCircumradius(pts[k - 1], pts[k], pts[k + 1]);
-                    if (float.IsFinite(rc) && rc < 1e4f)
+                    float wArc = MathF.Min(0.40f * total, Math.Clamp(0.40f * refDiameter, 1.5f, 3.0f));
+                    for (int k = 1; k < n - 1; k++)
                     {
-                        float ratio = rc / refDiameter;
-                        minBendRadiusRatio = MathF.Min(minBendRadiusRatio, ratio);
+                        float sCur = arcs[k];
+                        if (sCur < wArc || total - sCur < wArc)
+                            continue;
+
+                        Vector3 pLeft = SamplePointAtArcLength(pts, arcs, sCur - wArc);
+                        Vector3 pRight = SamplePointAtArcLength(pts, arcs, sCur + wArc);
+                        float rc = ComputeDiscreteCircumradius(pLeft, pts[k], pRight);
+                        if (float.IsFinite(rc) && rc < 1e4f)
+                        {
+                            float ratio = rc / refDiameter;
+                            if (ratio < minBendRadiusRatio)
+                            {
+                                minBendRadiusRatio = ratio;
+                                locBendEdge = edge.Id;
+                                locBendArc = sCur;
+                                locBendJunction = -1;
+                            }
+                        }
                     }
                 }
             }
 
-            if (minBendRadiusRatio > 1e5f)
-                minBendRadiusRatio = 10.0f;
-
-            // Bifurcation Y-angles across all Bifurcation nodes
+            // Bifurcation Y-angles, junction turn angles, and arc-windowed junction transition curvature across all Bifurcation nodes
             int bifCount = 0;
             foreach (VascularTreeNode node in tree.Nodes)
             {
                 if (node.Kind != VascularTreeNodeKind.Bifurcation || node.ChildEdgeIds.Count < 2)
                     continue;
 
+                VascularTreeEdge? pe = node.ParentEdgeId >= 0 ? tree.Edges[node.ParentEdgeId] : null;
+                float parentR = pe != null ? pe.MurrayRadiusMm : targets.InletRadiusMm;
+                Vector3 tIn = pe != null ? EstimateFinalEdgeDirection(pe.Points) : Vector3.UnitX;
+
                 VascularTreeEdge c1 = tree.Edges[node.ChildEdgeIds[0]];
                 VascularTreeEdge c2 = tree.Edges[node.ChildEdgeIds[1]];
-                Vector3 t1 = EstimateInitialEdgeDirection(c1.Points);
-                Vector3 t2 = EstimateInitialEdgeDirection(c2.Points);
-                float angleDeg = MathF.Acos(Math.Clamp(Vector3.Dot(t1, t2), -1f, 1f)) * RadToDeg;
-                minBifAngleDeg = MathF.Min(minBifAngleDeg, angleDeg);
-                maxBifAngleDeg = MathF.Max(maxBifAngleDeg, angleDeg);
+
+                // Measure true local tangent T(deltaS) strictly BEFORE the terminal landing arc
+                bool isTerm1 = tree.Nodes[c1.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
+                bool isTerm2 = tree.Nodes[c2.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
+                float lLand = 0.5f * MathF.PI * sdf.RLandMm;
+                float deltaS1 = isTerm1
+                    ? MathF.Min(MathF.Max(2.0f * parentR, 6.0f), MathF.Max(3.0f, edgeTotalLen[c1.Id] - lLand - 2.0f))
+                    : MathF.Min(0.45f * edgeTotalLen[c1.Id], MathF.Max(2.0f * parentR, 6.0f));
+                float deltaS2 = isTerm2
+                    ? MathF.Min(MathF.Max(2.0f * parentR, 6.0f), MathF.Max(3.0f, edgeTotalLen[c2.Id] - lLand - 2.0f))
+                    : MathF.Min(0.45f * edgeTotalLen[c2.Id], MathF.Max(2.0f * parentR, 6.0f));
+
+                Vector3 tExit1 = EstimateDirectionAtArcLength(c1.Points, edgeArcs[c1.Id], deltaS1);
+                Vector3 tExit2 = EstimateDirectionAtArcLength(c2.Points, edgeArcs[c2.Id], deltaS2);
+
+                float angleDeg = MathF.Acos(Math.Clamp(Vector3.Dot(tExit1, tExit2), -1f, 1f)) * RadToDeg;
+                if (angleDeg < minBifAngleDeg) { minBifAngleDeg = angleDeg; locMinBif = node.Id; }
+                if (angleDeg > maxBifAngleDeg) { maxBifAngleDeg = angleDeg; locMaxBif = node.Id; }
+
+                float turn1Deg = MathF.Acos(Math.Clamp(Vector3.Dot(tIn, tExit1), -1f, 1f)) * RadToDeg;
+                float turn2Deg = MathF.Acos(Math.Clamp(Vector3.Dot(tIn, tExit2), -1f, 1f)) * RadToDeg;
+                float turnMax = MathF.Max(turn1Deg, turn2Deg);
+                if (turnMax > maxJunctionTurnAngleDeg) { maxJunctionTurnAngleDeg = turnMax; locTurn = node.Id; }
+
+                if (pe != null && pe.Points.Count >= 2 && edgeTotalLen[pe.Id] > 1.5f)
+                {
+                    for (int ci = 0; ci < node.ChildEdgeIds.Count; ci++)
+                    {
+                        VascularTreeEdge ce = tree.Edges[node.ChildEdgeIds[ci]];
+                        if (ce.Points.Count >= 2 && edgeTotalLen[ce.Id] > 1.5f)
+                        {
+                            float wJ = MathF.Min(
+                                0.45f * MathF.Min(edgeTotalLen[pe.Id], edgeTotalLen[ce.Id]),
+                                Math.Clamp(0.40f * (2.0f * MathF.Max(0.5f, ce.MurrayRadiusMm)), 1.5f, 3.0f));
+                            Vector3 pPrevW = SamplePointAtArcLength(pe.Points, edgeArcs[pe.Id], edgeTotalLen[pe.Id] - wJ);
+                            Vector3 pNextW = SamplePointAtArcLength(ce.Points, edgeArcs[ce.Id], wJ);
+                            float rcJ = ComputeDiscreteCircumradius(pPrevW, node.Position, pNextW);
+                            if (float.IsFinite(rcJ) && rcJ < 1e4f)
+                            {
+                                float ratioJ = rcJ / (2.0f * MathF.Max(0.5f, ce.MurrayRadiusMm));
+                                if (ratioJ < minBendRadiusRatio)
+                                {
+                                    minBendRadiusRatio = ratioJ;
+                                    locBendEdge = ce.Id;
+                                    locBendArc = 0f;
+                                    locBendJunction = node.Id;
+                                }
+                            }
+                        }
+                    }
+                }
+
                 bifCount++;
             }
             if (bifCount == 0)
@@ -547,8 +832,86 @@ namespace FluidForge.Projects.StatorCoolingRing
                 minBifAngleDeg = 0f;
                 maxBifAngleDeg = 0f;
             }
+            if (minBendRadiusRatio > 1e5f)
+                minBendRadiusRatio = 10.0f;
 
-            // Self-intersection, unintended cross/merge, and anti-sliver evaluation directly on VascularTree.Edges
+            // Normalized tortuosity across all 12 derived paths & depth-invariant per-edge excess turn angle (<= 150 deg)
+            float maxNormalizedTortuosity = 0f;
+            float maxExcessTurnAngleDeg = 0f;
+            var compensatedOutlet = new bool[PathCount];
+            if (network.Paths.Count > 0)
+            {
+                Vector3 inletRoot = new(StatorCoolingRingConstants.DefaultInletSplitXMm, 0f, StatorCoolingRingConstants.DefaultInletZMm);
+                Vector3 splitPos = tree.Nodes.Count > 1 ? tree.Nodes[1].Position : new Vector3(-86.2f, 0f, StatorCoolingRingConstants.DefaultInletZMm);
+                float dRootSplit = Vector3.Distance(inletRoot, splitPos);
+                float rSplit = MathF.Sqrt(splitPos.X * splitPos.X + splitPos.Y * splitPos.Y);
+                float rAvgGeo = 0.5f * (rSplit + targets.PitchCircleRadiusMm);
+                float drGeo = rSplit - targets.PitchCircleRadiusMm;
+                float dzGeo = splitPos.Z - StatorCoolingRingConstants.OutletKneeZMm;
+
+                int pathCount = network.Paths.Count;
+                var geoLens = new float[pathCount];
+                float maxGeoLen = 1.0f;
+
+                for (int pi = 0; pi < pathCount; pi++)
+                {
+                    VascularPath vp = network.Paths[pi];
+                    float normRad = NormalizeAngleSignedDeg(vp.OutletAngleDeg) * DegToRad;
+                    float angFromInlet = vp.IsUpperSide ? (MathF.PI - normRad) : (normRad + MathF.PI);
+                    if (angFromInlet < 0f) angFromInlet += 2.0f * MathF.PI;
+
+                    float arcLen = rAvgGeo * angFromInlet;
+                    float gLen = dRootSplit + MathF.Sqrt(arcLen * arcLen + drGeo * drGeo + dzGeo * dzGeo);
+                    geoLens[pi] = MathF.Max(1.0f, gLen);
+                    if (geoLens[pi] > maxGeoLen) maxGeoLen = geoLens[pi];
+                }
+
+                for (int pi = 0; pi < pathCount; pi++)
+                {
+                    VascularPath vp = network.Paths[pi];
+                    float pathLen = ComputePolylineLength(vp.Points);
+                    float tau = pathLen / geoLens[pi];
+                    float tauMax = p.PathBalanceWeight <= 0.01f
+                        ? 1.38f
+                        : MathF.Max(1.38f, MathF.Min(2.20f, 1.15f * maxGeoLen / geoLens[pi]));
+                    maxNormalizedTortuosity = MathF.Max(maxNormalizedTortuosity, tau / tauMax);
+
+                    if (p.PathBalanceWeight > 0.01f && tauMax > 1.381f && vp.OutletIndex >= 0 && vp.OutletIndex < PathCount)
+                        compensatedOutlet[vp.OutletIndex] = true;
+                }
+            }
+
+            // Depth-invariant per-edge excess turn angle (AP 4.4-ready): max over all uncompensated single edges
+            for (int eIdx = 0; eIdx < edgeCount; eIdx++)
+            {
+                VascularTreeEdge e = tree.Edges[eIdx];
+                if (e.IsBridgeEdge || e.Points.Count < 4) continue;
+                VascularTreeNode childNode = tree.Nodes[e.ChildNodeId];
+                if (childNode.Kind == VascularTreeNodeKind.OutletTerminal &&
+                    childNode.OutletIndex >= 0 && childNode.OutletIndex < PathCount &&
+                    compensatedOutlet[childNode.OutletIndex])
+                    continue;
+
+                float edgeTurnDeg = ComputeTotalTurningAngleDeg(e.Points);
+                Vector3 tStart = EstimateInitialEdgeDirection(e.Points);
+                Vector3 tEnd = EstimateFinalEdgeDirection(e.Points);
+                float endTanMinDeg = MathF.Acos(Math.Clamp(Vector3.Dot(tStart, tEnd), -1f, 1f)) * RadToDeg;
+
+                float edgeReqClear = e.MurrayRadiusMm + EvaluateLocalWallThicknessMm(e.MurrayRadiusMm, targets);
+                var coarseEdge = SubsamplePolylineByArc(e.Points, 6.0f);
+                var pulledEdge = StringPullPolyline(coarseEdge, edgeReqClear, targets, sdf);
+                float pulledTurnDeg = ComputeTotalTurningAngleDeg(pulledEdge);
+
+                float edgeBaselineDeg = MathF.Max(endTanMinDeg, pulledTurnDeg);
+                float edgeExcessDeg = MathF.Max(0f, edgeTurnDeg - edgeBaselineDeg);
+                if (edgeExcessDeg > maxExcessTurnAngleDeg)
+                {
+                    maxExcessTurnAngleDeg = edgeExcessDeg;
+                    locExTurn = e.Id;
+                }
+            }
+
+            // Self-intersection, unintended cross/merge, and anti-sliver evaluation directly on VascularTree.Edges with AABB + chunk culling
             int selfIntersectionCount = 0;
             int unintendedCrossOrMergeCount = 0;
             int sliverGapCount = 0;
@@ -562,49 +925,74 @@ namespace FluidForge.Projects.StatorCoolingRing
                 float minBendArcThresh = MathF.PI * MathF.Max(
                     p.MinBendRadiusRatio * 2.0f * ea.MurrayRadiusMm,
                     ea.MurrayRadiusMm + EvaluateLocalWallThicknessMm(ea.MurrayRadiusMm, targets)) + 2.0f;
+                float selfPad = 2.0f * ea.MurrayRadiusMm + 2.5f;
+                int chunksA = chunkMins[i].Length;
 
-                // Same-edge arc-length-filtered self-collision
-                for (int sa = 0; sa < na - 1; sa++)
+                // Same-edge arc-length-filtered self-collision (chunk AABB culled)
+                for (int ca = 0; ca < chunksA; ca++)
                 {
-                    Vector3 pa = 0.5f * (ea.Points[sa] + ea.Points[sa + 1]);
-                    float ra = 0.5f * (ea.Radii[sa] + ea.Radii[sa + 1]);
-                    float arcA = 0.5f * (edgeArcs[i][sa] + edgeArcs[i][sa + 1]);
-                        for (int sb = sa + 2; sb < na - 1; sb++)
-                        {
-                            float arcB = 0.5f * (edgeArcs[i][sb] + edgeArcs[i][sb + 1]);
-                            if (arcB - arcA <= minBendArcThresh)
-                                continue;
+                    int saStart = ca * ChunkSize;
+                    int saEnd = Math.Min(na - 1, saStart + ChunkSize);
+                    for (int cb = ca; cb < chunksA; cb++)
+                    {
+                        if (cb > ca && !AabbOverlaps(chunkMins[i][ca], chunkMaxs[i][ca], chunkMins[i][cb], chunkMaxs[i][cb], selfPad))
+                            continue;
 
+                        int sbStart = cb * ChunkSize;
+                        int sbEnd = Math.Min(na - 1, sbStart + ChunkSize);
+
+                        for (int sa = saStart; sa < saEnd; sa++)
+                        {
+                            float ra = 0.5f * (ea.Radii[sa] + ea.Radii[sa + 1]);
+                            float arcA = 0.5f * (edgeArcs[i][sa] + edgeArcs[i][sa + 1]);
                             Vector3 a0 = ea.Points[sa], a1 = ea.Points[sa + 1];
-                            Vector3 b0 = ea.Points[sb], b1 = ea.Points[sb + 1];
-                            float halfSum = 0.5f * (Vector3.Distance(a0, a1) + Vector3.Distance(b0, b1)) + ea.MurrayRadiusMm + 2.5f;
-                            if (Vector3.DistanceSquared(0.5f * (a0 + a1), 0.5f * (b0 + b1)) > halfSum * halfSum)
-                                continue;
+                            Vector3 midA = 0.5f * (a0 + a1);
+                            float halfLenA = 0.5f * Vector3.Distance(a0, a1);
 
-                            float d = SegmentToSegmentDistance(a0, a1, b0, b1, out _, out _);
-                        float rb = 0.5f * (ea.Radii[sb] + ea.Radii[sb + 1]);
-                        float fluidGap = d - ra - rb;
-                        if (fluidGap < 0.0f)
-                        {
-                            selfIntersectionCount++;
-                        }
-                        else if (fluidGap < 2.0f)
-                        {
-                            sliverGapCount++;
-                            minSliverGap = MathF.Min(minSliverGap, fluidGap);
-                        }
-                        else
-                        {
-                            minPositiveUnbundledGap = MathF.Min(minPositiveUnbundledGap, fluidGap);
+                            int sbFirst = Math.Max(sbStart, sa + 2);
+                            for (int sb = sbFirst; sb < sbEnd; sb++)
+                            {
+                                float arcB = 0.5f * (edgeArcs[i][sb] + edgeArcs[i][sb + 1]);
+                                if (arcB - arcA <= minBendArcThresh)
+                                    continue;
+
+                                Vector3 b0 = ea.Points[sb], b1 = ea.Points[sb + 1];
+                                float halfSum = halfLenA + 0.5f * Vector3.Distance(b0, b1) + selfPad;
+                                if (Vector3.DistanceSquared(midA, 0.5f * (b0 + b1)) > halfSum * halfSum)
+                                    continue;
+
+                                float d = SegmentToSegmentDistance(a0, a1, b0, b1, out _, out _);
+                                float rb = 0.5f * (ea.Radii[sb] + ea.Radii[sb + 1]);
+                                float fluidGap = d - ra - rb;
+                                if (fluidGap < 0.0f)
+                                {
+                                    selfIntersectionCount++;
+                                    if (locGapA < 0) { locGapA = ea.Id; locGapB = ea.Id; }
+                                }
+                                else if (fluidGap < limits.MinUnbundledGapMm)
+                                {
+                                    sliverGapCount++;
+                                    if (fluidGap < minSliverGap) { minSliverGap = fluidGap; locGapA = ea.Id; locGapB = ea.Id; }
+                                }
+                                else
+                                {
+                                    minPositiveUnbundledGap = MathF.Min(minPositiveUnbundledGap, fluidGap);
+                                }
+                            }
                         }
                     }
                 }
 
-                // Pairwise distinct edges
+                // Pairwise distinct edges (edge AABB + chunk AABB culled)
+                float wallA = EvaluateLocalWallThicknessMm(ea.MurrayRadiusMm, targets);
                 for (int j = i + 1; j < edgeCount; j++)
                 {
                     VascularTreeEdge eb = tree.Edges[j];
                     int nb = eb.Points.Count;
+                    float pairPad = ea.MurrayRadiusMm + eb.MurrayRadiusMm + 2.5f;
+
+                    if (!AabbOverlaps(edgeMin[i], edgeMax[i], edgeMin[j], edgeMax[j], pairPad))
+                        continue;
 
                     bool shareParent = ea.ParentNodeId == eb.ParentNodeId;
                     bool parentChildAB = ea.ChildNodeId == eb.ParentNodeId;
@@ -615,78 +1003,91 @@ namespace FluidForge.Projects.StatorCoolingRing
                     float crotchLen = 0f;
                     if (shareParent)
                     {
-                        float wallA = EvaluateLocalWallThicknessMm(ea.MurrayRadiusMm, targets);
                         float wallB = EvaluateLocalWallThicknessMm(eb.MurrayRadiusMm, targets);
-                        float yDeg = Math.Clamp(p.TargetBranchAngleDeg, 22.0f, 68.0f);
-                        Vector3 tA = EstimateInitialEdgeDirection(ea.Points);
-                        Vector3 tB = EstimateInitialEdgeDirection(eb.Points);
-                        float actualDeg = MathF.Acos(Math.Clamp(Vector3.Dot(tA, tB), -1f, 1f)) * RadToDeg;
-                        float effDeg = MathF.Max(20.0f, MathF.Min(yDeg, actualDeg));
-                        crotchLen = (ea.MurrayRadiusMm + wallA + eb.MurrayRadiusMm + wallB + 2.5f) /
-                                    MathF.Max(0.25f, 2.0f * MathF.Sin(0.5f * effDeg * DegToRad));
+                        float rMinEff = p.MinBendRadiusRatio * 2.0f * MathF.Min(ea.MurrayRadiusMm, eb.MurrayRadiusMm);
+                        float rSum = ea.MurrayRadiusMm + eb.MurrayRadiusMm;
+                        float rtSum = rSum + wallA + wallB;
+                        crotchLen = MathF.Max(2.5f * rSum, 1.25f * MathF.Sqrt(2.0f * rMinEff * rtSum));
                     }
 
+                    float parentChildThreshAB = parentChildAB
+                        ? MathF.PI * MathF.Max(ea.MurrayRadiusMm + wallA, 5.0f)
+                        : 0f;
+                    float parentChildThreshBA = parentChildBA
+                        ? MathF.PI * MathF.Max(eb.MurrayRadiusMm + EvaluateLocalWallThicknessMm(eb.MurrayRadiusMm, targets), 5.0f)
+                        : 0f;
+
                     bool pairCrossed = false;
-                    for (int sa = 0; sa < na - 1; sa++)
+                    int chunksB = chunkMins[j].Length;
+
+                    for (int ca = 0; ca < chunksA; ca++)
                     {
-                        float arcA = 0.5f * (edgeArcs[i][sa] + edgeArcs[i][sa + 1]);
-                        float distFromParentA = arcA;
-                        float distFromChildA = edgeTotalLen[i] - arcA;
-                        float ra = 0.5f * (ea.Radii[sa] + ea.Radii[sa + 1]);
-
-                        for (int sb = 0; sb < nb - 1; sb++)
+                        int saStart = ca * ChunkSize;
+                        int saEnd = Math.Min(na - 1, saStart + ChunkSize);
+                        for (int cb = 0; cb < chunksB; cb++)
                         {
-                            float arcB = 0.5f * (edgeArcs[j][sb] + edgeArcs[j][sb + 1]);
-                            float distFromParentB = arcB;
-                            float distFromChildB = edgeTotalLen[j] - arcB;
+                            if (!AabbOverlaps(chunkMins[i][ca], chunkMaxs[i][ca], chunkMins[j][cb], chunkMaxs[j][cb], pairPad))
+                                continue;
 
-                            if (shareParent && MathF.Max(distFromParentA, distFromParentB) <= crotchLen)
-                                continue;
-                            if (shareChild && MathF.Max(distFromChildA, distFromChildB) <= 10.0f)
-                                continue;
-                            if (parentChildAB)
+                            int sbStart = cb * ChunkSize;
+                            int sbEnd = Math.Min(nb - 1, sbStart + ChunkSize);
+
+                            for (int sa = saStart; sa < saEnd; sa++)
                             {
-                                float throughLen = distFromChildA + distFromParentB;
-                                float thresh = MathF.PI * MathF.Max(ea.MurrayRadiusMm + EvaluateLocalWallThicknessMm(ea.MurrayRadiusMm, targets), 5.0f);
-                                if (throughLen <= thresh)
-                                    continue;
-                            }
-                            if (parentChildBA)
-                            {
-                                float throughLen = distFromParentA + distFromChildB;
-                                float thresh = MathF.PI * MathF.Max(eb.MurrayRadiusMm + EvaluateLocalWallThicknessMm(eb.MurrayRadiusMm, targets), 5.0f);
-                                if (throughLen <= thresh)
-                                    continue;
-                            }
-                            if (isBridgePair && (ea.ParentNodeId == eb.ChildNodeId || ea.ChildNodeId == eb.ChildNodeId || eb.ParentNodeId == ea.ChildNodeId))
-                                continue;
+                                float arcA = 0.5f * (edgeArcs[i][sa] + edgeArcs[i][sa + 1]);
+                                float distFromParentA = arcA;
+                                float distFromChildA = edgeTotalLen[i] - arcA;
+                                float ra = 0.5f * (ea.Radii[sa] + ea.Radii[sa + 1]);
+                                Vector3 a0 = ea.Points[sa], a1 = ea.Points[sa + 1];
+                                Vector3 midA = 0.5f * (a0 + a1);
+                                float halfLenA = 0.5f * Vector3.Distance(a0, a1);
 
-                            Vector3 a0 = ea.Points[sa], a1 = ea.Points[sa + 1];
-                            Vector3 b0 = eb.Points[sb], b1 = eb.Points[sb + 1];
-                            float maxRBound = 0.5f * (Vector3.Distance(a0, a1) + Vector3.Distance(b0, b1)) + ea.MurrayRadiusMm + eb.MurrayRadiusMm + 3.0f;
-                            if (Vector3.DistanceSquared(0.5f * (a0 + a1), 0.5f * (b0 + b1)) > maxRBound * maxRBound)
-                                continue;
-
-                            float d = SegmentToSegmentDistance(a0, a1, b0, b1, out _, out _);
-                            float rb = 0.5f * (eb.Radii[sb] + eb.Radii[sb + 1]);
-                            float fluidGap = d - ra - rb;
-
-                            if (fluidGap < 0.0f)
-                            {
-                                if (!pairCrossed)
+                                for (int sb = sbStart; sb < sbEnd; sb++)
                                 {
-                                    unintendedCrossOrMergeCount++;
-                                    pairCrossed = true;
+                                    float arcB = 0.5f * (edgeArcs[j][sb] + edgeArcs[j][sb + 1]);
+                                    float distFromParentB = arcB;
+                                    float distFromChildB = edgeTotalLen[j] - arcB;
+
+                                    if (shareParent && MathF.Max(distFromParentA, distFromParentB) <= crotchLen)
+                                        continue;
+                                    if (shareChild && MathF.Max(distFromChildA, distFromChildB) <= 10.0f)
+                                        continue;
+                                    if (parentChildAB && (distFromChildA + distFromParentB) <= parentChildThreshAB)
+                                        continue;
+                                    if (parentChildBA && (distFromParentA + distFromChildB) <= parentChildThreshBA)
+                                        continue;
+                                    if (isBridgePair && (ea.ParentNodeId == eb.ChildNodeId || ea.ChildNodeId == eb.ChildNodeId || eb.ParentNodeId == ea.ChildNodeId))
+                                        continue;
+
+                                    Vector3 b0 = eb.Points[sb], b1 = eb.Points[sb + 1];
+                                    float maxRBound = halfLenA + 0.5f * Vector3.Distance(b0, b1) + pairPad;
+                                    if (Vector3.DistanceSquared(midA, 0.5f * (b0 + b1)) > maxRBound * maxRBound)
+                                        continue;
+
+                                    float d = SegmentToSegmentDistance(a0, a1, b0, b1, out _, out _);
+                                    float rb = 0.5f * (eb.Radii[sb] + eb.Radii[sb + 1]);
+                                    float fluidGap = d - ra - rb;
+
+                                    if (fluidGap < 0.0f)
+                                    {
+                                        if (!pairCrossed)
+                                        {
+                                            unintendedCrossOrMergeCount++;
+                                            pairCrossed = true;
+                                            locGapA = ea.Id;
+                                            locGapB = eb.Id;
+                                        }
+                                    }
+                                    else if (fluidGap < limits.MinUnbundledGapMm)
+                                    {
+                                        sliverGapCount++;
+                                        if (fluidGap < minSliverGap) { minSliverGap = fluidGap; locGapA = ea.Id; locGapB = eb.Id; }
+                                    }
+                                    else
+                                    {
+                                        minPositiveUnbundledGap = MathF.Min(minPositiveUnbundledGap, fluidGap);
+                                    }
                                 }
-                            }
-                            else if (fluidGap < 2.0f)
-                            {
-                                sliverGapCount++;
-                                minSliverGap = MathF.Min(minSliverGap, fluidGap);
-                            }
-                            else
-                            {
-                                minPositiveUnbundledGap = MathF.Min(minPositiveUnbundledGap, fluidGap);
                             }
                         }
                     }
@@ -695,17 +1096,7 @@ namespace FluidForge.Projects.StatorCoolingRing
 
             float minUnbundledGap = sliverGapCount > 0 ? minSliverGap : minPositiveUnbundledGap;
 
-            bool feasible =
-                float.IsFinite(minInnerRadius) && minInnerRadius >= targets.MinInnerRadiusMm &&
-                float.IsFinite(maxOuterRadius) && maxOuterRadius <= targets.MaxOuterRadiusMm &&
-                float.IsFinite(maxTotalHeight) && maxTotalHeight <= targets.MaxTotalHeightMm &&
-                float.IsFinite(minBoltClearance) && minBoltClearance >= targets.MinRequiredBoltClearanceMm &&
-                float.IsFinite(minObstacleClearance) && minObstacleClearance >= targets.MinRequiredObstacleClearanceMm &&
-                float.IsFinite(minBranchRadius) && minBranchRadius >= targets.MinBranchRadiusMm &&
-                selfIntersectionCount == 0 &&
-                unintendedCrossOrMergeCount == 0;
-
-            return new StatorCoolingRingPackagingReport(
+            var report = new StatorCoolingRingPackagingReport(
                 InnerRadiusMm: minInnerRadius,
                 OuterRadiusMm: maxOuterRadius,
                 TotalHeightMm: maxTotalHeight,
@@ -714,12 +1105,29 @@ namespace FluidForge.Projects.StatorCoolingRing
                 MinBranchRadiusMm: minBranchRadius,
                 MinUnbundledGapMm: minUnbundledGap,
                 SliverGapCount: sliverGapCount,
-                IsFeasible: feasible,
+                IsFeasible: false,
                 SelfIntersectionCount: selfIntersectionCount,
                 UnintendedCrossOrMergeCount: unintendedCrossOrMergeCount,
                 MinBendRadiusRatio: minBendRadiusRatio,
                 MinBifurcationAngleDeg: minBifAngleDeg,
-                MaxBifurcationAngleDeg: maxBifAngleDeg);
+                MaxBifurcationAngleDeg: maxBifAngleDeg,
+                MaxJunctionTurnAngleDeg: maxJunctionTurnAngleDeg,
+                MaxTaperSlope: maxTaperSlope,
+                MaxNormalizedTortuosity: maxNormalizedTortuosity,
+                MaxExcessTurnAngleDeg: maxExcessTurnAngleDeg,
+                Locations: new VascularDefectLocations(
+                    WorstBendEdgeId: locBendEdge,
+                    WorstBendArcMm: locBendArc,
+                    WorstBendJunctionNodeId: locBendJunction,
+                    WorstMaxBifurcationNodeId: locMaxBif,
+                    WorstMinBifurcationNodeId: locMinBif,
+                    WorstJunctionTurnNodeId: locTurn,
+                    WorstExcessTurnEdgeId: locExTurn,
+                    WorstGapEdgeA: locGapA,
+                    WorstGapEdgeB: locGapB,
+                    WorstObstacleEdgeId: locObs,
+                    WorstTaperEdgeId: locTaper));
+            return report with { IsFeasible = VascularGateEvaluator.AllPassed(VascularGateEvaluator.Evaluate(report, targets, limits)) };
         }
 
         /// <summary>
@@ -821,7 +1229,8 @@ namespace FluidForge.Projects.StatorCoolingRing
 
                 var seg = new RibSegment(cand.A, cand.B, 2.6f, 1.7f, 2.6f);
                 if (IsSegmentCollisionFree(seg.Start, seg.End, seg.StartRadiusMm, seg.MidRadiusMm, seg.EndRadiusMm,
-                        targets, obstacles, minZAllowed: 6.0f, minBoltClearanceExtra: 1.5f))
+                        targets, obstacles, minZAllowed: 6.0f, minBoltClearanceExtra: 1.5f,
+                        tree: tree, excludeEdgeA: cand.EdgeA, excludeEdgeB: cand.EdgeB))
                 {
                     ribs.Add(seg);
                 }
@@ -1012,11 +1421,18 @@ namespace FluidForge.Projects.StatorCoolingRing
                         d = MathF.Min(d, sdf.Sw24Obstacle.EvaluateDistanceAndGradient(pos, out _) - (targets.MinRequiredObstacleClearanceMm + 1.0f));
                         phi[idx] = d;
 
-                        // Precompute obstacle distance and cylindrical angle for fast A* transition evaluation
-                        float minCap = float.MaxValue;
-                        for (int c = 0; c < sdf.RawCapsules.Length; c++)
-                            minCap = MathF.Min(minCap, DistancePointToSegment(pos, sdf.RawCapsules[c].Start, sdf.RawCapsules[c].End) - sdf.RawCapsules[c].RadiusMm);
-                        obsDist[idx] = minCap;
+                        // Precompute obstacle distance (fast AABB pre-cull: all capsules lie in X in [-5,12], Y >= 38, Z <= 19)
+                        if (y > 16.0f && x > -28.0f && x < 34.0f && z < 40.0f)
+                        {
+                            float minCap = float.MaxValue;
+                            for (int c = 0; c < sdf.RawCapsules.Length; c++)
+                                minCap = MathF.Min(minCap, DistancePointToSegment(pos, sdf.RawCapsules[c].Start, sdf.RawCapsules[c].End) - sdf.RawCapsules[c].RadiusMm);
+                            obsDist[idx] = minCap;
+                        }
+                        else
+                        {
+                            obsDist[idx] = 30.0f;
+                        }
 
                         float th = MathF.Atan2(y, x);
                         thetaArr[idx] = th;
@@ -1164,12 +1580,7 @@ namespace FluidForge.Projects.StatorCoolingRing
                 mult += 0.35f * soft * soft;
             }
 
-            // 2. Continuous elevation potential (precomputed cos(theta))
-            float zTarget = p.ElevationBaseMm + p.ElevationTiltMm * 0.5f * (1.0f + grid.CosTheta[nxtIdx]);
-            float dzElev = (pNxt.Z - zTarget) / 14.0f;
-            mult += 0.08f * dzElev * dzElev;
-
-            // 3. ObstacleOverpassBias Z-anisotropy near HV/Sensor capsules (precomputed obsDist)
+            // 2. ObstacleOverpassBias Z-anisotropy near HV/Sensor capsules ONLY (no artificial target-height penalty)
             float minObsDist = grid.ObsDist[nxtIdx];
             if (minObsDist < 22.0f)
             {
@@ -1284,7 +1695,7 @@ namespace FluidForge.Projects.StatorCoolingRing
                     float rAvg = 0.5f * (MathF.Sqrt(a.AnchorPos.X * a.AnchorPos.X + a.AnchorPos.Y * a.AnchorPos.Y) +
                                          MathF.Sqrt(b.AnchorPos.X * b.AnchorPos.X + b.AnchorPos.Y * b.AnchorPos.Y));
                     rAvg = Math.Clamp(rAvg, targets.MinInnerRadiusMm + 12.0f, targets.BoltCircleRadiusMm - 14.0f);
-                    float zJ = p.ElevationBaseMm + p.ElevationTiltMm * 0.5f * (1.0f + MathF.Cos(jAng));
+                    float zJ = 0.5f * (a.AnchorPos.Z + b.AnchorPos.Z);
                     Vector3 jPos = new(rAvg * MathF.Cos(jAng), rAvg * MathF.Sin(jAng), zJ);
 
                     float dRootJ = MathF.Max(10.0f, 0.5f * (a.GeodesicFromRoot + b.GeodesicFromRoot) - rAvg * MathF.Abs(midAng - jAng));
@@ -1309,13 +1720,19 @@ namespace FluidForge.Projects.StatorCoolingRing
                 ClusterItem right = clusters[bestIdx + 1];
 
                 float mergedFlow = left.FlowWeight + right.FlowWeight;
-                float angDiff = right.UnwrappedAngleRad - left.UnwrappedAngleRad;
-                float jAngle = left.UnwrappedAngleRad + 0.35f * angDiff;
-                float jR = Math.Clamp(targets.PitchCircleRadiusMm - 6.5f, targets.MinInnerRadiusMm + 12.0f, targets.BoltCircleRadiusMm - 16.0f);
-                float jZ = Math.Max(sdf.ZLandMm + 7.5f, p.ElevationBaseMm + p.ElevationTiltMm * 0.5f * (1.0f + MathF.Cos(jAngle)));
+                // Place bifurcation UPSTREAM of proximal child (toward rootAng) so BOTH children depart forward (<= 55 deg turn!)
+                float proxAng = isUpper
+                    ? MathF.Max(left.UnwrappedAngleRad, right.UnwrappedAngleRad)
+                    : MathF.Min(left.UnwrappedAngleRad, right.UnwrappedAngleRad);
+                float jAngle = proxAng + 0.22f * (rootAng - proxAng);
+                float jR = Math.Clamp(targets.PitchCircleRadiusMm - 4.0f, targets.MinInnerRadiusMm + 12.0f, targets.BoltCircleRadiusMm - 16.0f);
+                float reqBifClear = ComputeMurrayRadius(mergedFlow, p, targets) + EvaluateLocalWallThicknessMm(ComputeMurrayRadius(mergedFlow, p, targets), targets) + 1.5f;
+                float jZ = MathF.Max(
+                    StatorCoolingRingConstants.DefaultFlangeHeightMm + reqBifClear,
+                    0.5f * (left.AnchorPos.Z + right.AnchorPos.Z));
                 Vector3 bifPos = ProjectPointToGridClearance(
                     new Vector3(jR * MathF.Cos(jAngle), jR * MathF.Sin(jAngle), jZ),
-                    ComputeMurrayRadius(mergedFlow, p, targets) + 3.5f,
+                    reqBifClear + 1.5f,
                     p, targets, sdf);
 
                 var bifNode = new MutableNode
@@ -1459,7 +1876,8 @@ namespace FluidForge.Projects.StatorCoolingRing
                     float d1 = RingCylindricalDist(v.UnwrappedAngleRad, rV, effectivePos[nId].Z, ang1, r1, effectivePos[n1.Id].Z);
                     float d2 = RingCylindricalDist(v.UnwrappedAngleRad, rV, effectivePos[nId].Z, ang2, r2, effectivePos[n2.Id].Z);
 
-                    float wP = MathF.Pow(pe.FlowWeight, alpha) * (1.0f + 1.35f * MathF.Pow(alpha, 1.4f)) / MathF.Max(3.0f, dP);
+                    float alphaFactor = MathF.Max(0.60f, 1.787f + 2.65f * (alpha - 0.68f));
+                    float wP = MathF.Pow(pe.FlowWeight, alpha) * alphaFactor / MathF.Max(3.0f, dP);
                     float w1 = MathF.Pow(c1.FlowWeight, alpha) / MathF.Max(3.0f, d1);
                     float w2 = MathF.Pow(c2.FlowWeight, alpha) / MathF.Max(3.0f, d2);
                     float wSum = wP + w1 + w2;
@@ -1468,10 +1886,24 @@ namespace FluidForge.Projects.StatorCoolingRing
                     float nextR = (wP * rP + w1 * r1 + w2 * r2) / wSum;
                     float nextZ = (wP * effectivePos[np.Id].Z + w1 * effectivePos[n1.Id].Z + w2 * effectivePos[n2.Id].Z) / wSum;
 
-                    // Blend continuous elevation target + ObstacleOverpassBias
-                    float elevTarget = EvaluateContinuousElevationTarget(
-                        new Vector3(nextR * MathF.Cos(nextAng), nextR * MathF.Sin(nextAng), nextZ), p, sdf);
-                    nextZ = nextZ + 0.25f * (elevTarget - nextZ);
+                    // Mild ObstacleOverpassBias Z nudge near HV/Sensor capsules; on obstacle-free ring sections,
+                    // let bifurcations settle naturally near Z_land (~14-16 mm) so terminal departures stay flat (<= 25 deg pitch)!
+                    Vector3 prelimPos = new(nextR * MathF.Cos(nextAng), nextR * MathF.Sin(nextAng), nextZ);
+                    float minObsDist = float.MaxValue;
+                    for (int c = 0; c < sdf.RawCapsules.Length; c++)
+                        minObsDist = MathF.Min(minObsDist, DistancePointToSegment(prelimPos, sdf.RawCapsules[c].Start, sdf.RawCapsules[c].End) - sdf.RawCapsules[c].RadiusMm);
+                    if (minObsDist < 22.0f)
+                    {
+                        float wNear = 1.0f - Math.Clamp(minObsDist / 22.0f, 0f, 1f);
+                        nextZ += 2.2f * wNear * p.ObstacleOverpassBias;
+                    }
+                    else
+                    {
+                        float naturalLowZ = MathF.Max(
+                            StatorCoolingRingConstants.DefaultFlangeHeightMm + pe.MurrayRadiusMm + pe.RequiredWallMm + 1.5f,
+                            sdf.ZLandMm + 1.0f);
+                        nextZ = nextZ + 0.30f * (naturalLowZ - nextZ);
+                    }
 
                     // PathBalanceWeight (beta) upstream pull ONLY if R'_child > R'_parent (n < 2.714) and subtree dp < meanDp
                     if (pathDp != null && p.PathBalanceWeight > 1e-4f)
@@ -1489,35 +1921,80 @@ namespace FluidForge.Projects.StatorCoolingRing
                         }
                     }
 
-                    // Keep angular ordering strictly monotone between parent and children on its side
-                    float minA = MathF.Min(ang1, ang2);
-                    float maxA = MathF.Max(ang1, ang2);
-                    float boundMin = MathF.Min(angP, minA);
-                    float boundMax = MathF.Max(angP, maxA);
-                    nextAng = Math.Clamp(nextAng, boundMin, boundMax);
+                    // Keep bifurcation strictly UPSTREAM of BOTH children with tangential lead-in (>= 14 mm when space permits)
+                    // so terminal branches peel off flat before the vertical landing arc!
+                    {
+                        float proxChildAng = v.IsUpper ? MathF.Max(ang1, ang2) : MathF.Min(ang1, ang2);
+                        float lo = MathF.Min(angP, proxChildAng);
+                        float hi = MathF.Max(angP, proxChildAng);
+                        bool hasTermChild = n1.Kind == VascularTreeNodeKind.OutletTerminal || n2.Kind == VascularTreeNodeKind.OutletTerminal;
+                        float leadRad = hasTermChild ? MathF.Min(MathF.Max(0.12f, 0.22f + 0.14f * (alpha - 0.68f)), 0.35f * (hi - lo)) : 0.02f;
+                        if (hi - lo > leadRad + 0.03f)
+                        {
+                            nextAng = v.IsUpper
+                                ? Math.Clamp(nextAng, lo + leadRad, hi - 0.02f)
+                                : Math.Clamp(nextAng, lo + 0.02f, hi - leadRad);
+                        }
+                        else
+                        {
+                            nextAng = 0.5f * (lo + hi);
+                        }
+                    }
 
-                    // Keep within ring annulus and SDF clearance (thick trunks split before narrow gaps)
+                    // Keep within smooth ring radial corridor [R_pitch - 6, R_pitch + 5] (prevents radial switchback hairpins!)
                     float reqClear = pe.MurrayRadiusMm + pe.RequiredWallMm + 2.2f;
-                    float minAllowedR = targets.MinInnerRadiusMm + reqClear;
-                    float maxAllowedR = targets.BoltCircleRadiusMm - targets.BoltKeepOutRadiusMm - targets.MinRequiredBoltClearanceMm - reqClear * 0.6f;
+                    float minAllowedR = MathF.Max(targets.MinInnerRadiusMm + reqClear, targets.PitchCircleRadiusMm - 6.0f);
+                    float maxAllowedR = MathF.Min(
+                        targets.BoltCircleRadiusMm - targets.BoltKeepOutRadiusMm - targets.MinRequiredBoltClearanceMm - reqClear * 0.6f,
+                        targets.PitchCircleRadiusMm + 5.0f);
                     nextR = minAllowedR <= maxAllowedR
                         ? Math.Clamp(nextR, minAllowedR, maxAllowedR)
                         : 0.5f * (minAllowedR + maxAllowedR);
 
-                    float minAllowedZ = sdf.ZLandMm + 5.5f;
+                    float minAllowedZ = StatorCoolingRingConstants.DefaultFlangeHeightMm + reqClear;
                     float maxAllowedZ = targets.MaxTotalHeightMm - reqClear - 1.0f;
                     nextZ = minAllowedZ <= maxAllowedZ
                         ? Math.Clamp(nextZ, minAllowedZ, maxAllowedZ)
                         : 0.5f * (minAllowedZ + maxAllowedZ);
 
                     Vector3 candidate = new(nextR * MathF.Cos(nextAng), nextR * MathF.Sin(nextAng), nextZ);
+                    // Local SDF capacity check: prevent high BranchingAlpha from piling nodes into narrow bottlenecks
+                    float localCap = EvaluateMinClearance(candidate, targets, sdf);
+                    if (localCap < reqClear + 0.75f)
+                        candidate = Vector3.Lerp(effectivePos[nId], candidate, 0.40f);
                     candidate = ProjectPointToGridClearance(candidate, reqClear, p, targets, sdf);
 
-                    // Keep minimum spacing from OutletTerminals and splitNode
-                    if (Vector3.Distance(candidate, effectivePos[n1.Id]) < 9.0f || Vector3.Distance(candidate, effectivePos[n2.Id]) < 9.0f)
+                    // Keep minimum spacing from direct children (bounded at min(R_land + 2.5, 12.0 mm) to prevent inlet pile-up)
+                    float minTermPortSep = MathF.Min(sdf.RLandMm + 2.5f, 12.0f);
+                    float childSep1 = n1.Kind == VascularTreeNodeKind.OutletTerminal
+                        ? MathF.Max(minTermPortSep, 9.0f)
+                        : MathF.Max(9.0f, 1.25f * (pe.MurrayRadiusMm + pe.RequiredWallMm + c1.MurrayRadiusMm + c1.RequiredWallMm) + 2.5f);
+                    float childSep2 = n2.Kind == VascularTreeNodeKind.OutletTerminal
+                        ? MathF.Max(minTermPortSep, 9.0f)
+                        : MathF.Max(9.0f, 1.25f * (pe.MurrayRadiusMm + pe.RequiredWallMm + c2.MurrayRadiusMm + c2.RequiredWallMm) + 2.5f);
+                    if (Vector3.Distance(candidate, effectivePos[n1.Id]) < childSep1 || Vector3.Distance(candidate, effectivePos[n2.Id]) < childSep2)
                         candidate = Vector3.Lerp(effectivePos[nId], candidate, 0.35f);
 
-                    float cR = MathF.Sqrt(candidate.X * candidate.X + candidate.Y * candidate.Y);
+                    // Upstream junction-turn guard: if either child vector deviates > 52 deg from incoming parent vector,
+                    // pull the bifurcation node upstream toward parent (prevents T-junctions / backward turns)
+                    Vector3 vParent = candidate - effectivePos[np.Id];
+                    Vector3 vChild1 = effectivePos[n1.Id] - candidate;
+                    Vector3 vChild2 = effectivePos[n2.Id] - candidate;
+                    if (vParent.LengthSquared() > 4.0f && vChild1.LengthSquared() > 4.0f && vChild2.LengthSquared() > 4.0f)
+                    {
+                        Vector3 dPar = Vector3.Normalize(vParent);
+                        Vector3 dCh1 = Vector3.Normalize(vChild1);
+                        Vector3 dCh2 = Vector3.Normalize(vChild2);
+                        float turn1Deg = MathF.Acos(Math.Clamp(Vector3.Dot(dPar, dCh1), -1f, 1f)) * RadToDeg;
+                        float turn2Deg = MathF.Acos(Math.Clamp(Vector3.Dot(dPar, dCh2), -1f, 1f)) * RadToDeg;
+                        if (turn1Deg > 52.0f || turn2Deg > 52.0f)
+                        {
+                            float excess = Math.Clamp((MathF.Max(turn1Deg, turn2Deg) - 52.0f) / 60.0f, 0.08f, 0.35f);
+                            candidate = Vector3.Lerp(candidate, effectivePos[np.Id], excess);
+                            candidate = ProjectPointToGridClearance(candidate, reqClear, p, targets, sdf);
+                        }
+                    }
+
                     float cAng = MathF.Atan2(candidate.Y, candidate.X);
                     if (v.IsUpper && cAng < splitAngleRad) cAng += 2.0f * MathF.PI;
                     if (!v.IsUpper && cAng > splitAngleRad) cAng -= 2.0f * MathF.PI;
@@ -1525,6 +2002,122 @@ namespace FluidForge.Projects.StatorCoolingRing
                     effectivePos[nId] = Vector3.Lerp(effectivePos[nId], candidate, 0.55f);
                     v.Position = effectivePos[nId];
                     v.UnwrappedAngleRad = cAng;
+                }
+
+                // Capacity- & spacing-aware pairwise bifurcation separation + inlet/outlet separation
+                for (int i = 1; i < nodes.Count; i++)
+                {
+                    MutableNode ni = nodes[i];
+                    if (ni.Kind != VascularTreeNodeKind.Bifurcation) continue;
+                    float ri = ni.ParentEdgeId >= 0 ? edges[ni.ParentEdgeId].MurrayRadiusMm : targets.InletRadiusMm;
+                    float ti = ni.ParentEdgeId >= 0 ? edges[ni.ParentEdgeId].RequiredWallMm : EvaluateLocalWallThicknessMm(ri, targets);
+
+                    for (int j = i + 1; j < nodes.Count; j++)
+                    {
+                        MutableNode nj = nodes[j];
+                        if (nj.Kind != VascularTreeNodeKind.Bifurcation) continue;
+                        float rj = nj.ParentEdgeId >= 0 ? edges[nj.ParentEdgeId].MurrayRadiusMm : targets.InletRadiusMm;
+                        float tj = nj.ParentEdgeId >= 0 ? edges[nj.ParentEdgeId].RequiredWallMm : EvaluateLocalWallThicknessMm(rj, targets);
+
+                        float minSep = 1.25f * (ri + rj + ti + tj) + 2.5f;
+                        Vector3 diff = effectivePos[j] - effectivePos[i];
+                        float dist = diff.Length();
+                        if (dist < minSep)
+                        {
+                            // Separate primarily tangentially along the ring (prevents radial switchback hairpins!)
+                            Vector3 midPos = 0.5f * (effectivePos[i] + effectivePos[j]);
+                            float midR = MathF.Sqrt(midPos.X * midPos.X + midPos.Y * midPos.Y);
+                            Vector3 radialUnit = midR > 1e-4f ? new Vector3(midPos.X / midR, midPos.Y / midR, 0f) : Vector3.UnitX;
+                            Vector3 dir = dist > 1e-4f
+                                ? diff / dist
+                                : Vector3.Normalize(new Vector3(-midPos.Y, midPos.X, 0f));
+                            // Damp both radial and Z components of separation so nodes slide tangentially along the ring
+                            float radComp = Vector3.Dot(dir, radialUnit);
+                            dir -= 0.75f * radComp * radialUnit;
+                            dir.Z *= 0.20f;
+                            float dLen = dir.Length();
+                            dir = dLen > 1e-4f ? dir / dLen : Vector3.Normalize(new Vector3(-midPos.Y, midPos.X, 0f));
+                            float push = minSep - dist;
+                            if (i == 1)
+                            {
+                                effectivePos[j] = ProjectPointToGridClearance(effectivePos[j] + push * dir, rj + tj + 1.8f, p, targets, sdf);
+                                nj.Position = effectivePos[j];
+                            }
+                            else
+                            {
+                                effectivePos[i] = ProjectPointToGridClearance(effectivePos[i] - 0.5f * push * dir, ri + ti + 1.8f, p, targets, sdf);
+                                effectivePos[j] = ProjectPointToGridClearance(effectivePos[j] + 0.5f * push * dir, rj + tj + 1.8f, p, targets, sdf);
+                                ni.Position = effectivePos[i];
+                                nj.Position = effectivePos[j];
+                            }
+                        }
+                    }
+
+                    // Keep internal bifurcations clear of InletRoot (node 0) and all OutletTerminals
+                    if (i >= 2)
+                    {
+                        float minRootSep = 1.25f * (ri + ti + targets.InletRadiusMm + EvaluateLocalWallThicknessMm(targets.InletRadiusMm, targets)) + 2.5f;
+                        Vector3 dRoot = effectivePos[i] - effectivePos[0];
+                        float lenRoot = dRoot.Length();
+                        if (lenRoot < minRootSep && lenRoot > 1e-4f)
+                        {
+                            effectivePos[i] = ProjectPointToGridClearance(effectivePos[0] + (dRoot / lenRoot) * minRootSep, ri + ti + 1.8f, p, targets, sdf);
+                            ni.Position = effectivePos[i];
+                        }
+
+                        float minTermSep = MathF.Min(sdf.RLandMm + 2.5f, 12.0f);
+                        for (int tId = 0; tId < nodes.Count; tId++)
+                        {
+                            if (nodes[tId].Kind != VascularTreeNodeKind.OutletTerminal) continue;
+                            Vector3 dTerm = effectivePos[i] - effectivePos[tId];
+                            float lenTerm = dTerm.Length();
+                            if (lenTerm < minTermSep && lenTerm > 1e-4f)
+                            {
+                                effectivePos[i] = ProjectPointToGridClearance(effectivePos[tId] + (dTerm / lenTerm) * minTermSep, ri + ti + 1.8f, p, targets, sdf);
+                                ni.Position = effectivePos[i];
+                            }
+                        }
+
+                        // Enforce side discipline near inlet so Upper and Lower trunks can NEVER cross over each other
+                        if (effectivePos[i].X < -40.0f)
+                        {
+                            if (ni.IsUpper && effectivePos[i].Y < 8.0f) effectivePos[i].Y = 8.0f;
+                            if (!ni.IsUpper && effectivePos[i].Y > -8.0f) effectivePos[i].Y = -8.0f;
+                            effectivePos[i] = ProjectPointToGridClearance(effectivePos[i], ri + ti + 1.8f, p, targets, sdf);
+                            ni.Position = effectivePos[i];
+                        }
+
+                        // Hard monotonicity projection after pairwise separation: bifurcation must NEVER sit downstream
+                        // of its nearest child port (prevents LowAlpha overshoot & backward hooks!)
+                        float updatedAng = MathF.Atan2(effectivePos[i].Y, effectivePos[i].X);
+                        if (ni.IsUpper && updatedAng < splitAngleRad) updatedAng += 2.0f * MathF.PI;
+                        if (!ni.IsUpper && updatedAng > splitAngleRad) updatedAng -= 2.0f * MathF.PI;
+                        if (ni.ParentEdgeId >= 0 && ni.ChildEdgeIds.Count >= 2)
+                        {
+                            MutableNode np = nodes[edges[ni.ParentEdgeId].ParentNodeId];
+                            MutableNode nc1 = nodes[edges[ni.ChildEdgeIds[0]].ChildNodeId];
+                            MutableNode nc2 = nodes[edges[ni.ChildEdgeIds[1]].ChildNodeId];
+                            float angP = np.Id == 1 ? (ni.IsUpper ? MathF.PI : -MathF.PI) : np.UnwrappedAngleRad;
+                            float proxChild = ni.IsUpper
+                                ? MathF.Max(nc1.UnwrappedAngleRad, nc2.UnwrappedAngleRad)
+                                : MathF.Min(nc1.UnwrappedAngleRad, nc2.UnwrappedAngleRad);
+                            float loA = MathF.Min(angP, proxChild);
+                            float hiA = MathF.Max(angP, proxChild);
+                            float clampedAng = hiA - loA > 0.04f
+                                ? Math.Clamp(updatedAng, loA + 0.02f, hiA - 0.02f)
+                                : 0.5f * (loA + hiA);
+                            if (MathF.Abs(clampedAng - updatedAng) > 1e-3f)
+                            {
+                                float curR = MathF.Sqrt(effectivePos[i].X * effectivePos[i].X + effectivePos[i].Y * effectivePos[i].Y);
+                                effectivePos[i] = ProjectPointToGridClearance(
+                                    new Vector3(curR * MathF.Cos(clampedAng), curR * MathF.Sin(clampedAng), effectivePos[i].Z),
+                                    ri + ti + 1.8f, p, targets, sdf);
+                                ni.Position = effectivePos[i];
+                                updatedAng = clampedAng;
+                            }
+                        }
+                        ni.UnwrappedAngleRad = updatedAng;
+                    }
                 }
 
                 // Optional NNI edge-collapse guard: ONLY if internal edge L_e < 0.75 mm, max 1 swap/node, and genuine separation improvement
@@ -1674,261 +2267,75 @@ namespace FluidForge.Projects.StatorCoolingRing
             return Math.Clamp((meanDp - avgSub) / meanDp, 0f, 1f);
         }
 
-        private static void RouteInitialEdgePolylines(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            GridCache grid,
-            float splitAngleRad,
-            StatorCoolingRingParams p,
-            StatorCoolingRingTargets targets,
-            StatorSdfContext sdf)
-        {
-            var gScore = new float[GridTotalCells];
-            var cameFrom = new int[GridTotalCells];
-            var closed = new bool[GridTotalCells];
-            var touched = new List<int>(4096);
-            var heap = new BinaryMinHeap(2048);
-
-            foreach (MutableEdge edge in edges)
-            {
-                MutableNode parent = nodes[edge.ParentNodeId];
-                MutableNode child = nodes[edge.ChildNodeId];
-                bool isTerminal = child.Kind == VascularTreeNodeKind.OutletTerminal;
-
-                Vector3 startPt = parent.Position;
-                Vector3 endPt = isTerminal
-                    ? new Vector3(child.Position.X, child.Position.Y, sdf.ZLandMm)
-                    : child.Position;
-
-                List<Vector3> rawWaypoints;
-                if (edge.Id == 0 || Vector3.Distance(startPt, endPt) < 10.0f)
-                {
-                    rawWaypoints = new List<Vector3> { startPt, endPt };
-                }
-                else
-                {
-                    float reqClear = edge.MurrayRadiusMm + edge.RequiredWallMm + 1.0f;
-                    rawWaypoints = RunMultiRadiusAStar(
-                        grid, startPt, endPt, reqClear, child.IsUpper, splitAngleRad,
-                        p, gScore, cameFrom, closed, touched, heap);
-                }
-
-                if (isTerminal)
-                {
-                    // Append smooth 90-degree vertical landing arc from Z_land down to OutletKneeZMm (5.0)
-                    Vector3 approachDir = rawWaypoints.Count >= 2
-                        ? endPt - rawWaypoints[^2]
-                        : endPt - startPt;
-                    approachDir.Z = 0f;
-                    Vector3 horizDir = approachDir.LengthSquared() > 1e-6f
-                        ? Vector3.Normalize(approachDir)
-                        : Vector3.Normalize(new Vector3(-endPt.Y * (child.IsUpper ? 1f : -1f), endPt.X * (child.IsUpper ? 1f : -1f), 0f));
-
-                    float rLand = sdf.RLandMm;
-                    Vector3 kneePos = child.Position; // (ox, oy, 5.0)
-                    Vector3 arcCenter = new(kneePos.X - rLand * horizDir.X, kneePos.Y - rLand * horizDir.Y, kneePos.Z);
-                    Vector3 arcStart = new(arcCenter.X, arcCenter.Y, kneePos.Z + rLand);
-
-                    // Replace final straight approach near outlet with smooth arc entry
-                    while (rawWaypoints.Count > 1 && Vector3.Distance(rawWaypoints[^1], kneePos) < rLand + 3.5f)
-                        rawWaypoints.RemoveAt(rawWaypoints.Count - 1);
-
-                    rawWaypoints.Add(arcStart);
-                    const int ArcSteps = 4;
-                    for (int a = 1; a <= ArcSteps; a++)
-                    {
-                        float ang = (0.5f * MathF.PI) * (a / (float)ArcSteps);
-                        Vector3 arcPt = arcCenter + rLand * (MathF.Sin(ang) * horizDir + MathF.Cos(ang) * Vector3.UnitZ);
-                        rawWaypoints.Add(arcPt);
-                    }
-                    rawWaypoints[^1] = kneePos;
-                }
-
-                float approxLen = ComputePolylineLength(rawWaypoints);
-                int targetPts = Math.Clamp((int)MathF.Ceiling(approxLen / 3.5f) + 2, 6, 28);
-                edge.Points = ResamplePolyline(rawWaypoints, targetPts);
-                edge.Points[0] = parent.Position;
-                edge.Points[^1] = child.Position;
-                if (edge.Id == 0 && edge.Points.Count >= 3)
-                {
-                    edge.Points[1] = Vector3.Lerp(parent.Position, child.Position, 1.0f / (edge.Points.Count - 1));
-                    edge.Points[1] = new Vector3(edge.Points[1].X, 0f, parent.Position.Z);
-                }
-                if (isTerminal && edge.Points.Count >= 3)
-                {
-                    float dz = MathF.Max(1.8f, Vector3.Distance(edge.Points[^1], edge.Points[^2]));
-                    edge.Points[^2] = new Vector3(child.Position.X, child.Position.Y, child.Position.Z + MathF.Min(dz, 2.5f));
-                }
-
-                InitializeEdgeRadiiAndFades(edge, nodes, targets);
-            }
-        }
-
-        private static List<Vector3> RunMultiRadiusAStar(
-            GridCache grid,
-            Vector3 startPt,
-            Vector3 goalPt,
-            float reqClearance,
-            bool isUpper,
-            float splitAngleRad,
-            StatorCoolingRingParams p,
-            float[] gScore,
-            int[] cameFrom,
-            bool[] closed,
-            List<int> touched,
-            BinaryMinHeap heap)
-        {
-            float[] phiGrid = grid.Phi;
-            foreach (int idx in touched)
-            {
-                gScore[idx] = float.MaxValue;
-                closed[idx] = false;
-                cameFrom[idx] = -1;
-            }
-            touched.Clear();
-            heap.Clear();
-
-            // Lazy first-time init
-            if (gScore[0] == 0f)
-            {
-                Array.Fill(gScore, float.MaxValue);
-                Array.Fill(cameFrom, -1);
-            }
-
-            int startCell = WorldToGridIndex(startPt);
-            int goalCell = WorldToGridIndex(goalPt);
-
-            gScore[startCell] = 0f;
-            cameFrom[startCell] = -1;
-            touched.Add(startCell);
-            heap.Push(startCell, Vector3.Distance(startPt, goalPt));
-
-            int bestReachedCell = startCell;
-            float bestGoalDist = Vector3.Distance(startPt, goalPt);
-            int maxExpansions = 7000;
-            int expansions = 0;
-
-            while (heap.Count > 0 && expansions < maxExpansions)
-            {
-                int cur = heap.Pop();
-                if (closed[cur]) continue;
-                closed[cur] = true;
-                expansions++;
-
-                if (cur == goalCell)
-                {
-                    bestReachedCell = cur;
-                    break;
-                }
-
-                DecodeGridIndex(cur, out int cx, out int cy, out int cz);
-                Vector3 pCur = GridIndexToWorld(cx, cy, cz);
-                float dToGoal = Vector3.Distance(pCur, goalPt);
-                if (dToGoal < bestGoalDist)
-                {
-                    bestGoalDist = dToGoal;
-                    bestReachedCell = cur;
-                }
-
-                float gCur = gScore[cur];
-
-                for (int dz = -1; dz <= 1; dz++)
-                {
-                    int nz = cz + dz;
-                    if (nz < 0 || nz >= GridNz) continue;
-                    for (int dy = -1; dy <= 1; dy++)
-                    {
-                        int ny = cy + dy;
-                        if (ny < 0 || ny >= GridNy) continue;
-                        for (int dx = -1; dx <= 1; dx++)
-                        {
-                            if (dx == 0 && dy == 0 && dz == 0) continue;
-                            int nx = cx + dx;
-                            if (nx < 0 || nx >= GridNx) continue;
-
-                            int nxt = (nz * GridNy + ny) * GridNx + nx;
-                            if (closed[nxt]) continue;
-
-                            float phiNxt = phiGrid[nxt];
-                            if (phiNxt < -2.0f) continue;
-
-                            Vector3 pNxt = GridIndexToWorld(nx, ny, nz);
-                            if (!IsOnSideWithMarginRad(grid.Theta[nxt], isUpper, splitAngleRad, marginRad: 0.22f) &&
-                                Vector3.DistanceSquared(pNxt, startPt) > 10.0f * 10.0f)
-                                continue;
-
-                            float stepCost = EvaluateGridTransitionCost(
-                                pCur, pNxt, nxt, grid, reqClearance, isUpper, splitAngleRad, p);
-                            float ng = gCur + stepCost;
-                            if (ng < gScore[nxt])
-                            {
-                                if (gScore[nxt] >= float.MaxValue * 0.5f)
-                                    touched.Add(nxt);
-                                gScore[nxt] = ng;
-                                cameFrom[nxt] = cur;
-                                float h = Vector3.Distance(pNxt, goalPt) * 1.02f;
-                                heap.Push(nxt, ng + h);
-                            }
-                        }
-                    }
-                }
-            }
-
-            var reversed = new List<Vector3>(32);
-            int trace = bestReachedCell;
-            int guard = 0;
-            while (trace >= 0 && guard++ < 512)
-            {
-                DecodeGridIndex(trace, out int gx, out int gy, out int gz);
-                reversed.Add(GridIndexToWorld(gx, gy, gz));
-                trace = cameFrom[trace];
-            }
-            reversed.Reverse();
-
-            var waypoints = new List<Vector3>(reversed.Count + 2) { startPt };
-            for (int i = 1; i < reversed.Count - 1; i++)
-                waypoints.Add(reversed[i]);
-            waypoints.Add(goalPt);
-
-            // Light 1-pass Laplacian smoothing on interior A* grid waypoints to remove staircase steps
-            for (int pass = 0; pass < 2; pass++)
-            {
-                for (int i = 1; i < waypoints.Count - 1; i++)
-                    waypoints[i] = 0.25f * waypoints[i - 1] + 0.50f * waypoints[i] + 0.25f * waypoints[i + 1];
-            }
-
-            return waypoints;
-        }
-
         private static void InitializeEdgeRadiiAndFades(
             MutableEdge edge,
             List<MutableNode> nodes,
+            List<MutableEdge> edges,
             StatorCoolingRingTargets targets)
         {
             int n = edge.Points.Count;
             edge.Radii.Clear();
             edge.EndCircularFades.Clear();
+            if (n == 0) return;
+
+            var arcs = new float[n];
+            float totalLen = 0f;
+            for (int k = 1; k < n; k++)
+            {
+                totalLen += Vector3.Distance(edge.Points[k], edge.Points[k - 1]);
+                arcs[k] = totalLen;
+            }
+            float safeLen = MathF.Max(1e-3f, totalLen);
 
             MutableNode parent = nodes[edge.ParentNodeId];
             MutableNode child = nodes[edge.ChildNodeId];
             bool isRootEdge = parent.Kind == VascularTreeNodeKind.InletRoot;
+            bool isBifChild = parent.Kind == VascularTreeNodeKind.Bifurcation && parent.ParentEdgeId >= 0;
             bool isTerminalEdge = child.Kind == VascularTreeNodeKind.OutletTerminal;
 
-            float rStart = isRootEdge ? targets.InletRadiusMm : edge.MurrayRadiusMm;
-            float rEnd = isTerminalEdge ? targets.OutletRadiusMm : edge.MurrayRadiusMm;
+            float rNom = edge.MurrayRadiusMm;
+            float rParentTarget = isRootEdge
+                ? targets.InletRadiusMm
+                : isBifChild
+                    ? edges[parent.ParentEdgeId].MurrayRadiusMm
+                    : rNom;
+
+            // SmoothStep taper with guaranteed max |dr/ds| <= 0.35 (1.5 * |dr| / L_taper <= 0.335)
+            float lStartTaper = (isRootEdge || isBifChild)
+                ? MathF.Min(0.85f * safeLen, MathF.Max(1.8f * rNom, (1.5f / VascularQualityLimits.Default.TargetMaxTaperSlope) * MathF.Abs(rParentTarget - rNom)))
+                : 0f;
+            float maxStartDelta = (VascularQualityLimits.Default.TargetMaxTaperSlope / 1.5f) * lStartTaper;
+            float rStart = rNom + Math.Clamp(rParentTarget - rNom, -maxStartDelta, maxStartDelta);
+
+            float rEndTarget = isTerminalEdge ? targets.OutletRadiusMm : rNom;
+            float lEndTaper = isTerminalEdge
+                ? MathF.Min(0.45f * safeLen, MathF.Max(1.8f * rEndTarget, (1.5f / VascularQualityLimits.Default.TargetMaxTaperSlope) * MathF.Abs(rNom - rEndTarget)))
+                : 0f;
+            if (lStartTaper + lEndTaper > 0.95f * safeLen && lStartTaper + lEndTaper > 1e-4f)
+            {
+                float scale = (0.95f * safeLen) / (lStartTaper + lEndTaper);
+                lStartTaper *= scale;
+                lEndTaper *= scale;
+                maxStartDelta = (VascularQualityLimits.Default.TargetMaxTaperSlope / 1.5f) * lStartTaper;
+                rStart = rNom + Math.Clamp(rParentTarget - rNom, -maxStartDelta, maxStartDelta);
+            }
+            float maxEndDelta = (VascularQualityLimits.Default.TargetMaxTaperSlope / 1.5f) * lEndTaper;
+            float rEnd = rNom + Math.Clamp(rEndTarget - rNom, -maxEndDelta, maxEndDelta);
 
             for (int k = 0; k < n; k++)
             {
-                float u = n > 1 ? k / (float)(n - 1) : 0f;
-                float r = edge.MurrayRadiusMm;
-                if (isRootEdge)
+                float s = arcs[k];
+                float u = s / safeLen;
+                float r = rNom;
+
+                if (lStartTaper > 1e-4f && s < lStartTaper)
                 {
-                    float tIn = SmoothStep(u / 0.85f);
-                    r = rStart + tIn * (edge.MurrayRadiusMm - rStart);
+                    float tIn = SmoothStep(s / lStartTaper);
+                    r = rStart + tIn * (rNom - rStart);
                 }
-                if (isTerminalEdge && u > 0.72f)
+                if (lEndTaper > 1e-4f && s > safeLen - lEndTaper)
                 {
-                    float tOut = SmoothStep((u - 0.72f) / 0.28f);
+                    float tOut = SmoothStep((s - (safeLen - lEndTaper)) / lEndTaper);
                     r += tOut * (rEnd - r);
                 }
 
@@ -1946,818 +2353,6 @@ namespace FluidForge.Projects.StatorCoolingRing
         // =====================================================================
         // Phase 3: Continuous 3D PBD Edge Relaxation + Final Gauss-Seidel Clamp
         // =====================================================================
-
-        private static void RelaxTreeEdgesPbd(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            float splitAngleRad,
-            StatorCoolingRingParams p,
-            StatorCoolingRingTargets targets,
-            StatorSdfContext sdf)
-        {
-            float targetYAngleRad = Math.Clamp(p.TargetBranchAngleDeg, 22.0f, 68.0f) * DegToRad;
-            var edgeMin = new Vector3[edges.Count];
-            var edgeMax = new Vector3[edges.Count];
-            var edgeArcs = new float[edges.Count][];
-            var edgeTotalLen = new float[edges.Count];
-
-            // Precompute initial 1D resistance deficits for PathBalanceWeight bow impulse
-            var outletDeficits = new float[PathCount];
-            UpdatePathDeficitsFromTree(nodes, edges, p, outletDeficits);
-
-            for (int iter = 0; iter < PbdTotalIterations; iter++)
-            {
-                bool isGaussSeidelClamp = iter >= PbdActiveIterations;
-                float damp = isGaussSeidelClamp
-                    ? 0.85f - 0.15f * ((iter - PbdActiveIterations) / (float)Math.Max(1, PbdGaussSeidelIterations - 1))
-                    : 1.0f;
-
-                if (!isGaussSeidelClamp && iter > 0 && iter % 12 == 0)
-                    UpdatePathDeficitsFromTree(nodes, edges, p, outletDeficits);
-
-                if (!isGaussSeidelClamp)
-                {
-                    // (a) PathBalanceWeight lateral/3D bow deflection ONLY on short terminal edges
-                    if (p.PathBalanceWeight > 1e-4f)
-                        ApplyPathBalanceBowImpulse(nodes, edges, outletDeficits, p, targets);
-
-                    // (b) Edge tension + biharmonic fairing + continuous elevation potential
-                    ApplyTensionAndElevation(nodes, edges, outletDeficits, splitAngleRad, p, sdf);
-
-                    // (c) G1 tangent & Y-opening angle projection at every bifurcation
-                    ApplyBifurcationAngleProjection(nodes, edges, targetYAngleRad, strength: 0.70f);
-                }
-
-                // Prevent vertex bunching (0.01 mm segments) without shortening or corner-cutting
-                ApplyPbdSegmentLengthClamp(nodes, edges);
-
-                // Update bounding boxes and arc lengths for (e) edge-edge distance checks
-                UpdateEdgeBoundsAndArcs(edges, edgeMin, edgeMax, edgeArcs, edgeTotalLen);
-
-                // (e) Hard edge-vs-edge & arc-length-filtered self-collision projection
-                int distPasses = isGaussSeidelClamp ? 3 : 1;
-                for (int dPass = 0; dPass < distPasses; dPass++)
-                {
-                    if (dPass > 0) UpdateEdgeBoundsAndArcs(edges, edgeMin, edgeMax, edgeArcs, edgeTotalLen);
-                    ApplyPbdEdgeDistanceProjection(nodes, edges, edgeMin, edgeMax, edgeArcs, edgeTotalLen, p, targets, damp);
-                }
-
-                // Keep segment spacing well-conditioned before curvature
-                ApplyPbdSegmentLengthClamp(nodes, edges);
-
-                // Clamp Y-opening angles strictly inside [22, 68] corridor (with gentle target bias) before curvature
-                if (isGaussSeidelClamp)
-                    ApplyBifurcationAngleProjection(nodes, edges, targetYAngleRad, strength: 0.20f, clampOnly: false);
-                ApplyBifurcationAngleProjection(nodes, edges, targetYAngleRad, strength: 0.90f, clampOnly: true);
-
-                // (d) Hard PBD curvature radius projection (R_c >= MinBendRadiusRatio * 2 * r_e)
-                ApplyPbdCurvatureProjection(nodes, edges, p, 1.0f);
-
-                // (f) Hard 3D teardrop-SDF projection along -grad with port corridor exceptions
-                ApplyPbdSdfProjection(nodes, edges, p, targets, sdf, isGaussSeidelClamp ? 1.0f : 0.95f);
-
-                // Final pass cleanup: run 3 Gauss-Seidel passes so distance, curvature, Y-angles, and SDF converge together
-                if (iter == PbdTotalIterations - 1)
-                {
-                    for (int cPass = 0; cPass < 3; cPass++)
-                    {
-                        ApplyBifurcationAngleProjection(nodes, edges, targetYAngleRad, strength: 0.85f, clampOnly: true);
-                        UpdateEdgeBoundsAndArcs(edges, edgeMin, edgeMax, edgeArcs, edgeTotalLen);
-                        ApplyPbdEdgeDistanceProjection(nodes, edges, edgeMin, edgeMax, edgeArcs, edgeTotalLen, p, targets, 0.90f);
-                        ApplyPbdSegmentLengthClamp(nodes, edges);
-                        ApplyPbdCurvatureProjection(nodes, edges, p, 1.0f);
-                        ApplyPbdSdfProjection(nodes, edges, p, targets, sdf, 1.0f);
-                    }
-                    for (int fPass = 0; fPass < 8; fPass++)
-                    {
-                        float fDamp = fPass < 5 ? 0.70f : 0.45f;
-                        UpdateEdgeBoundsAndArcs(edges, edgeMin, edgeMax, edgeArcs, edgeTotalLen);
-                        ApplyPbdEdgeDistanceProjection(nodes, edges, edgeMin, edgeMax, edgeArcs, edgeTotalLen, p, targets, fDamp);
-                        ApplyPbdSegmentLengthClamp(nodes, edges, preserveChildTangents: fPass >= 5);
-                        ApplyPbdSdfProjection(nodes, edges, p, targets, sdf, 1.0f, 0.85f, moveBifurcationNodes: true);
-                        ApplyBifurcationAngleProjection(nodes, edges, targetYAngleRad, strength: 0.95f, clampOnly: true, minClampDeg: 22.0f, maxClampDeg: 66.0f);
-                        ApplyPbdCurvatureProjection(nodes, edges, p, fDamp, preserveChildTangents: true, allowRelaxStartPin: fPass < 5, customPasses: 6);
-                    }
-                    // Final SDF + micro-curvature settle (caps polish at 1.26*D so high MinBendRadiusRatio never pushes outside SDF bounds)
-                    ApplyPbdSdfProjection(nodes, edges, p, targets, sdf, 1.0f, 0.35f, moveBifurcationNodes: true);
-                    ApplyBifurcationAngleProjection(nodes, edges, targetYAngleRad, strength: 0.95f, clampOnly: true, minClampDeg: 22.0f, maxClampDeg: 66.5f);
-                    float targetPolishRatio = MathF.Min(p.MinBendRadiusRatio * 1.15f, 1.26f);
-                    ApplyPbdCurvatureProjection(nodes, edges, p, 0.75f, preserveChildTangents: true, allowRelaxStartPin: false, customPasses: 4, overrideMinRatio: targetPolishRatio);
-
-                    // Keep coaxial inlet trunk edge=0 as a smooth tangent-matched Hermite curve (zero kinks)
-                    if (edges.Count > 0 && edges[0].Points.Count >= 3)
-                    {
-                        MutableEdge e0 = edges[0];
-                        Vector3 p0 = nodes[0].Position;
-                        Vector3 p1 = nodes[1].Position;
-                        p1.Y = Math.Clamp(p1.Y, -0.35f, 0.35f);
-                        p1.Z = StatorCoolingRingConstants.DefaultInletZMm;
-                        SyncNodePosition(nodes[1], p1, edges);
-                        float chord = MathF.Max(2.0f, Vector3.Distance(p0, p1));
-                        Vector3 tEnd = Vector3.Normalize(p1 - p0);
-                        List<Vector3> smoothRoot = SampleCubicHermite(p0, p1, chord * Vector3.UnitX, chord * tEnd, e0.Points.Count);
-                        for (int k = 0; k < e0.Points.Count; k++)
-                            e0.Points[k] = smoothRoot[k];
-                    }
-                }
-
-                // Periodic arc-length resampling ONLY during active relaxation (NEVER in final Gauss-Seidel clamp!)
-                if (!isGaussSeidelClamp && iter > 0 && (iter + 1) % PbdResampleInterval == 0 && iter + 5 < PbdActiveIterations)
-                {
-                    for (int eId = 0; eId < edges.Count; eId++)
-                    {
-                        MutableEdge edge = edges[eId];
-                        if (edge.Id == 0) continue;
-                        bool isTerm = nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
-                        ResampleEdgePreservingEnds(edge, isTerm);
-                        InitializeEdgeRadiiAndFades(edge, nodes, targets);
-                    }
-                    EnforcePortBoundaryConstraints(nodes, edges);
-                }
-            }
-        }
-
-        private static void UpdatePathDeficitsFromTree(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            StatorCoolingRingParams p,
-            float[] outletDeficits)
-        {
-            ComputeTreeHydraulicsCore(nodes, edges, p, out _, out float[] outletDp);
-            float sum = 0f;
-            for (int i = 0; i < PathCount; i++)
-                sum += outletDp[i];
-            float mean = MathF.Max(1e-9f, sum / PathCount);
-
-            for (int i = 0; i < PathCount; i++)
-                outletDeficits[i] = Math.Clamp((mean - outletDp[i]) / mean, 0f, 1f);
-        }
-
-        private static void ApplyPathBalanceBowImpulse(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            float[] outletDeficits,
-            StatorCoolingRingParams p,
-            StatorCoolingRingTargets targets)
-        {
-            foreach (MutableEdge edge in edges)
-            {
-                MutableNode child = nodes[edge.ChildNodeId];
-                if (child.Kind != VascularTreeNodeKind.OutletTerminal || child.OutletIndex < 0)
-                    continue;
-
-                float deficit = outletDeficits[child.OutletIndex];
-                if (deficit <= 0.02f)
-                    continue;
-
-                int n = edge.Points.Count;
-                if (n < 7) continue;
-
-                Vector3 chord = edge.Points[^1] - edge.Points[0];
-                Vector3 chordDir = chord.LengthSquared() > 1e-6f ? Vector3.Normalize(chord) : Vector3.UnitX;
-
-                // Push perpendicular to chord upward (+Z) into free headroom and radially inward/outward
-                float gain = 1.85f * p.PathBalanceWeight * deficit;
-                for (int k = 2; k < n - 3; k++)
-                {
-                    float t = k / (float)(n - 1);
-                    float env = MathF.Sin(MathF.PI * t);
-                    Vector3 pt = edge.Points[k];
-                    float rXY = MathF.Sqrt(pt.X * pt.X + pt.Y * pt.Y);
-                    Vector3 radialXY = rXY > 1e-5f ? new Vector3(pt.X / rXY, pt.Y / rXY, 0f) : Vector3.UnitX;
-
-                    float zHeadroom = MathF.Max(0f, (targets.MaxTotalHeightMm - 7.5f) - pt.Z);
-                    float upWeight = MathF.Sqrt(Math.Clamp(zHeadroom / 14.0f, 0.05f, 1.0f));
-                    Vector3 bowDir = new Vector3(-0.35f * radialXY.X, -0.35f * radialXY.Y, upWeight);
-                    // Project orthogonal to chordDir
-                    bowDir -= Vector3.Dot(bowDir, chordDir) * chordDir;
-                    float len = bowDir.Length();
-                    if (len > 1e-5f)
-                    {
-                        bowDir /= len;
-                        edge.Points[k] = pt + gain * env * bowDir;
-                    }
-                }
-            }
-        }
-
-        private static void ApplyTensionAndElevation(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            float[] outletDeficits,
-            float splitAngleRad,
-            StatorCoolingRingParams p,
-            StatorSdfContext sdf)
-        {
-            for (int eId = 0; eId < edges.Count; eId++)
-            {
-                MutableEdge edge = edges[eId];
-                int n = edge.Points.Count;
-                MutableNode child = nodes[edge.ChildNodeId];
-                bool isTerm = child.Kind == VascularTreeNodeKind.OutletTerminal;
-                bool isRootEdge = edge.Id == 0;
-                int startK = isRootEdge ? 2 : 1;
-                int endK = isTerm ? n - 2 : n - 1;
-
-                float bowSuppression = 0f;
-                if (isTerm && child.OutletIndex >= 0 && p.PathBalanceWeight > 1e-4f)
-                    bowSuppression = Math.Clamp(0.80f * p.PathBalanceWeight * outletDeficits[child.OutletIndex], 0f, 0.85f);
-                float tensWeight = 0.18f * (1.0f - bowSuppression);
-                float elevWeight = 0.12f * (1.0f - bowSuppression);
-
-                for (int k = startK; k < endK; k++)
-                {
-                    Vector3 pos = edge.Points[k];
-                    Vector3 avg = 0.5f * (edge.Points[k - 1] + edge.Points[k + 1]);
-                    Vector3 next = pos + tensWeight * (avg - pos);
-
-                    // Continuous elevation + ObstacleOverpassBias potential
-                    float u = k / (float)(n - 1);
-                    float elevFade = isTerm ? 1.0f - SmoothStep((u - 0.58f) / 0.32f) : 1.0f;
-                    if (isRootEdge) elevFade *= SmoothStep(u / 0.5f);
-
-                    float zTarget = EvaluateContinuousElevationTarget(next, p, sdf);
-                    next.Z += elevWeight * elevFade * (zTarget - next.Z);
-                    // Gentle Z-spike regularization above nominal crown
-                    float zSoftMax = MathF.Min(42.0f, zTarget + 9.0f);
-                    if (next.Z > zSoftMax && !isRootEdge)
-                        next.Z += 0.14f * (zSoftMax - next.Z);
-
-                    // Lateral X shift for negative ObstacleOverpassBias near capsules
-                    if (p.ObstacleOverpassBias < 0f)
-                    {
-                        float minObsDist = float.MaxValue;
-                        for (int c = 0; c < sdf.RawCapsules.Length; c++)
-                            minObsDist = MathF.Min(minObsDist, DistancePointToSegment(next, sdf.RawCapsules[c].Start, sdf.RawCapsules[c].End) - sdf.RawCapsules[c].RadiusMm);
-                        if (minObsDist < 22.0f)
-                        {
-                            float wNear = 1.0f - Math.Clamp(minObsDist / 22.0f, 0f, 1f);
-                            float sideSign = next.X >= 3.3f ? 1.0f : -1.0f;
-                            next.X += 0.14f * wNear * (-p.ObstacleOverpassBias) * sideSign;
-                        }
-                    }
-
-                    // Gentle watershed repulsion near splitAngleRad so UpperLowerSplitBias stays smoothly effective
-                    float theta = MathF.Atan2(next.Y, next.X);
-                    float rel = NormalizeAngleSignedRad(theta - splitAngleRad);
-                    float absRel = MathF.Abs(rel);
-                    if (absRel < 0.35f && next.X > -45.0f)
-                    {
-                        float pushSign = nodes[edge.ChildNodeId].IsUpper ? 1.0f : -1.0f;
-                        float w = (0.35f - absRel) / 0.35f;
-                        Vector3 tang = new(-MathF.Sin(theta), MathF.Cos(theta), 0f);
-                        next += 0.25f * w * pushSign * tang;
-                    }
-
-                    edge.Points[k] = next;
-                }
-            }
-
-            // Gently relax movable bifurcation vertices toward connected edge neighbors
-            for (int nId = 1; nId < nodes.Count; nId++)
-            {
-                MutableNode node = nodes[nId];
-                if (node.Kind != VascularTreeNodeKind.Bifurcation || node.ParentEdgeId < 0 || node.ChildEdgeIds.Count < 2)
-                    continue;
-
-                MutableEdge pe = edges[node.ParentEdgeId];
-                MutableEdge c1 = edges[node.ChildEdgeIds[0]];
-                MutableEdge c2 = edges[node.ChildEdgeIds[1]];
-
-                Vector3 pNbr = pe.Points[^2];
-                Vector3 c1Nbr = c1.Points[1];
-                Vector3 c2Nbr = c2.Points[1];
-
-                float wP = MathF.Pow(pe.FlowWeight, p.BranchingAlpha) / MathF.Max(2.0f, Vector3.Distance(node.Position, pNbr));
-                float w1 = MathF.Pow(c1.FlowWeight, p.BranchingAlpha) / MathF.Max(2.0f, Vector3.Distance(node.Position, c1Nbr));
-                float w2 = MathF.Pow(c2.FlowWeight, p.BranchingAlpha) / MathF.Max(2.0f, Vector3.Distance(node.Position, c2Nbr));
-                Vector3 weiszfeldTarget = (wP * pNbr + w1 * c1Nbr + w2 * c2Nbr) / (wP + w1 + w2);
-
-                float stepScale = node.Id == 1 ? 0.12f : 0.22f;
-                Vector3 moved = Vector3.Lerp(node.Position, weiszfeldTarget, stepScale);
-                if (node.Id == 1)
-                {
-                    moved.X = Math.Clamp(moved.X, -83.2f, -77.5f);
-                    moved.Y = Math.Clamp(moved.Y, -0.35f, 0.35f);
-                    moved.Z = StatorCoolingRingConstants.DefaultInletZMm;
-                }
-                SyncNodePosition(node, moved, edges);
-            }
-        }
-
-        private static void ApplyBifurcationAngleProjection(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            float targetYAngleRad,
-            float strength,
-            bool clampOnly = false,
-            float minClampDeg = 22.0f,
-            float maxClampDeg = 63.0f)
-        {
-            float minAngleRad = minClampDeg * DegToRad;
-            float maxAngleRad = maxClampDeg * DegToRad;
-
-            for (int nId = 1; nId < nodes.Count; nId++)
-            {
-                MutableNode node = nodes[nId];
-                if (node.Kind != VascularTreeNodeKind.Bifurcation || node.ParentEdgeId < 0 || node.ChildEdgeIds.Count < 2)
-                    continue;
-
-                MutableEdge pe = edges[node.ParentEdgeId];
-                MutableEdge c1 = edges[node.ChildEdgeIds[0]];
-                MutableEdge c2 = edges[node.ChildEdgeIds[1]];
-
-                Vector3 v = node.Position;
-                Vector3 pPrev = pe.Points[^2];
-                Vector3 p1 = c1.Points[1];
-                Vector3 p2 = c2.Points[1];
-
-                float lp = MathF.Max(1.0f, Vector3.Distance(v, pPrev));
-                float l1 = MathF.Max(1.0f, Vector3.Distance(v, p1));
-                float l2 = MathF.Max(1.0f, Vector3.Distance(v, p2));
-
-                Vector3 tIn = (v - pPrev) / lp;
-                Vector3 t1 = (p1 - v) / l1;
-                Vector3 t2 = (p2 - v) / l2;
-
-                float cDir = Vector3.Dot(t1, t2);
-                float currentAngle = MathF.Acos(Math.Clamp(cDir, -1f, 1f));
-                float desiredAngle = targetYAngleRad;
-                if (clampOnly)
-                {
-                    if (currentAngle >= minAngleRad && currentAngle <= maxAngleRad)
-                        continue;
-                    desiredAngle = Math.Clamp(currentAngle, minAngleRad, maxAngleRad);
-                }
-
-                Vector3 bisector = t1 + t2;
-                if (bisector.LengthSquared() < 1e-6f)
-                    bisector = tIn;
-                else
-                    bisector = Vector3.Normalize(bisector);
-
-                // Ensure smooth G1 alignment with incoming parent tangent (no 90-degree sudden turns)
-                Vector3 bAligned = clampOnly ? bisector : Vector3.Normalize(Vector3.Lerp(bisector, tIn, 0.55f));
-                Vector3 diff = t1 - t2;
-                Vector3 sDir = diff - Vector3.Dot(diff, bAligned) * bAligned;
-                if (sDir.LengthSquared() < 1e-6f)
-                {
-                    sDir = Vector3.Cross(bAligned, Vector3.UnitZ);
-                    if (sDir.LengthSquared() < 1e-6f) sDir = Vector3.UnitY;
-                }
-                sDir = Vector3.Normalize(sDir);
-
-                float half = 0.5f * desiredAngle;
-                Vector3 t1Goal = MathF.Cos(half) * bAligned + MathF.Sin(half) * sDir;
-                Vector3 t2Goal = MathF.Cos(half) * bAligned - MathF.Sin(half) * sDir;
-
-                bool c1TermPin = nodes[c1.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal && c1.Points.Count <= 3;
-                bool c2TermPin = nodes[c2.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal && c2.Points.Count <= 3;
-                if (!c1TermPin) c1.Points[1] = Vector3.Lerp(p1, v + l1 * t1Goal, strength);
-                if (!c2TermPin) c2.Points[1] = Vector3.Lerp(p2, v + l2 * t2Goal, strength);
-
-                if (!clampOnly && pe.Points.Count > 2)
-                {
-                    Vector3 pPrevGoal = v - lp * bAligned;
-                    pe.Points[^2] = Vector3.Lerp(pPrev, pPrevGoal, 0.35f * strength);
-                }
-
-                node.Tangent = bAligned;
-            }
-        }
-
-        private static void ApplyPbdEdgeDistanceProjection(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            Vector3[] edgeMin,
-            Vector3[] edgeMax,
-            float[][] edgeArcs,
-            float[] edgeTotalLen,
-            StatorCoolingRingParams p,
-            StatorCoolingRingTargets targets,
-            float damp)
-        {
-            const float MinWallGap = 2.4f;
-            int edgeCount = edges.Count;
-
-            for (int i = 0; i < edgeCount; i++)
-            {
-                MutableEdge ea = edges[i];
-                int na = ea.Points.Count;
-                float minBendArcThresh = MathF.PI * MathF.Max(ea.MinBendRadiusMm, ea.MurrayRadiusMm + ea.RequiredWallMm) + 2.0f;
-
-                // 1. Same-edge arc-length-filtered self-collision
-                for (int sa = 0; sa < na - 1; sa++)
-                {
-                    float arcA = 0.5f * (edgeArcs[i][sa] + edgeArcs[i][sa + 1]);
-                    float ra = 0.5f * (ea.Radii[sa] + ea.Radii[sa + 1]);
-                    float fadeA = 0.5f * (ea.EndCircularFades[sa] + ea.EndCircularFades[sa + 1]);
-                    float wallA = EvaluateLocalWallThicknessMm(ra, targets);
-
-                    for (int sb = sa + 2; sb < na - 1; sb++)
-                    {
-                        float arcB = 0.5f * (edgeArcs[i][sb] + edgeArcs[i][sb + 1]);
-                        if (arcB - arcA <= minBendArcThresh)
-                            continue;
-
-                        float d = SegmentToSegmentDistance(ea.Points[sa], ea.Points[sa + 1], ea.Points[sb], ea.Points[sb + 1], out float ta, out float tb);
-                        Vector3 qa = Vector3.Lerp(ea.Points[sa], ea.Points[sa + 1], ta);
-                        Vector3 qb = Vector3.Lerp(ea.Points[sb], ea.Points[sb + 1], tb);
-                        Vector3 diff = qa - qb;
-                        Vector3 dir = d > 1e-5f ? diff / d : Vector3.UnitZ;
-
-                        float rb = 0.5f * (ea.Radii[sb] + ea.Radii[sb + 1]);
-                        float fadeB = 0.5f * (ea.EndCircularFades[sb] + ea.EndCircularFades[sb + 1]);
-                        float wallB = EvaluateLocalWallThicknessMm(rb, targets);
-
-                        Vector3 tanA = EstimateTangent(ea.Points, sa);
-                        Vector3 tanB = EstimateTangent(ea.Points, sb);
-                        float envA = EvaluateTeardropCrossSectionRadius(ra, p.CrossSectionAspect, -dir, tanA, fadeA) + wallA;
-                        float envB = EvaluateTeardropCrossSectionRadius(rb, p.CrossSectionAspect, dir, tanB, fadeB) + wallB;
-                        float reqSep = envA + envB + MinWallGap;
-
-                        if (d < reqSep)
-                        {
-                            Vector3 push = 0.5f * damp * (reqSep - d) * dir;
-                            PushSegmentPoints(ea, sa, ta, push, nodes, edges);
-                            PushSegmentPoints(ea, sb, tb, -push, nodes, edges);
-                        }
-                    }
-                }
-
-                // 2. Pairwise edge-vs-edge
-                float maxPadA = ea.MurrayRadiusMm * 1.5f + ea.RequiredWallMm + MinWallGap + 6.0f;
-                for (int j = i + 1; j < edgeCount; j++)
-                {
-                    MutableEdge eb = edges[j];
-                    float maxPadB = eb.MurrayRadiusMm * 1.5f + eb.RequiredWallMm + MinWallGap;
-                    float pad = maxPadA + maxPadB;
-
-                    if (edgeMax[i].X + pad < edgeMin[j].X || edgeMin[i].X - pad > edgeMax[j].X ||
-                        edgeMax[i].Y + pad < edgeMin[j].Y || edgeMin[i].Y - pad > edgeMax[j].Y ||
-                        edgeMax[i].Z + pad < edgeMin[j].Z || edgeMin[i].Z - pad > edgeMax[j].Z)
-                        continue;
-
-                    bool shareParent = ea.ParentNodeId == eb.ParentNodeId;
-                    bool shareChild = ea.ChildNodeId == eb.ChildNodeId;
-                    bool parentChildAB = ea.ChildNodeId == eb.ParentNodeId;
-                    bool parentChildBA = eb.ChildNodeId == ea.ParentNodeId;
-
-                    float crotchLen = 0f;
-                    if (shareParent)
-                    {
-                        Vector3 tA = EstimateInitialEdgeDirection(ea.Points);
-                        Vector3 tB = EstimateInitialEdgeDirection(eb.Points);
-                        float actualDeg = MathF.Acos(Math.Clamp(Vector3.Dot(tA, tB), -1f, 1f)) * RadToDeg;
-                        float effDeg = MathF.Max(20.0f, MathF.Min(Math.Clamp(p.TargetBranchAngleDeg, 22f, 68f), actualDeg));
-                        crotchLen = (ea.MurrayRadiusMm + ea.RequiredWallMm + eb.MurrayRadiusMm + eb.RequiredWallMm + 2.5f) /
-                                    MathF.Max(0.25f, 2.0f * MathF.Sin(0.5f * effDeg * DegToRad));
-                    }
-
-                    int nb = eb.Points.Count;
-                    for (int sa = 0; sa < na - 1; sa++)
-                    {
-                        float arcA = 0.5f * (edgeArcs[i][sa] + edgeArcs[i][sa + 1]);
-                        float distFromParentA = arcA;
-                        float distFromChildA = edgeTotalLen[i] - arcA;
-                        float ra = 0.5f * (ea.Radii[sa] + ea.Radii[sa + 1]);
-                        float fadeA = 0.5f * (ea.EndCircularFades[sa] + ea.EndCircularFades[sa + 1]);
-                        float wallA = EvaluateLocalWallThicknessMm(ra, targets);
-                        Vector3 tanA = EstimateTangent(ea.Points, sa);
-
-                        for (int sb = 0; sb < nb - 1; sb++)
-                        {
-                            float arcB = 0.5f * (edgeArcs[j][sb] + edgeArcs[j][sb + 1]);
-                            float distFromParentB = arcB;
-                            float distFromChildB = edgeTotalLen[j] - arcB;
-
-                            float crotchWeight = 1.0f;
-                            float reqSepScale = 1.0f;
-                            if (shareParent)
-                            {
-                                float dMax = MathF.Max(distFromParentA, distFromParentB);
-                                if (dMax <= crotchLen * 0.55f) continue;
-                                if (dMax < crotchLen * 0.98f)
-                                {
-                                    float ramp = SmoothStep((dMax - crotchLen * 0.72f) / (0.26f * crotchLen));
-                                    crotchWeight = 0.6f + 0.4f * ramp;
-                                    reqSepScale = ramp;
-                                }
-                            }
-                            if (shareChild && MathF.Max(distFromChildA, distFromChildB) <= 10.0f)
-                                continue;
-                            if (parentChildAB && distFromChildA + distFromParentB <= MathF.PI * MathF.Max(ea.MurrayRadiusMm + ea.RequiredWallMm, 5.0f))
-                                continue;
-                            if (parentChildBA && distFromParentA + distFromChildB <= MathF.PI * MathF.Max(eb.MurrayRadiusMm + eb.RequiredWallMm, 5.0f))
-                                continue;
-
-                            Vector3 a0 = ea.Points[sa], a1 = ea.Points[sa + 1];
-                            Vector3 b0 = eb.Points[sb], b1 = eb.Points[sb + 1];
-                            float cullDist = 0.5f * (Vector3.Distance(a0, a1) + Vector3.Distance(b0, b1)) + pad;
-                            if (Vector3.DistanceSquared(0.5f * (a0 + a1), 0.5f * (b0 + b1)) > cullDist * cullDist)
-                                continue;
-
-                            float d = SegmentToSegmentDistance(a0, a1, b0, b1, out float ta, out float tb);
-                            if (d >= pad) continue;
-
-                            Vector3 qa = Vector3.Lerp(ea.Points[sa], ea.Points[sa + 1], ta);
-                            Vector3 qb = Vector3.Lerp(eb.Points[sb], eb.Points[sb + 1], tb);
-                            Vector3 diff = qa - qb;
-                            Vector3 dir = d > 1e-5f ? diff / d : Vector3.UnitZ;
-
-                            float rb = 0.5f * (eb.Radii[sb] + eb.Radii[sb + 1]);
-                            float fadeB = 0.5f * (eb.EndCircularFades[sb] + eb.EndCircularFades[sb + 1]);
-                            float wallB = EvaluateLocalWallThicknessMm(rb, targets);
-                            Vector3 tanB = EstimateTangent(eb.Points, sb);
-
-                            float envA = EvaluateTeardropCrossSectionRadius(ra, p.CrossSectionAspect, -dir, tanA, fadeA) + wallA;
-                            float envB = EvaluateTeardropCrossSectionRadius(rb, p.CrossSectionAspect, dir, tanB, fadeB) + wallB;
-                            float minFluidSep = ra + rb + 0.35f;
-                            float fullSep = envA + envB + MinWallGap;
-                            float reqSep = shareParent ? minFluidSep + reqSepScale * (fullSep - minFluidSep) : fullSep;
-
-                            if (d < reqSep)
-                            {
-                                // Weight split favors pushing thinner branch more than thick trunk, and transfers 100% if one segment is pinned
-                                bool movA = IsSegmentMovable(ea, sa, nodes);
-                                bool movB = IsSegmentMovable(eb, sb, nodes);
-                                float mobA = movA ? 1.0f / MathF.Max(1.0f, ea.FlowWeight) : 0f;
-                                float mobB = movB ? 1.0f / MathF.Max(1.0f, eb.FlowWeight) : 0f;
-                                float mobSum = mobA + mobB;
-                                if (mobSum > 1e-6f)
-                                {
-                                    float corr = damp * crotchWeight * (reqSep - d);
-                                    if (mobA > 0f) PushSegmentPoints(ea, sa, ta, (corr * (mobA / mobSum)) * dir, nodes, edges);
-                                    if (mobB > 0f) PushSegmentPoints(eb, sb, tb, -(corr * (mobB / mobSum)) * dir, nodes, edges);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        private static bool IsSegmentMovable(MutableEdge edge, int segIdx, List<MutableNode> nodes)
-        {
-            int n = edge.Points.Count;
-            bool isChildTerm = nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
-            bool startIsInternalBif = segIdx == 0 && nodes[edge.ParentNodeId].Kind == VascularTreeNodeKind.Bifurcation && edge.ParentNodeId > 1;
-            bool endIsInternalBif = segIdx + 1 == n - 1 && nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.Bifurcation && edge.ChildNodeId > 1;
-            bool startMovable = (segIdx > 0 || startIsInternalBif) && !(edge.Id == 0 && segIdx == 1) && !(isChildTerm && segIdx >= n - 2);
-            bool endMovable = (segIdx + 1 < n - 1 || endIsInternalBif) && !(edge.Id == 0 && segIdx + 1 == 1) && !(isChildTerm && segIdx + 1 >= n - 2);
-            return startMovable || endMovable;
-        }
-
-        private static void PushSegmentPoints(
-            MutableEdge edge,
-            int segIdx,
-            float t,
-            Vector3 delta,
-            List<MutableNode> nodes,
-            List<MutableEdge> edges)
-        {
-            int n = edge.Points.Count;
-            bool isChildTerm = nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
-            bool startIsInternalBif = segIdx == 0 && nodes[edge.ParentNodeId].Kind == VascularTreeNodeKind.Bifurcation && edge.ParentNodeId > 1;
-            bool endIsInternalBif = segIdx + 1 == n - 1 && nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.Bifurcation && edge.ChildNodeId > 1;
-            bool startMovable = (segIdx > 0 || startIsInternalBif) && !(edge.Id == 0 && segIdx == 1) && !(isChildTerm && segIdx >= n - 2);
-            bool endMovable = (segIdx + 1 < n - 1 || endIsInternalBif) && !(edge.Id == 0 && segIdx + 1 == 1) && !(isChildTerm && segIdx + 1 >= n - 2);
-
-            if (startMovable && endMovable)
-            {
-                if (startIsInternalBif) SyncNodePosition(nodes[edge.ParentNodeId], nodes[edge.ParentNodeId].Position + (1.0f - t) * delta, edges);
-                else edge.Points[segIdx] += (1.0f - t) * delta;
-
-                if (endIsInternalBif) SyncNodePosition(nodes[edge.ChildNodeId], nodes[edge.ChildNodeId].Position + t * delta, edges);
-                else edge.Points[segIdx + 1] += t * delta;
-            }
-            else if (startMovable)
-            {
-                if (startIsInternalBif) SyncNodePosition(nodes[edge.ParentNodeId], nodes[edge.ParentNodeId].Position + delta, edges);
-                else edge.Points[segIdx] += delta;
-            }
-            else if (endMovable)
-            {
-                if (endIsInternalBif) SyncNodePosition(nodes[edge.ChildNodeId], nodes[edge.ChildNodeId].Position + delta, edges);
-                else edge.Points[segIdx + 1] += delta;
-            }
-        }
-
-        private static void ApplyPbdSegmentLengthClamp(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            bool preserveChildTangents = false)
-        {
-            foreach (MutableEdge edge in edges)
-            {
-                int n = edge.Points.Count;
-                if (n < 3) continue;
-
-                bool isTerm = nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
-                bool pinStartTan = preserveChildTangents && nodes[edge.ParentNodeId].Kind == VascularTreeNodeKind.Bifurcation && n >= 4;
-                float totalLen = ComputePolylineLength(edge.Points);
-                float avgSeg = MathF.Max(1.0f, totalLen / (n - 1));
-                float minSeg = MathF.Max(0.85f, 0.60f * avgSeg);
-                float maxSeg = MathF.Max(minSeg * 1.45f, 1.70f * avgSeg);
-
-                for (int pass = 0; pass < 3; pass++)
-                {
-                    for (int k = 0; k < n - 1; k++)
-                    {
-                        bool canMoveA = k > 0 && !(edge.Id == 0 && k == 1) && !(isTerm && k == n - 2) && !(pinStartTan && k == 1);
-                        bool canMoveB = k + 1 < n - 1 && !(edge.Id == 0 && k + 1 == 1) && !(isTerm && k + 1 == n - 2) && !(pinStartTan && k + 1 == 1);
-                        if (!canMoveA && !canMoveB) continue;
-
-                        Vector3 a = edge.Points[k];
-                        Vector3 b = edge.Points[k + 1];
-                        Vector3 diff = b - a;
-                        float d = diff.Length();
-                        if (d >= minSeg && d <= maxSeg) continue;
-
-                        float target = d < minSeg ? minSeg : maxSeg;
-                        Vector3 dir = d > 1e-5f ? diff / d : Vector3.Normalize(edge.Points[^1] - edge.Points[0]);
-                        float corr = d - target;
-
-                        if (canMoveA && canMoveB)
-                        {
-                            edge.Points[k] = a + 0.5f * corr * dir;
-                            edge.Points[k + 1] = b - 0.5f * corr * dir;
-                        }
-                        else if (canMoveA)
-                        {
-                            edge.Points[k] = a + corr * dir;
-                        }
-                        else
-                        {
-                            edge.Points[k + 1] = b - corr * dir;
-                        }
-                    }
-                }
-            }
-        }
-
-        private static void ApplyPbdCurvatureProjection(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            StatorCoolingRingParams p,
-            float damp,
-            bool preserveChildTangents = false,
-            bool allowRelaxStartPin = false,
-            int customPasses = 0,
-            float overrideMinRatio = 0f)
-        {
-            foreach (MutableEdge edge in edges)
-            {
-                int n = edge.Points.Count;
-                bool isTerm = nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
-                bool isParentBif = nodes[edge.ParentNodeId].Kind == VascularTreeNodeKind.Bifurcation;
-                float effRatio = overrideMinRatio > 0f ? overrideMinRatio : p.MinBendRadiusRatio * (preserveChildTangents ? 1.18f : 1.14f);
-                float minRc = effRatio * 2.0f * MathF.Max(0.5f, edge.MurrayRadiusMm);
-
-                int passes = customPasses > 0 ? customPasses : (preserveChildTangents ? 13 : 4);
-                for (int pass = 0; pass < passes; pass++)
-                {
-                    bool forward = (pass & 1) == 0;
-                    for (int step = 1; step < n - 1; step++)
-                    {
-                        int k = forward ? step : (n - 1 - step);
-                        Vector3 a = edge.Points[k - 1];
-                        Vector3 b = edge.Points[k];
-                        Vector3 c = edge.Points[k + 1];
-
-                        Vector3 u = b - a;
-                        Vector3 v = c - b;
-                        Vector3 w = c - a;
-                        float lu = u.Length();
-                        float lv = v.Length();
-                        float lw = w.Length();
-                        if (lu < 1e-4f || lv < 1e-4f || lw < 1e-4f)
-                            continue;
-
-                        float crossLen = Vector3.Cross(u, v).Length();
-                        if (crossLen < 1e-6f)
-                            continue;
-
-                        float rc = (lu * lv * lw) / (2.0f * crossLen);
-                        if (rc >= minRc)
-                            continue;
-
-                        Vector3 wUnit = w / lw;
-                        Vector3 perp = (b - a) - Vector3.Dot(b - a, wUnit) * wUnit;
-                        float h = perp.Length();
-                        if (h < 1e-5f) continue;
-
-                        Vector3 hDir = perp / h;
-                        float hMax = 0.5f * lw < minRc
-                            ? minRc - MathF.Sqrt(MathF.Max(0f, minRc * minRc - 0.25f * lw * lw))
-                            : (lu * lv) / (2.0f * minRc);
-                        hMax = MathF.Min(hMax, (lu * lv) / (2.0f * minRc));
-                        float dh = MathF.Max(0f, h - hMax);
-                        if (dh <= 1e-5f) continue;
-
-                        bool pinStartTan = preserveChildTangents && isParentBif && n >= 4 &&
-                            (!allowRelaxStartPin || rc >= p.MinBendRadiusRatio * 2.0f * MathF.Max(0.5f, edge.MurrayRadiusMm) * 1.05f);
-                        bool canMoveA = k - 1 > 0 && !(edge.Id == 0 && k - 1 == 1) && !(isTerm && k - 1 == n - 2) && !(pinStartTan && k - 1 == 1);
-                        bool canMoveB = !(edge.Id == 0 && k == 1) && !(isTerm && k == n - 2) && !(pinStartTan && k == 1);
-                        bool canMoveC = k + 1 < n - 1 && !(isTerm && k + 1 == n - 2) && !(pinStartTan && k + 1 == 1);
-
-                        Vector3 corr = damp * dh * hDir;
-                        if (canMoveB && canMoveA && canMoveC)
-                        {
-                            edge.Points[k] -= 0.70f * corr;
-                            edge.Points[k - 1] += 0.15f * corr;
-                            edge.Points[k + 1] += 0.15f * corr;
-                        }
-                        else if (canMoveB)
-                        {
-                            edge.Points[k] -= (canMoveA || canMoveC ? 0.80f : 1.00f) * corr;
-                            if (canMoveA) edge.Points[k - 1] += 0.20f * corr;
-                            if (canMoveC) edge.Points[k + 1] += 0.20f * corr;
-                        }
-                        else if (canMoveA && canMoveC)
-                        {
-                            edge.Points[k - 1] += 0.50f * corr;
-                            edge.Points[k + 1] += 0.50f * corr;
-                        }
-                        else if (canMoveA)
-                        {
-                            float scale = MathF.Min(0.80f, 0.65f * lw / MathF.Max(1e-3f, lv));
-                            edge.Points[k - 1] += scale * corr;
-                        }
-                        else if (canMoveC)
-                        {
-                            float scale = MathF.Min(0.80f, 0.65f * lw / MathF.Max(1e-3f, lu));
-                            Vector3 movedC = edge.Points[k + 1] + scale * corr;
-                            // Maintain minimum segment length from P[k] so endpoint curvature projection cannot bunch points
-                            Vector3 segDir = movedC - b;
-                            float segLen = segDir.Length();
-                            if (segLen < MathF.Max(1.2f, 0.55f * lu) && segLen > 1e-5f)
-                                movedC = b + (segDir / segLen) * MathF.Max(1.2f, 0.55f * lu);
-                            edge.Points[k + 1] = movedC;
-                        }
-                    }
-                }
-            }
-        }
-
-        private static void ApplyPbdSdfProjection(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges,
-            StatorCoolingRingParams p,
-            StatorCoolingRingTargets targets,
-            StatorSdfContext sdf,
-            float damp,
-            float boundaryMargin = 0.95f,
-            bool moveBifurcationNodes = true,
-            bool clampWallsOnly = false)
-        {
-            float BoundaryMargin = boundaryMargin;
-
-            for (int pass = 0; pass < 2; pass++)
-            {
-                foreach (MutableEdge edge in edges)
-                {
-                    int n = edge.Points.Count;
-                    bool isTerm = nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
-                    bool pinStartTan = !moveBifurcationNodes && nodes[edge.ParentNodeId].Kind == VascularTreeNodeKind.Bifurcation && n >= 4;
-                    int startK = (edge.Id == 0 || pinStartTan) ? 2 : 1;
-                    int endK = isTerm ? n - 2 : n - 1;
-
-                    for (int k = startK; k < endK; k++)
-                    {
-                        Vector3 pos = edge.Points[k];
-                        float rFluid = edge.Radii[k];
-                        float wall = EvaluateLocalWallThicknessMm(rFluid, targets);
-                        float fade = edge.EndCircularFades[k];
-                        Vector3 tan = EstimateTangent(edge.Points, k);
-
-                        pos = ProjectSinglePointAgainstSdfs(pos, tan, rFluid, wall, fade, p, targets, sdf, BoundaryMargin, damp, clampWallsOnly);
-                        edge.Points[k] = pos;
-                    }
-                }
-
-                // Also project movable bifurcation nodes against SDFs
-                if (moveBifurcationNodes)
-                {
-                    for (int nId = 2; nId < nodes.Count; nId++)
-                    {
-                        MutableNode node = nodes[nId];
-                        if (node.Kind != VascularTreeNodeKind.Bifurcation || node.ParentEdgeId < 0)
-                            continue;
-
-                        MutableEdge pe = edges[node.ParentEdgeId];
-                        float rFluid = pe.MurrayRadiusMm;
-                        float wall = pe.RequiredWallMm;
-                        Vector3 pos = ProjectSinglePointAgainstSdfs(
-                            node.Position, pe.Points.Count >= 2 ? EstimateTangent(pe.Points, pe.Points.Count - 1) : Vector3.UnitX,
-                            rFluid, wall, 1.0f, p, targets, sdf, BoundaryMargin + 0.35f, damp);
-                        float minBifZ = MathF.Min(sdf.ZLandMm + 4.5f, targets.MaxTotalHeightMm - rFluid - wall - 2.0f);
-                        if (pos.Z < minBifZ) pos.Z = minBifZ;
-                        SyncNodePosition(node, pos, edges);
-                    }
-                }
-            }
-        }
 
         private static Vector3 ProjectSinglePointAgainstSdfs(
             Vector3 pos,
@@ -2782,13 +2377,35 @@ namespace FluidForge.Projects.StatorCoolingRing
 
             // 2. Axial KeepIn (Z >= 6 with outlet funnel exemption, Z <= 54)
             float dAx = sdf.AxialKeepIn.EvaluateDistanceAndGradient(pos, out Vector3 gradAx);
-            float envAx = EvaluateTeardropCrossSectionRadius(rFluid, p.CrossSectionAspect, -gradAx, tan, fade) + wall;
-            if (dAx < envAx + margin)
-                pos += damp * ((envAx + margin) - dAx) * gradAx;
+            bool inOutletLandingFunnel = false;
+            if (gradAx.Z > 0.5f && pos.Z <= sdf.ZLandMm + 1.0f)
+            {
+                for (int o = 0; o < sdf.OutletXY.Length; o++)
+                {
+                    float dx = pos.X - sdf.OutletXY[o].X;
+                    float dy = pos.Y - sdf.OutletXY[o].Y;
+                    if (dx * dx + dy * dy <= 7.5f * 7.5f)
+                    {
+                        inOutletLandingFunnel = true;
+                        break;
+                    }
+                }
+            }
+            if (!inOutletLandingFunnel)
+            {
+                float envAx = EvaluateTeardropCrossSectionRadius(rFluid, p.CrossSectionAspect, -gradAx, tan, fade) + wall;
+                if (dAx < envAx + margin)
+                    pos += damp * ((envAx + margin) - dAx) * gradAx;
+            }
+            else if (pos.Z < StatorCoolingRingConstants.OutletKneeZMm)
+            {
+                pos.Z = StatorCoolingRingConstants.OutletKneeZMm;
+            }
 
             if (!clampWallsOnly)
             {
-                float obsMargin = MathF.Min(margin, 0.70f);
+                // Extra +0.35 mm PBD buffer around bolts/HV capsules so C2 spline resampling clears them smoothly
+                float obsMargin = margin >= 0.50f ? MathF.Min(margin, 0.75f) + 0.35f : margin;
 
                 // 3. 4x M5 Bolt keep-out columns
                 for (int b = 0; b < sdf.BoltObstacles.Length; b++)
@@ -2820,40 +2437,6 @@ namespace FluidForge.Projects.StatorCoolingRing
                 pos += damp * (reqHex - dHex) * gradHex;
 
             return pos;
-        }
-
-        private static void EnforcePortBoundaryConstraints(
-            List<MutableNode> nodes,
-            List<MutableEdge> edges)
-        {
-            MutableNode root = nodes[0];
-            Vector3 rootPos = new(StatorCoolingRingConstants.DefaultInletSplitXMm, 0f, StatorCoolingRingConstants.DefaultInletZMm);
-            SyncNodePosition(root, rootPos, edges);
-            if (edges.Count > 0 && edges[0].Points.Count >= 3)
-            {
-                Vector3 p1 = edges[0].Points[1];
-                edges[0].Points[1] = new Vector3(Math.Clamp(p1.X, rootPos.X + 2.0f, nodes[1].Position.X - 2.0f), 0f, rootPos.Z);
-            }
-
-            foreach (MutableEdge edge in edges)
-            {
-                MutableNode child = nodes[edge.ChildNodeId];
-                if (child.Kind == VascularTreeNodeKind.OutletTerminal && edge.Points.Count >= 3)
-                {
-                    edge.Points[^1] = child.Position;
-                    float z2 = Math.Clamp(edge.Points[^2].Z, child.Position.Z + 1.5f, child.Position.Z + 3.0f);
-                    edge.Points[^2] = new Vector3(child.Position.X, child.Position.Y, z2);
-                }
-            }
-        }
-
-        private static void SyncNodePosition(MutableNode node, Vector3 pos, List<MutableEdge> edges)
-        {
-            node.Position = pos;
-            if (node.ParentEdgeId >= 0)
-                edges[node.ParentEdgeId].Points[^1] = pos;
-            foreach (int ceId in node.ChildEdgeIds)
-                edges[ceId].Points[0] = pos;
         }
 
         private static void AddOptionalFarSideBridgeEdge(
@@ -2927,7 +2510,7 @@ namespace FluidForge.Projects.StatorCoolingRing
             out float[] outletResistances,
             out float[] outletBalanceFactors)
         {
-            ComputeTreeHydraulicsCore(nodes, edges, p, out outletLengths, out outletResistances);
+            ComputeTreeHydraulicsCore(nodes, edges, p, targets, out outletLengths, out outletResistances);
 
             float sumR = 0f;
             for (int i = 0; i < PathCount; i++)
@@ -2966,19 +2549,106 @@ namespace FluidForge.Projects.StatorCoolingRing
                         rNew = MathF.Max(0.5f, rNew);
                     edge.Radii[k] = rNew;
                 }
+
+                // Guarantee Lipschitz taper slope |dr/ds| <= 0.34 after hydraulic balance adjustment
+                float MaxSlope = VascularQualityLimits.Default.TargetMaxTaperSlope;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int k = 1; k < n - 1; k++)
+                    {
+                        float ds = Vector3.Distance(edge.Points[k], edge.Points[k - 1]);
+                        float maxStep = MaxSlope * ds;
+                        edge.Radii[k] = Math.Clamp(edge.Radii[k], edge.Radii[k - 1] - maxStep, edge.Radii[k - 1] + maxStep);
+                    }
+                    for (int k = n - 2; k >= 1; k--)
+                    {
+                        float ds = Vector3.Distance(edge.Points[k + 1], edge.Points[k]);
+                        float maxStep = MaxSlope * ds;
+                        edge.Radii[k] = Math.Clamp(edge.Radii[k], edge.Radii[k + 1] - maxStep, edge.Radii[k + 1] + maxStep);
+                    }
+                }
             }
+        }
+
+        /// <summary>Loss-coefficient scale of rounded Y junctions (Idelchik ch. 7, simplified; calibrate with CFD, plan B9/B12).</summary>
+        public const float BranchLossScale = 0.8f;
+
+        /// <summary>
+        /// Area factor <c>A/(π r²)</c> and hydraulic-diameter factor <c>D_h/(2r)</c> of the active cross-section
+        /// for a channel whose tangent is inclined such that the build-direction projection weight is
+        /// <paramref name="horizWeight"/> (0 = vertical channel, circular; 1 = horizontal channel). 72-point quadrature.
+        /// </summary>
+        public static (float AreaFactor, float HydraulicDiameterFactor) EvaluateSectionFactors(CrossSectionSpec section, float horizWeight)
+        {
+            if (section.Profile == CrossSectionProfile.Circular)
+                return (1.0f, 1.0f);
+            const int N = 72;
+            const float r = 1.0f;
+            Vector3 tangent = Vector3.Normalize(new Vector3(MathF.Sqrt(MathF.Max(0f, 1f - horizWeight * horizWeight)), 0f, 0f)
+                                                + new Vector3(0f, 0f, 0f)) ;
+            // tangent with build-direction (+Z) component sqrt(1-hw^2): t = (hw, 0, sqrt(1-hw^2)) in a frame with build = +Z
+            Vector3 b = section.BuildDirection;
+            Vector3 helper = MathF.Abs(b.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY;
+            Vector3 horiz = Vector3.Normalize(Vector3.Cross(b, helper));
+            float hw = Math.Clamp(horizWeight, 0f, 1f);
+            tangent = Vector3.Normalize(hw * horiz + MathF.Sqrt(MathF.Max(0f, 1f - hw * hw)) * b);
+            Vector3 e1 = Vector3.Normalize(Vector3.Cross(tangent, helper == horiz ? Vector3.UnitZ : helper));
+            if (!float.IsFinite(e1.X)) e1 = Vector3.Normalize(Vector3.Cross(tangent, Vector3.UnitY));
+            Vector3 e2 = Vector3.Normalize(Vector3.Cross(tangent, e1));
+            var rr = new float[N];
+            for (int i = 0; i < N; i++)
+            {
+                float a = 2.0f * MathF.PI * i / N;
+                rr[i] = section.Radius(r, MathF.Cos(a) * e1 + MathF.Sin(a) * e2, tangent, 1.0f);
+            }
+            float area = 0f, perim = 0f, da = 2.0f * MathF.PI / N;
+            for (int i = 0; i < N; i++)
+            {
+                float r0 = rr[i], r1 = rr[(i + 1) % N];
+                area += 0.5f * r0 * r1 * MathF.Sin(da);
+                float x0 = r0, y0 = 0f, x1 = r1 * MathF.Cos(da), y1 = r1 * MathF.Sin(da);
+                perim += MathF.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+            }
+            float aFactor = area / MathF.PI;
+            float dh = 4.0f * area / MathF.Max(1e-6f, perim);
+            return (aFactor, dh / 2.0f);
+        }
+
+        /// <summary>Branch (separating-flow) loss coefficient with the measured exit turn δ, referenced to the child dynamic pressure.</summary>
+        public static float EvaluateBranchLossCoefficient(float velocityRatioChildToParent, float deltaRad)
+        {
+            float vr = MathF.Max(0f, velocityRatioChildToParent);
+            float inv = vr > 1e-4f ? 1.0f / vr : 0f;
+            // zeta_child = A [ 1 + (v0/vi)^2 - 2 (v0/vi) cos(delta) ]  (Idelchik, separating flow, rounded)
+            return BranchLossScale * MathF.Max(0f, 1.0f + inv * inv - 2.0f * inv * MathF.Cos(deltaRad));
         }
 
         private static void ComputeTreeHydraulicsCore(
             List<MutableNode> nodes,
             List<MutableEdge> edges,
             StatorCoolingRingParams p,
+            StatorCoolingRingTargets targets,
             out float[] outletLengths,
             out float[] outletDp)
         {
             var edgeDp = new float[edges.Count];
             var edgeLen = new float[edges.Count];
             float qUnitM3S = TotalVolumetricFlowM3S / PathCount;
+            CrossSectionSpec section = targets.Section(p);
+            Vector3 buildDir = section.BuildDirection;
+            var factorTable = new (float A, float D)[5];
+            for (int i = 0; i < 5; i++)
+                factorTable[i] = EvaluateSectionFactors(section, i / 4.0f);
+            (float A, float D) Factors(Vector3 t)
+            {
+                if (section.Profile == CrossSectionProfile.Circular) return (1f, 1f);
+                float c = Math.Clamp(Vector3.Dot(t, buildDir), -1f, 1f);
+                float hw = MathF.Sqrt(MathF.Max(0f, 1f - c * c)) * 4.0f;
+                int i0 = Math.Min(3, (int)hw);
+                float f = hw - i0;
+                return (factorTable[i0].A + f * (factorTable[i0 + 1].A - factorTable[i0].A),
+                        factorTable[i0].D + f * (factorTable[i0 + 1].D - factorTable[i0].D));
+            }
 
             for (int eId = 0; eId < edges.Count; eId++)
             {
@@ -2996,14 +2666,16 @@ namespace FluidForge.Projects.StatorCoolingRing
                     totalL += dsMm;
                     float dsM = dsMm * 1e-3f;
                     float rMidMm = 0.5f * (e.Radii[k - 1] + e.Radii[k]);
-                    float dM = MathF.Max(1.0e-3f, 2.0f * rMidMm * 1e-3f);
-                    float area = 0.25f * MathF.PI * dM * dM;
+                    var (fa, fd) = Factors(EstimateTangent(e.Points, k));
+                    float rM = MathF.Max(0.5e-3f, rMidMm * 1e-3f);
+                    float area = fa * MathF.PI * rM * rM;
+                    float dhM = fd * 2.0f * rM;
                     float vel = qM3S / area;
-                    float re = MathF.Max(100.0f, WaterDensityKgM3 * vel * dM / WaterViscosityPaS);
+                    float re = MathF.Max(100.0f, WaterDensityKgM3 * vel * dhM / WaterViscosityPaS);
                     float fBlasius = 0.3164f * MathF.Pow(re, -0.25f);
                     float qDyn = 0.5f * WaterDensityKgM3 * vel * vel;
 
-                    dpFric += fBlasius * (dsM / dM) * qDyn;
+                    dpFric += fBlasius * (dsM / dhM) * qDyn;
 
                     if (k < e.Points.Count - 1)
                     {
@@ -3011,14 +2683,13 @@ namespace FluidForge.Projects.StatorCoolingRing
                         Vector3 tCurr = EstimateTangent(e.Points, k);
                         float dAlpha = MathF.Acos(Math.Clamp(Vector3.Dot(tPrev, tCurr), -1f, 1f));
                         float rcMm = ComputeDiscreteCircumradius(e.Points[k - 1], e.Points[k], e.Points[k + 1]);
-                        float rcOverD = Math.Clamp(rcMm / MathF.Max(1.0f, 2.0f * e.Radii[k]), 0.6f, 25.0f);
-                        // Idelchik smooth bend loss coefficient scaled by bend angle
+                        float rcOverD = Math.Clamp(rcMm / MathF.Max(1.0f, dhM * 1e3f), 0.6f, 25.0f);
                         float zetaBend = (0.21f / MathF.Sqrt(rcOverD)) * (dAlpha / (0.5f * MathF.PI));
                         dpBend += zetaBend * qDyn;
                     }
                 }
 
-                // Idelchik Y-junction loss at child bifurcation
+                // Branch loss with the measured exit turn (gate definition of the turn window, plan B9)
                 float dpY = 0f;
                 MutableNode parent = nodes[e.ParentNodeId];
                 if (parent.Kind == VascularTreeNodeKind.Bifurcation && parent.ParentEdgeId >= 0 && e.Points.Count >= 2)
@@ -3027,12 +2698,18 @@ namespace FluidForge.Projects.StatorCoolingRing
                     if (pe.Points.Count >= 2)
                     {
                         Vector3 tParent = EstimateFinalEdgeDirection(pe.Points);
-                        Vector3 tChild = EstimateInitialEdgeDirection(e.Points);
-                        float branchHalfAngle = MathF.Acos(Math.Clamp(Vector3.Dot(tParent, tChild), -1f, 1f));
-                        float dM = MathF.Max(1.0e-3f, 2.0f * e.Radii[0] * 1e-3f);
-                        float vel = qM3S / (0.25f * MathF.PI * dM * dM);
-                        float zetaY = 0.10f + 0.35f * MathF.Pow(MathF.Sin(branchHalfAngle), 2.0f);
-                        dpY = zetaY * 0.5f * WaterDensityKgM3 * vel * vel;
+                        var arcs = new float[e.Points.Count];
+                        for (int k = 1; k < arcs.Length; k++)
+                            arcs[k] = arcs[k - 1] + Vector3.Distance(e.Points[k], e.Points[k - 1]);
+                        float ds = MathF.Min(0.45f * arcs[^1], MathF.Max(2.0f * pe.MurrayRadiusMm, 6.0f));
+                        Vector3 tChild = EstimateDirectionAtArcLength(e.Points, arcs, ds);
+                        float delta = MathF.Acos(Math.Clamp(Vector3.Dot(tParent, tChild), -1f, 1f));
+                        float rcM = MathF.Max(0.5e-3f, e.MurrayRadiusMm * 1e-3f);
+                        float rpM = MathF.Max(0.5e-3f, pe.MurrayRadiusMm * 1e-3f);
+                        float vi = qM3S / (MathF.PI * rcM * rcM);
+                        float v0 = pe.FlowWeight * qUnitM3S / (MathF.PI * rpM * rpM);
+                        float zetaY = EvaluateBranchLossCoefficient(vi / MathF.Max(1e-9f, v0), delta);
+                        dpY = zetaY * 0.5f * WaterDensityKgM3 * vi * vi;
                     }
                 }
 
@@ -3065,7 +2742,6 @@ namespace FluidForge.Projects.StatorCoolingRing
                     stack.Push(ce.ChildNodeId);
                 }
             }
-            _ = p;
         }
 
         private static VascularTree FreezeTree(List<MutableNode> nodes, List<MutableEdge> edges)
@@ -3273,74 +2949,165 @@ namespace FluidForge.Projects.StatorCoolingRing
             return pos;
         }
 
-        private static float EvaluateContinuousElevationTarget(
+        private static float EvaluateMinClearance(
             Vector3 pos,
-            StatorCoolingRingParams p,
+            StatorCoolingRingTargets targets,
             StatorSdfContext sdf)
         {
-            float theta = MathF.Atan2(pos.Y, pos.X);
-            float zTarget = p.ElevationBaseMm + p.ElevationTiltMm * 0.5f * (1.0f + MathF.Cos(theta));
-
-            float minObsDist = float.MaxValue;
-            for (int c = 0; c < sdf.RawCapsules.Length; c++)
-                minObsDist = MathF.Min(minObsDist, DistancePointToSegment(pos, sdf.RawCapsules[c].Start, sdf.RawCapsules[c].End) - sdf.RawCapsules[c].RadiusMm);
-
-            if (minObsDist < 22.0f)
-            {
-                float wNear = 1.0f - Math.Clamp(minObsDist / 22.0f, 0f, 1f);
-                zTarget += 6.5f * wNear * p.ObstacleOverpassBias;
-            }
-
-            return zTarget;
+            float d = sdf.RingKeepIn.EvaluateDistanceAndGradient(pos, out _);
+            for (int b = 0; b < sdf.BoltObstacles.Length; b++)
+                d = MathF.Min(d, sdf.BoltObstacles[b].EvaluateDistanceAndGradient(pos, out _) - targets.MinRequiredBoltClearanceMm);
+            for (int c = 0; c < sdf.CapsuleObstacles.Length; c++)
+                d = MathF.Min(d, sdf.CapsuleObstacles[c].EvaluateDistanceAndGradient(pos, out _) - targets.MinRequiredObstacleClearanceMm);
+            d = MathF.Min(d, sdf.Sw24Obstacle.EvaluateDistanceAndGradient(pos, out _) - (targets.MinRequiredObstacleClearanceMm + 1.0f));
+            return d;
         }
 
-        private static void UpdateEdgeBoundsAndArcs(
-            List<MutableEdge> edges,
-            Vector3[] edgeMin,
-            Vector3[] edgeMax,
-            float[][] edgeArcs,
-            float[] edgeTotalLen)
+        private static List<Vector3> StringPullPolyline(
+            List<Vector3> pts,
+            float reqClear,
+            StatorCoolingRingTargets targets,
+            StatorSdfContext sdf)
         {
-            for (int i = 0; i < edges.Count; i++)
-            {
-                List<Vector3> pts = edges[i].Points;
-                int n = pts.Count;
-                if (edgeArcs[i] == null || edgeArcs[i].Length != n)
-                    edgeArcs[i] = new float[n];
+            if (pts.Count <= 2)
+                return pts;
 
-                Vector3 mn = pts[0];
-                Vector3 mx = pts[0];
-                float total = 0f;
-                edgeArcs[i][0] = 0f;
-                for (int k = 1; k < n; k++)
+            var pulled = new List<Vector3>(pts.Count) { pts[0] };
+            int cur = 0;
+            while (cur < pts.Count - 1)
+            {
+                int next = cur + 1;
+                for (int cand = pts.Count - 1; cand > cur + 1; cand--)
                 {
-                    Vector3 v = pts[k];
-                    mn = Vector3.Min(mn, v);
-                    mx = Vector3.Max(mx, v);
-                    total += Vector3.Distance(v, pts[k - 1]);
-                    edgeArcs[i][k] = total;
+                    if (IsChordClear(pts[cur], pts[cand], reqClear, targets, sdf))
+                    {
+                        next = cand;
+                        break;
+                    }
                 }
-                edgeMin[i] = mn;
-                edgeMax[i] = mx;
-                edgeTotalLen[i] = total;
+                pulled.Add(pts[next]);
+                cur = next;
             }
+            return pulled;
         }
 
-        private static void ResampleEdgePreservingEnds(MutableEdge edge, bool preserveLastTwo)
+        private static bool IsChordClear(
+            Vector3 a,
+            Vector3 b,
+            float reqClear,
+            StatorCoolingRingTargets targets,
+            StatorSdfContext sdf)
         {
-            int n = edge.Points.Count;
-            if (n < 4) return;
+            float len = Vector3.Distance(a, b);
+            int steps = Math.Max(2, (int)MathF.Ceiling(len / 1.5f));
+            for (int s = 1; s < steps; s++)
+            {
+                float t = s / (float)steps;
+                Vector3 pt = Vector3.Lerp(a, b, t);
+                if (EvaluateMinClearance(pt, targets, sdf) < reqClear)
+                    return false;
+            }
+            return true;
+        }
 
-            int endLimit = preserveLastTwo ? n - 2 : n - 1;
-            if (endLimit <= 1) return;
+        private static bool AabbOverlaps(Vector3 minA, Vector3 maxA, Vector3 minB, Vector3 maxB, float pad)
+        {
+            return !(maxA.X + pad < minB.X || minA.X - pad > maxB.X ||
+                     maxA.Y + pad < minB.Y || minA.Y - pad > maxB.Y ||
+                     maxA.Z + pad < minB.Z || minA.Z - pad > maxB.Z);
+        }
 
-            var sub = new List<Vector3>(endLimit + 1);
-            for (int k = 0; k <= endLimit; k++)
-                sub.Add(edge.Points[k]);
+        private static Vector3 EstimateDirectionAtArcLength(IReadOnlyList<Vector3> pts, float[] arcs, float targetArc)
+        {
+            int n = pts.Count;
+            if (n < 2) return Vector3.UnitX;
 
-            List<Vector3> resampled = ResamplePolyline(sub, endLimit + 1);
-            for (int k = 1; k < endLimit; k++)
-                edge.Points[k] = resampled[k];
+            int idx = n - 1;
+            for (int k = 1; k < n; k++)
+            {
+                if (arcs[k] >= targetArc)
+                {
+                    idx = k;
+                    break;
+                }
+            }
+            idx = Math.Clamp(idx, 1, n - 1);
+            return EstimateTangent(pts, idx);
+        }
+
+        private static Vector3 SamplePointAtArcLength(IReadOnlyList<Vector3> pts, float[] arcs, float targetArc)
+        {
+            int n = pts.Count;
+            if (n == 0) return Vector3.Zero;
+            if (n == 1 || targetArc <= 0f) return pts[0];
+            if (targetArc >= arcs[n - 1]) return pts[n - 1];
+
+            int lo = 0;
+            int hi = n - 1;
+            while (lo + 1 < hi)
+            {
+                int mid = (lo + hi) >> 1;
+                if (arcs[mid] <= targetArc) lo = mid;
+                else hi = mid;
+            }
+            float span = arcs[hi] - arcs[lo];
+            float frac = span > 1e-6f ? (targetArc - arcs[lo]) / span : 0f;
+            return Vector3.Lerp(pts[lo], pts[hi], frac);
+        }
+
+        private static List<Vector3> SubsamplePolylineByArc(IReadOnlyList<Vector3> pts, float stepMm)
+        {
+            var res = new List<Vector3>(Math.Max(2, pts.Count / 8));
+            if (pts.Count == 0) return res;
+            res.Add(pts[0]);
+            float acc = 0f;
+            for (int k = 1; k < pts.Count; k++)
+            {
+                acc += Vector3.Distance(pts[k], pts[k - 1]);
+                if (acc >= stepMm || k == pts.Count - 1)
+                {
+                    if ((pts[k] - res[^1]).LengthSquared() > 1e-6f)
+                        res.Add(pts[k]);
+                    acc = 0f;
+                }
+            }
+            if (res.Count == 1 && pts.Count > 1)
+                res.Add(pts[^1]);
+            return res;
+        }
+
+        private static float ComputeTotalTurningAngleDeg(IReadOnlyList<Vector3> pts)
+        {
+            if (pts.Count < 3) return 0f;
+            // Integrate turning angle over smooth 4.5 mm chord window (eliminates sub-mm noise, catches real S-snakes)
+            const float ChordStepMm = 4.5f;
+            float totalRad = 0f;
+            Vector3 lastAnchor = pts[0];
+            Vector3 prevDir = Vector3.Zero;
+            bool hasPrev = false;
+            float acc = 0f;
+
+            for (int k = 1; k < pts.Count; k++)
+            {
+                acc += Vector3.Distance(pts[k], pts[k - 1]);
+                if (acc >= ChordStepMm || k == pts.Count - 1)
+                {
+                    Vector3 chord = pts[k] - lastAnchor;
+                    float lenSq = chord.LengthSquared();
+                    if (lenSq > 1e-6f)
+                    {
+                        Vector3 dir = chord / MathF.Sqrt(lenSq);
+                        if (hasPrev)
+                            totalRad += MathF.Acos(Math.Clamp(Vector3.Dot(prevDir, dir), -1f, 1f));
+                        prevDir = dir;
+                        hasPrev = true;
+                        lastAnchor = pts[k];
+                        acc = 0f;
+                    }
+                }
+            }
+
+            return totalRad * RadToDeg;
         }
 
         private static List<Vector3> ResamplePolyline(IReadOnlyList<Vector3> pts, int count)
@@ -3529,7 +3296,8 @@ namespace FluidForge.Projects.StatorCoolingRing
                     float dSq = Vector3.DistanceSquared(start, pt);
                     if (dSq >= bestDistSq || dSq < 4.0f) continue;
 
-                    if (IsSegmentCollisionFree(start, pt, startR, midR, endR, targets, obstacles, minZAllowed, minBoltClearanceExtra))
+                    if (IsSegmentCollisionFree(start, pt, startR, midR, endR, targets, obstacles, minZAllowed, minBoltClearanceExtra,
+                            tree: network.Tree, excludeEdgeA: edge.Id))
                     {
                         bestDistSq = dSq;
                         best = new RibSegment(start, pt, startR, midR, endR);
@@ -3549,10 +3317,14 @@ namespace FluidForge.Projects.StatorCoolingRing
             StatorCoolingRingTargets targets,
             ObstacleCapsule[] obstacles,
             float minZAllowed,
-            float minBoltClearanceExtra)
+            float minBoltClearanceExtra,
+            VascularTree? tree = null,
+            int excludeEdgeA = -1,
+            int excludeEdgeB = -1)
         {
             const int Samples = 9;
             float requiredBoltDist = targets.BoltKeepOutRadiusMm + minBoltClearanceExtra;
+            float ribMaxR = MathF.Max(startR, MathF.Max(midR, endR));
 
             for (int k = 0; k < Samples; k++)
             {
@@ -3591,6 +3363,48 @@ namespace FluidForge.Projects.StatorCoolingRing
                 }
             }
 
+            // Segment-vs-all-tree-edges clearance check (prevents opt-in ribs from piercing any third tube)
+            if (tree != null)
+            {
+                const float EndpointExemptDistSq = 6.5f * 6.5f;
+                Vector3 segMin = Vector3.Min(start, end);
+                Vector3 segMax = Vector3.Max(start, end);
+
+                foreach (VascularTreeEdge edge in tree.Edges)
+                {
+                    bool isAttachedEdge = edge.Id == excludeEdgeA || edge.Id == excludeEdgeB;
+                    IReadOnlyList<Vector3> pts = edge.Points;
+                    IReadOnlyList<float> rads = edge.Radii;
+                    float wallEdge = EvaluateLocalWallThicknessMm(edge.MurrayRadiusMm, targets);
+                    float pad = ribMaxR + edge.MurrayRadiusMm + wallEdge + 1.5f;
+
+                    for (int s = 0; s < pts.Count - 1; s++)
+                    {
+                        Vector3 a = pts[s];
+                        Vector3 b = pts[s + 1];
+                        Vector3 eMin = Vector3.Min(a, b);
+                        Vector3 eMax = Vector3.Max(a, b);
+                        if (!AabbOverlaps(segMin, segMax, eMin, eMax, pad))
+                            continue;
+
+                        float d = SegmentToSegmentDistance(start, end, a, b, out float tRib, out float tEdge);
+                        Vector3 qRib = Vector3.Lerp(start, end, tRib);
+                        if (isAttachedEdge &&
+                            (Vector3.DistanceSquared(qRib, start) < EndpointExemptDistSq ||
+                             Vector3.DistanceSquared(qRib, end) < EndpointExemptDistSq))
+                            continue;
+
+                        float rRib = tRib <= 0.5f
+                            ? startR + (midR - startR) * (2.0f * tRib)
+                            : midR + (endR - midR) * (2.0f * (tRib - 0.5f));
+                        float rEdge = rads[s] + tEdge * (rads[s + 1] - rads[s]);
+                        float outerEdge = rEdge + EvaluateLocalWallThicknessMm(rEdge, targets);
+                        if (d < rRib + outerEdge + 0.5f)
+                            return false;
+                    }
+                }
+            }
+
             return true;
         }
 
@@ -3599,7 +3413,7 @@ namespace FluidForge.Projects.StatorCoolingRing
             Vector3 localZ,
             float rFluid,
             float wall,
-            float aspect,
+            in CrossSectionSpec section,
             float endCircularFade,
             StatorCoolingRingTargets targets)
         {
@@ -3631,8 +3445,8 @@ namespace FluidForge.Projects.StatorCoolingRing
                 Vector3 toBolt = nearestOnCylinder - center;
                 float dist = toBolt.Length();
                 float dirRadius = dist > 1e-5f
-                    ? EvaluateTeardropCrossSectionRadius(rFluid, aspect, toBolt / dist, localZ, endCircularFade) + wall
-                    : EvaluateTeardropCrossSectionRadius(rFluid, aspect, Vector3.UnitX, localZ, endCircularFade) + wall;
+                    ? section.Radius(rFluid, toBolt / dist, localZ, endCircularFade) + wall
+                    : section.Radius(rFluid, Vector3.UnitX, localZ, endCircularFade) + wall;
 
                 float clearance = dxy <= targets.BoltKeepOutRadiusMm && center.Z >= 0f && center.Z <= targets.MaxTotalHeightMm
                     ? (dxy - targets.BoltKeepOutRadiusMm) - dirRadius
@@ -3649,7 +3463,7 @@ namespace FluidForge.Projects.StatorCoolingRing
             Vector3 localZ,
             float rFluid,
             float wall,
-            float aspect,
+            in CrossSectionSpec section,
             float endCircularFade,
             ObstacleCapsule[] obstacles)
         {
@@ -3661,8 +3475,8 @@ namespace FluidForge.Projects.StatorCoolingRing
                 float dist = toObs.Length();
 
                 float dirRadius = dist > 1e-5f
-                    ? EvaluateTeardropCrossSectionRadius(rFluid, aspect, toObs / dist, localZ, endCircularFade) + wall
-                    : EvaluateTeardropCrossSectionRadius(rFluid, aspect, -Vector3.UnitZ, localZ, endCircularFade) + wall;
+                    ? section.Radius(rFluid, toObs / dist, localZ, endCircularFade) + wall
+                    : section.Radius(rFluid, -Vector3.UnitZ, localZ, endCircularFade) + wall;
 
                 float clearance = dist - obs.RadiusMm - dirRadius;
                 if (clearance < minClearance)

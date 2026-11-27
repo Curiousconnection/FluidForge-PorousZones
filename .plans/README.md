@@ -17,8 +17,10 @@
 ### Konkrete Arbeitspaket-Pläne (in Ausführungsreihenfolge)
 3. **[`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md) — ▶ JETZT AKTIV (`AP 4.2b`):**
    - `BenchmarkNaca0012` ($\alpha=0^\circ$) A/B-Diagnose, OpenFOAM-Konvergenz auf SU2-Niveau (`ResultMetrics`-Filter, `MetricTolerance`, Stationarität/Wirbel, `AutoRestartOnDrift`), `MaxCells3D = 15M` + Doku, skaleninvariantes OpenFOAM-Auto-Meshing + `TargetYPlus`-Layer-Sizing + `nutUSpaldingWallFunction`, sowie Re-Run & Auswertung aller 4 Physik-Benchmarks auf `BIC_12`.
-4. **[`phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md`](phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md) — DANACH (`AP 4.3a`):**
-   - Grundlegende Überarbeitung des vaskulären Routing-Kerns auf **`v4` (Geodätischer BOT/GCO-Gefäßbaum + PBD-Krümmungsprojektion + bewusste hydraulische Wegverlängerung)** inkl. objektivem A/B-Vergleich gegen die [`v3`-FDEB-Baseline](phase4_stator_cooling_ring_v3_emergent_vascular.md) zur Kürung der finalen Showcase-Version.
+4. **[`phase4_3a_vascular_v4_2_robustheit_und_abschluss.md`](phase4_3a_vascular_v4_2_robustheit_und_abschluss.md) — AKTIV (`AP 4.3a-R`, `v4.2`):**
+   - Abschluss des vaskulären Routing-Kerns: Machbarkeitsatlas, einheitliche Grenzwerte, adaptiver Einlass-Verteiler, analytische Gabelungs-Vorlage, Fillet-Routing (Bogen-Gerade-Ketten), Absichts-Abbildung der DNA, deterministische Reparatur-Leiter, Kreisprofil als Default (FDM/PLA, 10D-DNA) + umschaltbares Teardrop-Profil und Baurichtung, Hydraulik mit echter Fläche, senkrechter Querschnitts-Nachweis, Mesh-/CFD-Funnel auf `BIC_12`. Ziel: ≥ 99,5 % gültige Designs, ≥ 96 % Ende-zu-Ende-Ausbeute.
+   - Vorgänger (`v4` BOT/GCO-Redesign, `v4.1` Fix.1–.5) liegen in `.old/`.
+   - **Stand 27.11.2026:** R.0–R.5 und R.7 umgesetzt (neuer konstruktiver Kern `StatorCoolingRingFilletRouter.cs`, Leiter, Kreis-Default, B9-Hydraulik); Roh-Machbarkeit 2 % → 48 % (Kreis, Halton-2000), 0 Defekte ausgeliefert; Ziele G0/G1, K8-Vielfalt, Laufzeit sowie R.6/R.8–R.11 offen — siehe Plan Abschnitt 9.3/9.4.
 5. **[`phase4_stator_cooling_ring_v3_emergent_vascular.md`](phase4_stator_cooling_ring_v3_emergent_vascular.md) — REFERENZ / SHOWCASE (`AP 4.3b`):**
    - Technische Spezifikation der `v3`-Basis (Mechanik-Solid, Interfaces, OpenFOAM-Setup ✔) als Baseline für `AP 4.3a` und Rahmen für den großen Pareto-Lauf auf `BIC_12` (`AP 4.3b`, gerechnet mit der in `AP 4.3a` gekürten Gewinner-Version!).
 6. **[`phase4_5_vascular_routing_core_engine.md`](phase4_5_vascular_routing_core_engine.md) — DANACH (`AP 4.4`):**
@@ -39,5 +41,5 @@
 
 *Abgeschlossene und abgelöste Pläne — für neue Sessions **nicht** mehr nötig:*
 - **Phasen 1–3.5 & Strategie:** `phase1_entschlackung_und_kern.md`, `phase2_bedienung_physik_und_ziele.md`, `phase3_plan_a_openfoam_shapekernel_hybrid.md`, `phase3_5_korrekturplan_defaults_und_multifidelity.md`, `strategie_und_projektbewertung.md`
-- **Abgeschlossene Phase-4-Zwischenschritte:** `phase4_projektvorbereitung.md`, `phase4_ap41_und_b1_naca0012.md`, `phase4_stator_cooling_ring_v2.md`, `phase4_b1_2d_fix_und_naca2d_benchmark.md`, `phase4_presets_benchmarks_und_calibration_fix.md`
+- **Abgeschlossene Phase-4-Zwischenschritte:** `phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md` (`v4`), `phase4_3a_vascular_v4_1_verbesserungsplan.md` (`v4.1`), `phase4_projektvorbereitung.md`, `phase4_ap41_und_b1_naca0012.md`, `phase4_stator_cooling_ring_v2.md`, `phase4_b1_2d_fix_und_naca2d_benchmark.md`, `phase4_presets_benchmarks_und_calibration_fix.md`
 - **Alte v1-Pläne (vor 21.11.2026):** `ROADMAP_v1_2026-11-08.md`, `fem_ausblick.md` u. a.

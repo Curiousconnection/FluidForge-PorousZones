@@ -349,6 +349,49 @@ namespace FluidForge.Projects.StatorCoolingRing
     }
 
     /// <summary>
+    /// Cross-section profile mode for vascular channel sweeps.
+    /// </summary>
+    public enum CrossSectionProfile
+    {
+        /// <summary>0: C1-smooth 45-degree self-supporting teardrop (metal LPBF, large diameters).</summary>
+        SmoothTeardrop45 = 0,
+        /// <summary>1: exact circle (default; FDM/PLA, SLS/MJF, SLA). <c>CrossSectionAspect</c> is inactive.</summary>
+        Circular = 1,
+        /// <summary>2: roof-less ellipse driven by <c>CrossSectionAspect</c>.</summary>
+        Elliptical = 2
+    }
+
+    /// <summary>
+    /// The single cross-section description handed through engine, packaging report, sweeper, solid and hydraulics
+    /// (plan B8). <see cref="Aspect"/> is forced to 1 for <see cref="CrossSectionProfile.Circular"/>.
+    /// </summary>
+    public readonly record struct CrossSectionSpec(CrossSectionProfile Profile, Vector3 BuildDirection, float Aspect)
+    {
+        public static CrossSectionSpec Create(CrossSectionProfile profile, Vector3 buildDirection, float aspect)
+        {
+            Vector3 dir = buildDirection.LengthSquared() > 1e-8f ? Vector3.Normalize(buildDirection) : Vector3.UnitZ;
+            float a = profile == CrossSectionProfile.Circular || !float.IsFinite(aspect) ? 1.0f : MathF.Max(0.25f, aspect);
+            return new CrossSectionSpec(profile, dir, a);
+        }
+
+        /// <summary>True when the aspect parameter has an effect on the geometry.</summary>
+        public bool AspectIsActive => Profile != CrossSectionProfile.Circular;
+
+        /// <summary>Fluid cross-section radius in world direction <paramref name="dirWorld"/> for centerline tangent <paramref name="tangent"/>.</summary>
+        public float Radius(float fluidRadiusMm, Vector3 dirWorld, Vector3 tangent, float endCircularFade = 1.0f)
+            => StatorCoolingRingVascularEngine.EvaluateTeardropCrossSectionRadius(
+                fluidRadiusMm, Aspect, dirWorld, tangent, endCircularFade, Profile, BuildDirection);
+
+        /// <summary>Largest radius over all directions (conservative envelope, used for spacing).</summary>
+        public float MaxRadiusFactor => Profile switch
+        {
+            CrossSectionProfile.Circular => 1.0f,
+            CrossSectionProfile.Elliptical => MathF.Sqrt(MathF.Max(Aspect, 1.0f / Aspect)),
+            _ => 1.42f * MathF.Sqrt(MathF.Max(Aspect, 1.0f / Aspect))
+        };
+    }
+
+    /// <summary>
     /// Resolved fixed mechanical interface and packaging limits for <c>StatorCoolingRing</c>.
     /// </summary>
     public sealed record StatorCoolingRingTargets(
@@ -369,8 +412,19 @@ namespace FluidForge.Projects.StatorCoolingRing
         float MaxPrintableSolidVolumeMm3,
         bool ExportPrintableSolid,
         bool ExportContextEnvironment,
-        bool EnableFarSideBridge = false)
+        bool EnableFarSideBridge = false,
+        bool EnableInterTubeRibs = false,
+        CrossSectionProfile CrossSectionProfile = CrossSectionProfile.Circular,
+        Vector3? BuildDirection = null)
     {
+        /// <summary>Normalized additive-manufacturing build direction (default <c>+Z</c>).</summary>
+        public Vector3 BuildDirectionUnit =>
+            BuildDirection is { } b && b.LengthSquared() > 1e-8f ? Vector3.Normalize(b) : Vector3.UnitZ;
+
+        /// <summary>Resolves the active cross-section description for design <paramref name="p"/>.</summary>
+        public CrossSectionSpec Section(in StatorCoolingRingParams p)
+            => CrossSectionSpec.Create(CrossSectionProfile, BuildDirectionUnit, p.CrossSectionAspect);
+
         public static StatorCoolingRingTargets FromProject(ProjectConfig? project)
         {
             IReadOnlyDictionary<string, float>? t = project?.OptimizationTargets;
@@ -397,7 +451,25 @@ namespace FluidForge.Projects.StatorCoolingRing
                 MaxPrintableSolidVolumeMm3: ReadPositiveTarget(t, "MaxPrintableSolidVolumeMm3", StatorCoolingRingConstants.DefaultMaxPrintableSolidVolumeMm3),
                 ExportPrintableSolid: ReadTarget(t, "ExportPrintableSolid", StatorCoolingRingConstants.DefaultExportPrintableSolid) > 0.5f,
                 ExportContextEnvironment: ReadTarget(t, "ExportContextEnvironment", StatorCoolingRingConstants.DefaultExportContextEnvironment) > 0.5f,
-                EnableFarSideBridge: ReadTarget(t, "EnableFarSideBridge", 0.0f) > 0.5f);
+                EnableFarSideBridge: ReadTarget(t, "EnableFarSideBridge", 0.0f) > 0.5f,
+                EnableInterTubeRibs: ReadTarget(t, "EnableInterTubeRibs", 0.0f) > 0.5f,
+                CrossSectionProfile: ReadProfile(t),
+                BuildDirection: new Vector3(
+                    ReadTarget(t, "BuildDirectionX", 0.0f),
+                    ReadTarget(t, "BuildDirectionY", 0.0f),
+                    ReadTarget(t, "BuildDirectionZ", 1.0f)));
+        }
+
+        private static CrossSectionProfile ReadProfile(IReadOnlyDictionary<string, float>? t)
+        {
+            float v = ReadTarget(t, "CrossSectionProfile", (float)CrossSectionProfile.Circular);
+            int code = (int)MathF.Round(v);
+            if (code < 0 || code > 2 || MathF.Abs(v - code) > 1e-3f)
+            {
+                throw new InvalidOperationException(
+                    $"{OutputConventions.ConfigTag} StatorCoolingRing OptimizationTargets.CrossSectionProfile must be 0 (teardrop), 1 (circular) or 2 (elliptical) (got {v}).");
+            }
+            return (CrossSectionProfile)code;
         }
 
         public ProjectConfig ToProjectConfig() => new()
@@ -420,7 +492,12 @@ namespace FluidForge.Projects.StatorCoolingRing
                 ["MaxFluidVolumeMm3"] = MaxFluidVolumeMm3,
                 ["MaxPrintableSolidVolumeMm3"] = MaxPrintableSolidVolumeMm3,
                 ["ExportPrintableSolid"] = ExportPrintableSolid ? 1.0f : 0.0f,
-                ["ExportContextEnvironment"] = ExportContextEnvironment ? 1.0f : 0.0f
+                ["ExportContextEnvironment"] = ExportContextEnvironment ? 1.0f : 0.0f,
+                ["EnableInterTubeRibs"] = EnableInterTubeRibs ? 1.0f : 0.0f,
+                ["CrossSectionProfile"] = (float)CrossSectionProfile,
+                ["BuildDirectionX"] = BuildDirectionUnit.X,
+                ["BuildDirectionY"] = BuildDirectionUnit.Y,
+                ["BuildDirectionZ"] = BuildDirectionUnit.Z
             }
         };
 
@@ -445,7 +522,7 @@ namespace FluidForge.Projects.StatorCoolingRing
     }
 
     /// <summary>
-    /// Validated 13 continuous design parameters for the v4 geodesic BOT/GCO vascular <c>StatorCoolingRing</c> generator.
+    /// Validated 11 continuous design parameters for the v4.1 geodesic BOT/GCO vascular <c>StatorCoolingRing</c> generator.
     /// </summary>
     public readonly record struct StatorCoolingRingParams(
         float BranchingAlpha,
@@ -455,8 +532,6 @@ namespace FluidForge.Projects.StatorCoolingRing
         float MurrayExponent,
         float BaseChannelScale,
         float UpperLowerSplitBias,
-        float ElevationBaseMm,
-        float ElevationTiltMm,
         float ObstacleOverpassBias,
         float CrossSectionAspect,
         float HydraulicBalanceGain,
@@ -471,8 +546,6 @@ namespace FluidForge.Projects.StatorCoolingRing
             "MurrayExponent",
             "BaseChannelScale",
             "UpperLowerSplitBias",
-            "ElevationBaseMm",
-            "ElevationTiltMm",
             "ObstacleOverpassBias",
             "CrossSectionAspect",
             "HydraulicBalanceGain",
@@ -490,18 +563,21 @@ namespace FluidForge.Projects.StatorCoolingRing
                 MurrayExponent: ReadParam(parameters, "MurrayExponent"),
                 BaseChannelScale: ReadParam(parameters, "BaseChannelScale"),
                 UpperLowerSplitBias: ReadParam(parameters, "UpperLowerSplitBias"),
-                ElevationBaseMm: ReadParam(parameters, "ElevationBaseMm"),
-                ElevationTiltMm: ReadParam(parameters, "ElevationTiltMm"),
                 ObstacleOverpassBias: ReadParam(parameters, "ObstacleOverpassBias"),
-                CrossSectionAspect: ReadParam(parameters, "CrossSectionAspect"),
+                CrossSectionAspect: ReadOptionalParam(parameters, "CrossSectionAspect", 1.0f),
                 HydraulicBalanceGain: ReadParam(parameters, "HydraulicBalanceGain"),
                 ResidualThroatTilt: ReadParam(parameters, "ResidualThroatTilt"));
         }
+
+        /// <summary>Parameters that may be absent (inactive axis for the circular default profile).</summary>
+        public static readonly string[] OptionalParameterNames = { "CrossSectionAspect" };
 
         public static bool HasAllParameters(ModelRecord record, ProjectConfig project)
         {
             foreach (string name in ParameterNames)
             {
+                if (Array.IndexOf(OptionalParameterNames, name) >= 0)
+                    continue;
                 bool inActive = record.ActiveParameters != null && record.ActiveParameters.ContainsKey(name);
                 bool inBase = project.BaseParameters != null && project.BaseParameters.ContainsKey(name);
                 if (!inActive && !inBase)
@@ -509,6 +585,9 @@ namespace FluidForge.Projects.StatorCoolingRing
             }
             return true;
         }
+
+        private static float ReadOptionalParam(IReadOnlyDictionary<string, float> parameters, string name, float fallback)
+            => parameters.TryGetValue(name, out float value) && float.IsFinite(value) ? value : fallback;
 
         private static float ReadParam(IReadOnlyDictionary<string, float> parameters, string name)
         {
@@ -603,6 +682,237 @@ namespace FluidForge.Projects.StatorCoolingRing
         float MeanPairwiseCenterlineSpreadMm);
 
     /// <summary>
+    /// Single source of truth for every vascular flow-quality gate limit (v4.2, principle 2 "one checker, one truth").
+    /// The hard gates are evaluated by <see cref="VascularGateEvaluator"/> for the analytical report, the pre-CFD
+    /// constraint evaluator, and every test. The <c>Target*</c> corridors are the stricter internal aims the engine
+    /// constructs towards, so a design never lands exactly on a hard limit.
+    /// </summary>
+    /// <remarks>
+    /// Measurement definitions (binding, see <c>.plans/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md</c> B2/O10):
+    /// bifurcation opening and parent-to-child turn are measured on the true local tangent at arc length
+    /// <c>Δs = min(0.45·L, max(2·r_parent, 6 mm))</c> (terminal edges: before the landing arc);
+    /// bend ratio is <c>R_c / D</c> on a diameter-scaled arc window <c>w = clamp(0.4·D, 1.5, 3.0) mm</c>;
+    /// excess turn is measured per edge (depth-invariant) against the string-pulled corridor.
+    /// </remarks>
+    public sealed record VascularQualityLimits
+    {
+        /// <summary>Shared default instance used by engine, gate, and tests.</summary>
+        public static VascularQualityLimits Default { get; } = new();
+
+        // ---- Hard gates (never softened) ----
+        public float MinBendRadiusRatio { get; init; } = 1.25f;
+        public float MaxJunctionTurnDeg { get; init; } = 60.0f;
+        public float MinBifurcationDeg { get; init; } = 22.0f;
+        public float MaxBifurcationDeg { get; init; } = 75.0f;
+        public float MaxTaperSlope { get; init; } = 0.35f;
+        public float MaxNormalizedTortuosity { get; init; } = 1.0f;
+        public float MaxExcessTurnPerEdgeDeg { get; init; } = 150.0f;
+        public float MinUnbundledGapMm { get; init; } = 1.5f;
+        public int MaxSelfIntersections { get; init; } = 0;
+        public int MaxUnintendedCrossOrMerges { get; init; } = 0;
+        public int MaxSliverGaps { get; init; } = 0;
+
+        // ---- Engine target corridors (one safety step inside each hard gate) ----
+        public float TargetBendRadiusRatio { get; init; } = 1.42f;
+        public float TargetMaxBifurcationDeg { get; init; } = 70.0f;
+        public float TargetMinBifurcationDeg { get; init; } = 26.0f;
+        public float TargetMaxJunctionTurnDeg { get; init; } = 52.0f;
+        public float TargetMaxTaperSlope { get; init; } = 0.31f;
+        public float TargetMinUnbundledGapMm { get; init; } = 1.8f;
+    }
+
+    /// <summary>
+    /// One evaluated hard gate: <c>NormalizedMargin &gt;= 0</c> means satisfied.
+    /// Margins are scaled by the limit magnitude (or 1 for zero-limit count gates) so gates are comparable.
+    /// </summary>
+    public readonly record struct VascularGateResult(
+        string Name,
+        float Value,
+        float Limit,
+        bool IsLowerBound,
+        float NormalizedMargin)
+    {
+        public bool Passed => float.IsFinite(Value) && NormalizedMargin >= 0f;
+    }
+
+    /// <summary>
+    /// Evaluates the 17 hard pre-CFD geometry gates of <c>StatorCoolingRing</c> from a single definition list.
+    /// Used by <see cref="StatorCoolingRingVascularEngine.EvaluateAnalyticalPackaging(VascularNetwork, StatorCoolingRingParams, StatorCoolingRingTargets)"/>
+    /// (<c>IsFeasible</c>), <see cref="StatorCoolingRingGeometryConstraints"/>, the atlas, and all tests.
+    /// </summary>
+    public static class VascularGateEvaluator
+    {
+        /// <summary>Ordered gate names (stable, used for CSV columns and constraint names).</summary>
+        public static readonly string[] GateNames =
+        {
+            "InnerRadiusMm", "OuterRadiusMm", "TotalHeightMm", "MinBoltClearanceMm", "MinObstacleClearanceMm",
+            "MinBranchRadiusMm", "SelfIntersectionCount", "UnintendedCrossOrMergeCount", "SliverGapCount",
+            "MinUnbundledGapMm", "MinBendRadiusRatio", "MaxJunctionTurnAngleDeg", "MinBifurcationAngleDeg",
+            "MaxBifurcationAngleDeg", "MaxTaperSlope", "MaxNormalizedTortuosity", "MaxExcessTurnAngleDeg"
+        };
+
+        /// <summary>Returns (lower-bound?, limit) for every gate in <see cref="GateNames"/> order.</summary>
+        public static (bool IsLowerBound, float Limit)[] GetLimits(StatorCoolingRingTargets targets, VascularQualityLimits? limits = null)
+        {
+            ArgumentNullException.ThrowIfNull(targets);
+            VascularQualityLimits q = limits ?? VascularQualityLimits.Default;
+            return new[]
+            {
+                (true, targets.MinInnerRadiusMm),
+                (false, targets.MaxOuterRadiusMm),
+                (false, targets.MaxTotalHeightMm),
+                (true, targets.MinRequiredBoltClearanceMm),
+                (true, targets.MinRequiredObstacleClearanceMm),
+                (true, targets.MinBranchRadiusMm),
+                (false, (float)q.MaxSelfIntersections),
+                (false, (float)q.MaxUnintendedCrossOrMerges),
+                (false, (float)q.MaxSliverGaps),
+                (true, q.MinUnbundledGapMm),
+                (true, q.MinBendRadiusRatio),
+                (false, q.MaxJunctionTurnDeg),
+                (true, q.MinBifurcationDeg),
+                (false, q.MaxBifurcationDeg),
+                (false, q.MaxTaperSlope),
+                (false, q.MaxNormalizedTortuosity),
+                (false, q.MaxExcessTurnPerEdgeDeg)
+            };
+        }
+
+        /// <summary>Extracts gate values from a packaging report in <see cref="GateNames"/> order.</summary>
+        public static float[] GetValues(in StatorCoolingRingPackagingReport r) => new[]
+        {
+            r.InnerRadiusMm, r.OuterRadiusMm, r.TotalHeightMm, r.MinBoltClearanceMm, r.MinObstacleClearanceMm,
+            r.MinBranchRadiusMm, (float)r.SelfIntersectionCount, (float)r.UnintendedCrossOrMergeCount, (float)r.SliverGapCount,
+            r.MinUnbundledGapMm, r.MinBendRadiusRatio, r.MaxJunctionTurnAngleDeg, r.MinBifurcationAngleDeg,
+            r.MaxBifurcationAngleDeg, r.MaxTaperSlope, r.MaxNormalizedTortuosity, r.MaxExcessTurnAngleDeg
+        };
+
+        /// <summary>Evaluates all gates for raw values given in <see cref="GateNames"/> order.</summary>
+        public static VascularGateResult[] Evaluate(
+            IReadOnlyList<float> values,
+            StatorCoolingRingTargets targets,
+            VascularQualityLimits? limits = null)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            var defs = GetLimits(targets, limits);
+            if (values.Count != defs.Length)
+                throw new ArgumentException($"Expected {defs.Length} gate values, got {values.Count}.", nameof(values));
+
+            var results = new VascularGateResult[defs.Length];
+            for (int i = 0; i < defs.Length; i++)
+            {
+                var (lower, limit) = defs[i];
+                float v = values[i];
+                float scale = MathF.Abs(limit) > 1e-6f ? MathF.Abs(limit) : 1.0f;
+                float margin = float.IsFinite(v)
+                    ? (lower ? (v - limit) : (limit - v)) / scale
+                    : float.NegativeInfinity;
+                results[i] = new VascularGateResult(GateNames[i], v, limit, lower, margin);
+            }
+            return results;
+        }
+
+        /// <summary>Evaluates all gates of a packaging report.</summary>
+        public static VascularGateResult[] Evaluate(
+            in StatorCoolingRingPackagingReport report,
+            StatorCoolingRingTargets targets,
+            VascularQualityLimits? limits = null)
+            => Evaluate(GetValues(report), targets, limits);
+
+        /// <summary>True iff every gate passes.</summary>
+        public static bool AllPassed(IReadOnlyList<VascularGateResult> results)
+        {
+            foreach (VascularGateResult g in results)
+            {
+                if (!g.Passed)
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>The gate with the smallest normalized margin (worst), or null when the list is empty.</summary>
+        public static VascularGateResult? Worst(IReadOnlyList<VascularGateResult> results)
+        {
+            VascularGateResult? worst = null;
+            foreach (VascularGateResult g in results)
+            {
+                if (worst == null || g.NormalizedMargin < worst.Value.NormalizedMargin)
+                    worst = g;
+            }
+            return worst;
+        }
+    }
+
+    /// <summary>
+    /// Stable failure reason codes (plan principle 7: every failure has a reason code).
+    /// </summary>
+    public static class VascularReasonCodes
+    {
+        public const string Ok = "Ok";
+
+        /// <summary>Maps a hard-gate name to its reason code.</summary>
+        public static string FromGate(string gateName) => gateName switch
+        {
+            "InnerRadiusMm" => "InnerRadius",
+            "OuterRadiusMm" => "OuterRadius",
+            "TotalHeightMm" => "TotalHeight",
+            "MinBoltClearanceMm" => "BoltClearance",
+            "MinObstacleClearanceMm" => "ObstacleClearance",
+            "MinBranchRadiusMm" => "BranchRadius",
+            "SelfIntersectionCount" => "SelfIntersection",
+            "UnintendedCrossOrMergeCount" => "CrossOrMerge",
+            "SliverGapCount" => "SliverGap",
+            "MinUnbundledGapMm" => "UnbundledGap",
+            "MinBendRadiusRatio" => "BendRadius",
+            "MaxJunctionTurnAngleDeg" => "JunctionTurn",
+            "MinBifurcationAngleDeg" => "JunctionOpeningNarrow",
+            "MaxBifurcationAngleDeg" => "JunctionOpening",
+            "MaxTaperSlope" => "TaperSlope",
+            "MaxNormalizedTortuosity" => "Tortuosity",
+            "MaxExcessTurnAngleDeg" => "ExcessTurn",
+            _ => "Unknown"
+        };
+
+        /// <summary>Numeric code for CSV/PassiveParameters (0 = Ok, 1..17 = gate index + 1).</summary>
+        public static float ToNumeric(string gateName)
+        {
+            int idx = Array.IndexOf(VascularGateEvaluator.GateNames, gateName);
+            return idx < 0 ? 0f : idx + 1;
+        }
+    }
+
+    /// <summary>
+    /// Result of the validated build (plan B7): the delivered network, its report (measured on exactly the swept
+    /// curves), the repair-ladder stage that produced it (0 = raw) and the reason code of the worst remaining gate.
+    /// </summary>
+    public sealed record VascularBuildResult(
+        VascularNetwork Network,
+        StatorCoolingRingPackagingReport Report,
+        int RepairStage,
+        string ReasonCode,
+        string WorstGate,
+        float WorstNormalizedMargin,
+        float HomotopyT = 1.0f,
+        IReadOnlyDictionary<string, float>? EffectiveParameters = null,
+        string RawReasonCode = VascularReasonCodes.Ok);
+
+    /// <summary>
+    /// Location of the worst violation per geometric gate class (atlas / repair-ladder diagnostics). <c>-1</c> = none.
+    /// </summary>
+    public readonly record struct VascularDefectLocations(
+        int WorstBendEdgeId = -1,
+        float WorstBendArcMm = -1f,
+        int WorstBendJunctionNodeId = -1,
+        int WorstMaxBifurcationNodeId = -1,
+        int WorstMinBifurcationNodeId = -1,
+        int WorstJunctionTurnNodeId = -1,
+        int WorstExcessTurnEdgeId = -1,
+        int WorstGapEdgeA = -1,
+        int WorstGapEdgeB = -1,
+        int WorstObstacleEdgeId = -1,
+        int WorstTaperEdgeId = -1);
+
+    /// <summary>
     /// Analytical packaging, bolt keep-out, HV-harness obstacle clearance, anti-sliver, and geometric invariant summary.
     /// </summary>
     public readonly record struct StatorCoolingRingPackagingReport(
@@ -619,5 +929,10 @@ namespace FluidForge.Projects.StatorCoolingRing
         int UnintendedCrossOrMergeCount,
         float MinBendRadiusRatio,
         float MinBifurcationAngleDeg,
-        float MaxBifurcationAngleDeg);
+        float MaxBifurcationAngleDeg,
+        float MaxJunctionTurnAngleDeg = 0f,
+        float MaxTaperSlope = 0f,
+        float MaxNormalizedTortuosity = 0f,
+        float MaxExcessTurnAngleDeg = 0f,
+        VascularDefectLocations Locations = default);
 }

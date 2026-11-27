@@ -1,17 +1,20 @@
-kritik an vascular version 4: 
+anmerkungen zum vascular algorithmus. 
+ich habe ein paar bedenken aufgeschrieben, wobei ich nicht weiß wie berechtigt diese bedenken sind.
+sie können sowohl eben genau gerade behoben oder aber verstärkt worden sein durch das letzte update des algorithmus.
 
-wenn ich mir die modelle namens fluid anschaue, also das innere der rohre, dann fällt mir auf, dass sie sie teilweise 4 eckig sind und scharfe kanten und ecken haben. man kann sehr gut erkennen wie die segmente nacheinander nebeneinandergesetzt werden und jeweils aber fast gerade balken sind. 
-um einen smoothen flow zu erzeugen müssen die auf jeden fall viel glatter mit weniger scharfen kanten, wenn sich sich verjüngen oder um steile winkel sich bewegen.
-auch sieht es so aus, als wären auch hier 90 grad knicke von pfaden erlaubt, wo ich eigentlich dachte die hätten wir auf 70 grad maximum definiert. 
-an diesen ecken sieht es so aus als wäre einfach eine kugel als "gelenk" eingesetzt wordn, statt dass der pfad sich wirklich sauber krümmt. 
-und wie gesagt die rohre sind nichtmal rund
-aber die verästelung und form der äste ist viel besser als vorher. wobei ich das eventuell zurücknehmen muss:
-bei dem modell direct short paths, macht direkt am anfang der linke strang einen großen umweg und bogen, das kann nicht wirklich der kürzeste weg sein.
-generell machen viele äste bögen, die nicht notwenig aussehen bzw umwege gehen. 
+mir fällt auf, dass viele der fehlgeschlagenen varianten damit zu tun haben, dass geometrsich der baum dazu gezwungen wird sich nach dem anfang direkt stark zu teilen, aber diese teilung einen hohen winkel erfordert.
+es ist zwar allgemein so, dass große winkel versucht werden sollen vermieden zu werden aber wenn es nicht anders geht soll natürlich die geometrie dann trotzdem gültig sein. falls also komplexe probleme gebaut werden wo die strömung sehr verzweigte umwege nehmen muss soll es natürlich trotzdem noch funktionieren.
 
-nicht zum algorithmus, aber was es vielleicht auch beeinflusst: die stützen, die vom base ring zu den rohren gehen sind unnötig. sie versperren teilweise den ästen den weg und helfen wahrscheinlich nicht wirklich der stabilität. das bitte einfach entfernen, es kommt ohne stützen aus oder die können im nachhinein noch per hand hinzugefügt werden.
+ich habe gesehen, dass es schwiereigkeiten gab bei der behebung der fehler und bei der zuverlässigen generierung funktionierender strukturen. 
+ich bin mir unsicher ob die lösungen die gefunden werden wirklich saubere lösungen sind oder ob man so lange an feinheiten rumbastelt, bis es für diesen einen spezialfall geradeso klappt
+wäre es vielleicht nötig eine ganz neue herangehensweise zu finden und einen schritt zurückzugehen und zu überlegen was wirklich die saubere lösung für das problem ist:
+für ein bauteil werden eingang und ausgang von strömung angegeben. zwischen diesen punkten werden kanäle generiert, die sich organisch auffalten wie adern und so optimale fluidverteilung erzeugen sollen und aktiv die besten wege um boundaries und hindernisse finden. 
+(und dann kommen details dazu wie 3d druckbarkeit. )
+ich habe das gefühl wir bringen den algorithmus dazu mit so engen regeln ihn zu einer plausiblen lösung zu zwingen anstatt ihn wirklich sauber die beste lösung von selbst zu finden. (bzw das finden durch den optimierer ermöglichen)
 
+was von dem gerade entwickelten algorithmus ist wirklich allgemein anwenbar in strömungsverteilungsfragen und was nicht. wie viel arbeit ist es das auf ein anderes problem anzupassen?
 
- bitte überlege dir wie diese fehler zustande kommen und wie man sie lösen könnte sodass der algorithmus besonders allgemein und problemunabhängig immer stabile und gute strukturen generiert, das ist notwendig um eine zuverlässige optimierungspipeline mit hundert modellen automatisch laufen zu lassen ohne jedes modell und einstellung per hand zu überprüfen
- es muss also constraints geben, die fehler in der geometrie oder sehr unsinnige geometriene, die nie wirklich besser werden könnten verhindenrn, während die kreative lösungsoffenheit dennoch maßgeblich gegeben bleibt. 
- schreibe unter .plans einen verbesserungsplan für diesen algorithmus der die probleme sauber und grundlegend behebt. 
+nachtrag irgendwie werde ich das gefühl nicht los, dass ich es verschlimmbessern lassen habe. 
+
+die neuen strukturen sind extrem langweilig und technisch geworden, nichts mehr zu sehen von dem organischen verzweigten interessanten algorithmus den wir vorher hatten. 
+

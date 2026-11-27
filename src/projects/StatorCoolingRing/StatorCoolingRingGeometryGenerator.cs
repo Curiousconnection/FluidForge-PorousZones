@@ -39,6 +39,7 @@ namespace FluidForge.Projects.StatorCoolingRing
         public const float DefaultExportContextEnvironment = StatorCoolingRingConstants.DefaultExportContextEnvironment;
 
         private readonly StatorCoolingRingTargets _targets;
+        private readonly StatorCoolingRingParams? _homotopyBase;
 
         /// <summary>
         /// Initializes the generator using <c>OptimizationTargets</c> from <paramref name="project"/>.
@@ -46,6 +47,15 @@ namespace FluidForge.Projects.StatorCoolingRing
         public StatorCoolingRingGeometryGenerator(ProjectConfig? project = null)
         {
             _targets = StatorCoolingRingTargets.FromProject(project);
+            _homotopyBase = project?.BaseParameters != null && project.BaseParameters.Count > 0
+                ? TryReadParams(project.BaseParameters)
+                : null;
+        }
+
+        private static StatorCoolingRingParams? TryReadParams(IReadOnlyDictionary<string, float> parameters)
+        {
+            try { return StatorCoolingRingParams.Read(parameters); }
+            catch (InvalidOperationException) { return null; }
         }
 
         /// <inheritdoc cref="StatorCoolingRingVascularEngine.GetOutletAnglesDeg" />
@@ -75,10 +85,14 @@ namespace FluidForge.Projects.StatorCoolingRing
             ArgumentNullException.ThrowIfNull(config);
 
             Directory.CreateDirectory(outputDirectory);
-            StatorCoolingRingParams p = StatorCoolingRingParams.Read(parameters);
-            VascularNetwork network = StatorCoolingRingVascularEngine.BuildVascularNetwork(p, _targets);
-            StatorCoolingRingPackagingReport packaging =
-                StatorCoolingRingVascularEngine.EvaluateAnalyticalPackaging(network, p, _targets);
+            StatorCoolingRingParams pRequested = StatorCoolingRingParams.Read(parameters);
+            // v4.2: validated build with deterministic repair ladder (B7); the delivered curves are the gated curves
+            VascularBuildResult build = StatorCoolingRingVascularEngine.BuildValidatedNetwork(pRequested, _targets, _homotopyBase);
+            VascularNetwork network = build.Network;
+            StatorCoolingRingPackagingReport packaging = build.Report;
+            StatorCoolingRingParams p = build.EffectiveParameters != null
+                ? StatorCoolingRingParams.Read(build.EffectiveParameters)
+                : pRequested;
 
             string baseName = $"Model_Gen{iteration}_Var{variant}";
 
@@ -140,7 +154,19 @@ namespace FluidForge.Projects.StatorCoolingRing
             result.AddMetric("MinBendRadiusRatio", packaging.MinBendRadiusRatio, MetricScaling.None);
             result.AddMetric("MinBifurcationAngleDeg", packaging.MinBifurcationAngleDeg, MetricScaling.None);
             result.AddMetric("MaxBifurcationAngleDeg", packaging.MaxBifurcationAngleDeg, MetricScaling.None);
+            result.AddMetric("MaxJunctionTurnAngleDeg", packaging.MaxJunctionTurnAngleDeg, MetricScaling.None);
+            result.AddMetric("MaxTaperSlope", packaging.MaxTaperSlope, MetricScaling.None);
+            result.AddMetric("MaxNormalizedTortuosity", packaging.MaxNormalizedTortuosity, MetricScaling.None);
+            result.AddMetric("MaxExcessTurnAngleDeg", packaging.MaxExcessTurnAngleDeg, MetricScaling.None);
             result.AddMetric("PrintableSolidVolume", printableSolidVolume, MetricScaling.Volume);
+            result.AddMetric("RepairStage", build.RepairStage, MetricScaling.None);
+            result.AddMetric("ReasonCode", VascularReasonCodes.ToNumeric(packaging.IsFeasible ? "" : build.WorstGate), MetricScaling.None);
+            result.AddMetric("HomotopyT", build.HomotopyT, MetricScaling.None);
+            if (build.EffectiveParameters != null)
+            {
+                foreach (var (name, value) in build.EffectiveParameters)
+                    result.AddMetric("Effective_" + name, value, MetricScaling.None);
+            }
             return result;
         }
 

@@ -9,9 +9,10 @@ using PicoGK;
 namespace FluidForge.Projects.StatorCoolingRing
 {
     /// <summary>
-    /// Slim PicoGK voxel bridge for <c>StatorCoolingRing</c> v4, sweeping each edge in <see cref="VascularTree.Edges"/>
-    /// exactly once with <see cref="Frames.EFrameType.MIN_ROTATION"/> and 45-degree teardrop envelopes plus smooth
-    /// bifurcation junction blends, delegating pure-C# vascular synthesis to <see cref="StatorCoolingRingVascularEngine"/>.
+    /// Slim PicoGK voxel bridge for <c>StatorCoolingRing</c> v4.1, sweeping each edge in <see cref="VascularTree.Edges"/>
+    /// exactly once with an analytical Wang et al. (2008) double-reflection rotation-minimizing frame (RMF)
+    /// closed mesh sweeper and 45-degree <c>SmoothTeardrop45</c> cross-sections, delegating pure-C# vascular
+    /// synthesis to <see cref="StatorCoolingRingVascularEngine"/>.
     /// </summary>
     public static class StatorCoolingRingTopologyBuilder
     {
@@ -155,73 +156,74 @@ namespace FluidForge.Projects.StatorCoolingRing
             try
             {
                 VascularTree tree = network.Tree;
+                CrossSectionSpec section = targets.Section(p);
 
-                // 2. Sweep EVERY edge in VascularTree.Edges exactly ONCE with frame-invariant 45-degree teardrop
+                // 2. Sweep EVERY edge in VascularTree.Edges exactly ONCE via analytical double-reflection RMF mesh sweeper
                 foreach (VascularTreeEdge edge in tree.Edges)
                 {
                     bool isTerminal = tree.Nodes[edge.ChildNodeId].Kind == VascularTreeNodeKind.OutletTerminal;
-                    BuildEdgeSweepData(edge, isTerminal, targets, out List<Vector3> pts, out List<float> radii, out List<float> fades, out float totalLen);
-                    uint lengthSteps = (uint)Math.Clamp((int)MathF.Ceiling(totalLen / 0.55f), 48, 220);
+                    BuildEdgeSweepData(edge, isTerminal, targets, out List<Vector3> pts, out List<float> radii, out List<float> fades);
+                    if (pts.Count < 2)
+                        continue;
 
                     using Voxels edgeVox = ConstructSweptTeardropVoxels(
                         pts,
                         radii,
                         fades,
-                        Frames.EFrameType.MIN_ROTATION,
-                        reparamSpacing: 0.35f,
-                        polarSteps: 76,
-                        lengthSteps: lengthSteps,
-                        aspect: p.CrossSectionAspect,
+                        polarSteps: 72,
+                        section: section,
                         targets: targets,
                         includeWallOffset: includeWallOffset);
                     ReplaceWithUnion(ref assembled, edgeVox);
                 }
 
-                // 3. Smooth spherical transition blends at Bifurcation and InletRoot nodes to eliminate Y-crotch voxel steps
-                var junctionLattice = new Lattice();
-                bool hasJunctions = false;
-                float sqrtAspect = MathF.Sqrt(MathF.Max(0.25f, p.CrossSectionAspect));
-                float safeAspectScale = MathF.Min(0.96f, MathF.Min(sqrtAspect, 1.0f / sqrtAspect));
+                // 3. Strictly inscribed anti-pinhole seam core at Bifurcation / InletRoot nodes (zero external protrusion)
+                var seamCoreLattice = new Lattice();
+                bool hasSeamCores = false;
+                float sqrtAspect = MathF.Sqrt(MathF.Max(0.25f, section.Aspect));
+                float inscribedScale = 0.78f * MathF.Min(sqrtAspect, 1.0f / sqrtAspect);
 
                 foreach (VascularTreeNode node in tree.Nodes)
                 {
                     if (node.Kind == VascularTreeNodeKind.OutletTerminal)
                         continue;
 
-                    float rNodeFluid = 0f;
+                    float rNodeFluid = float.PositiveInfinity;
                     if (node.ParentEdgeId >= 0 && node.ParentEdgeId < tree.Edges.Count)
                     {
                         VascularTreeEdge pe = tree.Edges[node.ParentEdgeId];
                         if (pe.Radii.Count > 0)
-                            rNodeFluid = MathF.Max(rNodeFluid, pe.Radii[^1]);
+                            rNodeFluid = MathF.Min(rNodeFluid, pe.Radii[^1]);
                     }
                     foreach (int ceId in node.ChildEdgeIds)
                     {
                         if (ceId >= 0 && ceId < tree.Edges.Count && tree.Edges[ceId].Radii.Count > 0)
-                            rNodeFluid = MathF.Max(rNodeFluid, tree.Edges[ceId].Radii[0]);
+                            rNodeFluid = MathF.Min(rNodeFluid, tree.Edges[ceId].Radii[0]);
                     }
-                    if (rNodeFluid <= 0f) continue;
+                    if (!float.IsFinite(rNodeFluid) || rNodeFluid <= 0f)
+                        continue;
 
-                    float rBlendFluid = rNodeFluid * safeAspectScale;
-                    float rBlend = includeWallOffset
-                        ? rBlendFluid + EvaluateLocalWallThicknessMm(rNodeFluid, targets)
-                        : rBlendFluid;
+                    float rCoreFluid = rNodeFluid * inscribedScale;
+                    float rCore = includeWallOffset
+                        ? rCoreFluid + 0.80f * EvaluateLocalWallThicknessMm(rNodeFluid, targets)
+                        : rCoreFluid;
+                    float halfOverlap = 0.20f * rNodeFluid;
 
                     Vector3 dir = node.Tangent.LengthSquared() > 1e-6f ? Vector3.Normalize(node.Tangent) : Vector3.UnitX;
-                    junctionLattice.AddBeam(node.Position - 0.025f * dir, node.Position + 0.025f * dir, rBlend, rBlend, true);
-                    hasJunctions = true;
+                    seamCoreLattice.AddBeam(node.Position - halfOverlap * dir, node.Position + halfOverlap * dir, rCore, rCore, true);
+                    hasSeamCores = true;
                 }
 
-                if (hasJunctions)
+                if (hasSeamCores)
                 {
-                    using Voxels junctionVox = new(junctionLattice);
-                    ReplaceWithUnion(ref assembled, junctionVox);
+                    using Voxels seamCoreVox = new(seamCoreLattice);
+                    ReplaceWithUnion(ref assembled, seamCoreVox);
                 }
 
-                // 4. Fillet internal fluid volume only (printable solid gets its own closing + smoothing in SolidBuilder)
+                // 4. Moderate fillet on internal fluid volume only (printable solid gets its own closing + smoothing in SolidBuilder)
                 if (!includeWallOffset)
                 {
-                    Voxels filleted = assembled.voxSmoothen(0.35f);
+                    Voxels filleted = assembled.voxSmoothen(0.45f);
                     assembled.Dispose();
                     assembled = filleted;
                 }
@@ -241,21 +243,17 @@ namespace FluidForge.Projects.StatorCoolingRing
             StatorCoolingRingTargets targets,
             out List<Vector3> points,
             out List<float> radii,
-            out List<float> fades,
-            out float totalLen)
+            out List<float> fades)
         {
-            const int ExtensionSteps = 6;
+            const int ExtensionSteps = 12;
             int n = edge.Points.Count;
             int cap = isTerminal ? n + ExtensionSteps : n;
             points = new List<Vector3>(cap);
             radii = new List<float>(cap);
             fades = new List<float>(cap);
-            totalLen = 0f;
 
             for (int s = 0; s < n; s++)
             {
-                if (s > 0)
-                    totalLen += Vector3.Distance(edge.Points[s], edge.Points[s - 1]);
                 points.Add(edge.Points[s]);
                 radii.Add(edge.Radii[s]);
                 fades.Add(edge.EndCircularFades[s]);
@@ -265,15 +263,11 @@ namespace FluidForge.Projects.StatorCoolingRing
             {
                 Vector3 knee = edge.Points[^1];
                 float zEnd = -StatorCoolingRingConstants.PortOverhangMm;
-                Vector3 prev = knee;
                 for (int k = 1; k <= ExtensionSteps; k++)
                 {
                     float frac = k / (float)ExtensionSteps;
                     float z = knee.Z + frac * (zEnd - knee.Z);
-                    Vector3 pt = new(knee.X, knee.Y, z);
-                    totalLen += Vector3.Distance(pt, prev);
-                    prev = pt;
-                    points.Add(pt);
+                    points.Add(new Vector3(knee.X, knee.Y, z));
                     radii.Add(targets.OutletRadiusMm);
                     fades.Add(0f);
                 }
@@ -281,81 +275,207 @@ namespace FluidForge.Projects.StatorCoolingRing
         }
 
         private static Voxels ConstructSweptTeardropVoxels(
-            List<Vector3> points,
-            List<float> fluidRadii,
-            List<float> circularFades,
-            Frames.EFrameType frameType,
-            float reparamSpacing,
-            uint polarSteps,
-            uint lengthSteps,
-            float aspect,
+            IReadOnlyList<Vector3> rawPoints,
+            IReadOnlyList<float> rawFluidRadii,
+            IReadOnlyList<float> rawCircularFades,
+            int polarSteps,
+            CrossSectionSpec section,
             StatorCoolingRingTargets targets,
             bool includeWallOffset)
         {
-            Frames frames = new(
-                points,
-                frameType,
-                bEnsureFrameContinuity: true,
-                fReparametrisationSpacing: reparamSpacing);
-            LineModulation fluidMod = BuildArcLengthMappedModulation(points, fluidRadii);
-            LineModulation fadeMod = BuildArcLengthMappedModulation(points, circularFades);
+            const float MaxRingSpacingMm = 0.65f;
+            SubdivideSweepDataIfNeeded(
+                rawPoints,
+                rawFluidRadii,
+                rawCircularFades,
+                MaxRingSpacingMm,
+                out List<Vector3> points,
+                out List<float> fluidRadii,
+                out List<float> circularFades);
 
-            BaseCylinder cyl = new(frames, fluidRadii[0]);
-            cyl.SetPolarSteps(polarSteps);
-            cyl.SetLengthSteps(lengthSteps);
-            cyl.SetRadius(new SurfaceModulation((fPhi, fLR) =>
+            int ringCount = points.Count;
+            if (ringCount < 2)
+                return new Voxels();
+
+            // 1. Analytical tangents via central differences (forward/backward at endpoints)
+            var tangents = new Vector3[ringCount];
+            tangents[0] = SafeNormalize(points[1] - points[0], Vector3.UnitX);
+            for (int i = 1; i < ringCount - 1; i++)
             {
-                float rFluid = fluidMod.fGetModulation(fLR);
-                float endFade = fadeMod.fGetModulation(fLR);
-                Vector3 localX = frames.vecGetLocalXAlongLength(fLR);
-                Vector3 localY = frames.vecGetLocalYAlongLength(fLR);
-                Vector3 localZ = frames.vecGetLocalZAlongLength(fLR);
-                Vector3 dirWorld = MathF.Cos(fPhi) * localX + MathF.Sin(fPhi) * localY;
-                float teardropR = EvaluateTeardropCrossSectionRadius(rFluid, aspect, dirWorld, localZ, endFade);
-                return includeWallOffset
-                    ? teardropR + EvaluateLocalWallThicknessMm(rFluid, targets)
-                    : teardropR;
-            }));
-            return cyl.voxConstruct();
+                Vector3 diff = points[i + 1] - points[i - 1];
+                tangents[i] = diff.LengthSquared() > 1e-10f
+                    ? Vector3.Normalize(diff)
+                    : SafeNormalize(points[i + 1] - points[i], tangents[i - 1]);
+            }
+            tangents[ringCount - 1] = SafeNormalize(points[ringCount - 1] - points[ringCount - 2], tangents[ringCount - 2]);
+
+            // 2. Wang et al. (2008) Double-Reflection Rotation-Minimizing Frame (RMF)
+            var normals = new Vector3[ringCount];
+            var binormals = new Vector3[ringCount];
+
+            normals[0] = BuildStablePerpendicular(tangents[0]);
+            binormals[0] = Vector3.Normalize(Vector3.Cross(tangents[0], normals[0]));
+
+            for (int i = 0; i < ringCount - 1; i++)
+            {
+                Vector3 v1 = points[i + 1] - points[i];
+                float c1 = Vector3.Dot(v1, v1);
+                if (c1 < 1e-10f)
+                {
+                    normals[i + 1] = normals[i];
+                    binormals[i + 1] = binormals[i];
+                    continue;
+                }
+
+                Vector3 rL = normals[i] - (2.0f / c1) * Vector3.Dot(v1, normals[i]) * v1;
+                Vector3 tL = tangents[i] - (2.0f / c1) * Vector3.Dot(v1, tangents[i]) * v1;
+                Vector3 v2 = tangents[i + 1] - tL;
+                float c2 = Vector3.Dot(v2, v2);
+                Vector3 nNext = c2 > 1e-10f
+                    ? rL - (2.0f / c2) * Vector3.Dot(v2, rL) * v2
+                    : rL;
+
+                // Re-orthogonalize against T_{i+1} to eliminate numerical drift
+                nNext -= Vector3.Dot(nNext, tangents[i + 1]) * tangents[i + 1];
+                float nLenSq = nNext.LengthSquared();
+                normals[i + 1] = nLenSq > 1e-10f
+                    ? nNext / MathF.Sqrt(nLenSq)
+                    : BuildStablePerpendicular(tangents[i + 1]);
+                binormals[i + 1] = Vector3.Normalize(Vector3.Cross(tangents[i + 1], normals[i + 1]));
+            }
+
+            // 3. Evaluate cross-section ring vertices using world-space BuildDirection (+Z) teardrop profile
+            var cosPhi = new float[polarSteps];
+            var sinPhi = new float[polarSteps];
+            float dPhi = 2.0f * MathF.PI / polarSteps;
+            for (int j = 0; j < polarSteps; j++)
+            {
+                float phi = j * dPhi;
+                cosPhi[j] = MathF.Cos(phi);
+                sinPhi[j] = MathF.Sin(phi);
+            }
+
+            var ringVertices = new Vector3[ringCount * polarSteps];
+            for (int i = 0; i < ringCount; i++)
+            {
+                Vector3 center = points[i];
+                Vector3 tVec = tangents[i];
+                Vector3 nVec = normals[i];
+                Vector3 bVec = binormals[i];
+                float rFluid = fluidRadii[i];
+                float endFade = circularFades[i];
+                float wallOffset = includeWallOffset ? EvaluateLocalWallThicknessMm(rFluid, targets) : 0f;
+                int rowOffset = i * polarSteps;
+
+                for (int j = 0; j < polarSteps; j++)
+                {
+                    Vector3 dirWorld = cosPhi[j] * nVec + sinPhi[j] * bVec;
+                    float rTeardrop = section.Radius(rFluid, dirWorld, tVec, endFade);
+                    ringVertices[rowOffset + j] = center + (rTeardrop + wallOffset) * dirWorld;
+                }
+            }
+
+            // 4. Assemble watertight, consistently outward-wound PicoGK Mesh (mantle + start cap + end cap)
+            // With right-handed (N, B, T) where B = T x N:
+            //   (v01 - v00) x (v11 - v00) ~ (T x dir) x T = +dir (outward)
+            //   Start cap (p0, v_{0,jNext}, v_{0,j}) -> normal -T_0 (outward)
+            //   End cap   (p_{N-1}, v_{N-1,j}, v_{N-1,jNext}) -> normal +T_{N-1} (outward)
+            using Mesh mesh = new();
+            for (int i = 0; i < ringCount - 1; i++)
+            {
+                int row0 = i * polarSteps;
+                int row1 = (i + 1) * polarSteps;
+                for (int j = 0; j < polarSteps; j++)
+                {
+                    int jNext = (j + 1) % polarSteps;
+                    Vector3 v00 = ringVertices[row0 + j];
+                    Vector3 v01 = ringVertices[row0 + jNext];
+                    Vector3 v10 = ringVertices[row1 + j];
+                    Vector3 v11 = ringVertices[row1 + jNext];
+                    mesh.nAddTriangle(v00, v01, v11);
+                    mesh.nAddTriangle(v00, v11, v10);
+                }
+            }
+
+            Vector3 startCenter = points[0];
+            Vector3 endCenter = points[ringCount - 1];
+            int lastRow = (ringCount - 1) * polarSteps;
+            for (int j = 0; j < polarSteps; j++)
+            {
+                int jNext = (j + 1) % polarSteps;
+                mesh.nAddTriangle(startCenter, ringVertices[jNext], ringVertices[j]);
+                mesh.nAddTriangle(endCenter, ringVertices[lastRow + j], ringVertices[lastRow + jNext]);
+            }
+
+            return new Voxels(mesh);
         }
 
-        private static LineModulation BuildArcLengthMappedModulation(
-            IReadOnlyList<Vector3> points,
-            IReadOnlyList<float> valuesAtPoints)
+        private static void SubdivideSweepDataIfNeeded(
+            IReadOnlyList<Vector3> rawPoints,
+            IReadOnlyList<float> rawRadii,
+            IReadOnlyList<float> rawFades,
+            float maxStepMm,
+            out List<Vector3> outPoints,
+            out List<float> outRadii,
+            out List<float> outFades)
         {
-            var ratios = new float[points.Count];
-            var values = new float[points.Count];
-            double totalLen = 0.0;
-            ratios[0] = 0f;
-            values[0] = valuesAtPoints[0];
+            outPoints = new List<Vector3>(rawPoints.Count);
+            outRadii = new List<float>(rawPoints.Count);
+            outFades = new List<float>(rawPoints.Count);
 
-            for (int i = 1; i < points.Count; i++)
+            if (rawPoints.Count == 0)
+                return;
+
+            outPoints.Add(rawPoints[0]);
+            outRadii.Add(rawRadii[0]);
+            outFades.Add(rawFades[0]);
+
+            for (int i = 1; i < rawPoints.Count; i++)
             {
-                totalLen += (points[i] - points[i - 1]).Length();
-                ratios[i] = (float)totalLen;
-                values[i] = valuesAtPoints[i];
+                Vector3 p0 = outPoints[^1];
+                Vector3 p1 = rawPoints[i];
+                float segLen = Vector3.Distance(p0, p1);
+                if (segLen < 1e-5f)
+                    continue;
+
+                float r0 = outRadii[^1];
+                float r1 = rawRadii[i];
+                float f0 = outFades[^1];
+                float f1 = rawFades[i];
+
+                if (segLen <= maxStepMm)
+                {
+                    outPoints.Add(p1);
+                    outRadii.Add(r1);
+                    outFades.Add(f1);
+                }
+                else
+                {
+                    int subSteps = (int)MathF.Ceiling(segLen / maxStepMm);
+                    for (int k = 1; k <= subSteps; k++)
+                    {
+                        float t = k / (float)subSteps;
+                        outPoints.Add(Vector3.Lerp(p0, p1, t));
+                        outRadii.Add(r0 + t * (r1 - r0));
+                        outFades.Add(f0 + t * (f1 - f0));
+                    }
+                }
             }
+        }
 
-            if (totalLen > 1e-6)
-            {
-                for (int i = 1; i < ratios.Length; i++)
-                    ratios[i] /= (float)totalLen;
-            }
+        private static Vector3 SafeNormalize(Vector3 v, Vector3 fallback)
+        {
+            float lenSq = v.LengthSquared();
+            return lenSq > 1e-10f ? v / MathF.Sqrt(lenSq) : fallback;
+        }
 
-            return new LineModulation(fRatio =>
-            {
-                float r = Math.Clamp(fRatio, 0f, 1f);
-                int idx = Array.BinarySearch(ratios, r);
-                if (idx >= 0) return values[idx];
-                int upper = ~idx;
-                if (upper <= 0) return values[0];
-                if (upper >= ratios.Length) return values[^1];
-                int lower = upper - 1;
-                float span = ratios[upper] - ratios[lower];
-                if (span <= 1e-6f) return values[lower];
-                float t = (r - ratios[lower]) / span;
-                return values[lower] + t * (values[upper] - values[lower]);
-            });
+        private static Vector3 BuildStablePerpendicular(Vector3 tangent)
+        {
+            Vector3 refAxis = MathF.Abs(Vector3.Dot(tangent, Vector3.UnitZ)) < 0.9f
+                ? Vector3.UnitZ
+                : Vector3.UnitX;
+            Vector3 ortho = refAxis - Vector3.Dot(refAxis, tangent) * tangent;
+            return SafeNormalize(ortho, Vector3.UnitY);
         }
 
         internal static void ReplaceWithUnion(ref Voxels target, Voxels add)

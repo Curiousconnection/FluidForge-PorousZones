@@ -1,7 +1,7 @@
 # Phase 4.4 (ehem. 4.5): Generalisierte Emergente Gefäßnetz-Engine (`FluidForge.Kernels.Vascular`) & `_TemplateVascular3D`
 
 > **Status:** Geplant als **`AP 4.4`** direkt **nach** der Algorithmus-Überarbeitung (`AP 4.3a`) und dem `StatorCoolingRing`-Showcase-Lauf (`AP 4.3b`) sowie **vor** Gesamtauswertung, LaTeX-Bericht & Community-Release (`AP 4.5`) — bildet zugleich das ideale Fundament für Phase 5 / LLM-Code-Evolution!  
-> **Verbindliche Versions-Regel („Showcase-Gewinner = Preset-Basis“):** Als Kern-Algorithmus für `FluidForge.Kernels.Vascular` und das Projekt-Preset `_TemplateVascular3D` wird **zwingend genau die beste, am Ende im `StatorCoolingRing`-Showcase (`AP 4.3b`) tatsächlich verwendete und CFD-verifizierte Version** übernommen! Zielarchitektur ist die in [`phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md`](phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md) geplante **`v4`-Engine (Geodätischer BOT/GCO-Gefäßbaum mit PBD-Krümmungsprojektion & bewusster hydraulischer Wegverlängerung)**; die ältere `v3`-FDEB-Variante dient nur als historische A/B-Baseline und wird **nicht** ins Hauptprogramm übernommen, sobald `v4` den A/B-Vergleich gewinnt.  
+> **Verbindliche Versions-Regel („Showcase-Gewinner = Preset-Basis“):** Als Kern-Algorithmus für `FluidForge.Kernels.Vascular` und das Projekt-Preset `_TemplateVascular3D` wird **zwingend genau die beste, am Ende im `StatorCoolingRing`-Showcase (`AP 4.3b`) tatsächlich verwendete und CFD-verifizierte Version** übernommen! Zielarchitektur ist die in [`phase4_3a_vascular_v4_2_robustheit_und_abschluss.md`](phase4_3a_vascular_v4_2_robustheit_und_abschluss.md) geplante **`v4`-Engine (Geodätischer BOT/GCO-Gefäßbaum mit PBD-Krümmungsprojektion & bewusster hydraulischer Wegverlängerung)**; die ältere `v3`-FDEB-Variante dient nur als historische A/B-Baseline und wird **nicht** ins Hauptprogramm übernommen, sobald `v4` den A/B-Vergleich gewinnt.  
 > **Architektur-Leitplanke:** **`src/FluidForge/Core/` bleibt strikt physik- und geometrieneutral!** Die generalisierte Engine lebt sauber schichtgetrennt unter `src/FluidForge/Kernels/Vascular/` (reines C#, 0 native Abhängigkeiten) und `src/FluidForge/Kernels/PicoGk/InternalFlow/` (PicoGK-/ShapeKernel-Voxel-Brücke), flankiert von einer neuen Projektvorlage `src/projects/_TemplateVascular3D/` inkl. `new-project.ps1`-Option.
 
 ---
@@ -54,7 +54,7 @@ Aktuell steckt die gesamte vaskuläre Routing-Logik projektspezifisch in `Stator
 
 ## 3. Kernfunktionen & Generalisierungen (von gekürter `StatorCoolingRing`-Showcase-Version → universell)
 
-> **Hinweis:** Die konkrete innere Solver-Implementierung (Ziel: `v4` Geodätischer BOT/GCO-Baum aus [`phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md`](phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md)) wird 1:1 aus der finalen, im Showcase-Lauf (`AP 4.3b`) verwendeten Gewinner-Version extrahiert und von allen Stator-Spezifika befreit.
+> **Hinweis:** Die konkrete innere Solver-Implementierung (Ziel: `v4` Geodätischer BOT/GCO-Baum aus [`phase4_3a_vascular_v4_2_robustheit_und_abschluss.md`](phase4_3a_vascular_v4_2_robustheit_und_abschluss.md)) wird 1:1 aus der finalen, im Showcase-Lauf (`AP 4.3b`) verwendeten Gewinner-Version extrahiert und von allen Stator-Spezifika befreit.
 
 | Baustein aus `StatorCoolingRing` (Showcase-Gewinner) | Generalisierung in `FluidForge.Kernels.Vascular` |
 |---|---|

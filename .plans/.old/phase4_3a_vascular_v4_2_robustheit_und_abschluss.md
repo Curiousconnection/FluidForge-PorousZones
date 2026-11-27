@@ -1,4 +1,6 @@
-# Phase 4.3a-Abschluss: Robuster Vaskulärer Algorithmus (`v4.2` — Gültig per Konstruktion, ≥ 99 % Machbarkeit, ehrliche Nachweise)
+# [ARCHIVIERT] Phase 4.3a-Abschluss: Robuster Vaskulärer Algorithmus (`v4.2` — Gültig per Konstruktion, ≥ 99 % Machbarkeit, ehrliche Nachweise)
+
+> **ARCHIV-HINWEIS (27.11.2026):** **Abgelöst durch [`../phase4_3a_vascular_v5_general_3d_engine.md`](../phase4_3a_vascular_v5_general_3d_engine.md) (`v5`).** Grund: `StatorCoolingRingFilletRouter.cs` reduzierte die Strukturen auf starre Ring-Spuren (Vielfalt −85 %, nicht auf andere 3D-Bauräume übertragbar, Teardrop-Regression auf 0,05 %). Der vollständige Code-Stand liegt konserviert auf Git-Branch `archive/vascular-v4_2-snapshot` (`d2624ae`).
 
 > **Status (27.11.2026):** **In Umsetzung — Kern umgesetzt (R.0–R.7 weitgehend, R.9 teilweise), Zielquoten G0/G1 noch nicht erreicht, G2 = 0 erreicht.** Details und ehrliche Zahlen: Abschnitt 9.3/9.4. Ursprünglicher Status (26.11.2026): Geplant / aktiv — löst die beiden Vorgänger-Pläne ab, die nach [`.old/`](.old/) verschoben wurden:
 > [`.old/phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md`](.old/phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md) (`v4`, BOT/GCO-Baum) und

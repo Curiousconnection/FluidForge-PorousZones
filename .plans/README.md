@@ -17,23 +17,24 @@
 ### Konkrete Arbeitspaket-Pläne (in Ausführungsreihenfolge)
 3. **[`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md) — ▶ JETZT AKTIV (`AP 4.2b`):**
    - `BenchmarkNaca0012` ($\alpha=0^\circ$) A/B-Diagnose, OpenFOAM-Konvergenz auf SU2-Niveau (`ResultMetrics`-Filter, `MetricTolerance`, Stationarität/Wirbel, `AutoRestartOnDrift`), `MaxCells3D = 15M` + Doku, skaleninvariantes OpenFOAM-Auto-Meshing + `TargetYPlus`-Layer-Sizing + `nutUSpaldingWallFunction`, sowie Re-Run & Auswertung aller 4 Physik-Benchmarks auf `BIC_12`.
-4. **[`phase4_3a_vascular_v4_2_robustheit_und_abschluss.md`](phase4_3a_vascular_v4_2_robustheit_und_abschluss.md) — AKTIV (`AP 4.3a-R`, `v4.2`):**
-   - Abschluss des vaskulären Routing-Kerns: Machbarkeitsatlas, einheitliche Grenzwerte, adaptiver Einlass-Verteiler, analytische Gabelungs-Vorlage, Fillet-Routing (Bogen-Gerade-Ketten), Absichts-Abbildung der DNA, deterministische Reparatur-Leiter, Kreisprofil als Default (FDM/PLA, 10D-DNA) + umschaltbares Teardrop-Profil und Baurichtung, Hydraulik mit echter Fläche, senkrechter Querschnitts-Nachweis, Mesh-/CFD-Funnel auf `BIC_12`. Ziel: ≥ 99,5 % gültige Designs, ≥ 96 % Ende-zu-Ende-Ausbeute.
-   - Vorgänger (`v4` BOT/GCO-Redesign, `v4.1` Fix.1–.5) liegen in `.old/`.
-   - **Stand 27.11.2026:** R.0–R.5 und R.7 umgesetzt (neuer konstruktiver Kern `StatorCoolingRingFilletRouter.cs`, Leiter, Kreis-Default, B9-Hydraulik); Roh-Machbarkeit 2 % → 48 % (Kreis, Halton-2000), 0 Defekte ausgeliefert; Ziele G0/G1, K8-Vielfalt, Laufzeit sowie R.6/R.8–R.11 offen — siehe Plan Abschnitt 9.3/9.4.
+4. **[`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md) — AKTIV (`AP 4.3a-v5` auf Branch `feat/vascular-v5-general-3d`):**
+   - Grundlegender, **100 % problemunabhängiger** 3D-Neubau der vaskulären Engine direkt unter `src/FluidForge/Kernels/Vascular/` + `VascularVoxelBuilder`: adaptives 3D-Geodäten-Feld, 3D-BOT-Baum (Weg A, primär) hinter austauschbarer `IVascularTopologySynthesizer`-Schnittstelle (Weg-B-bereit), variationelle $C^2$-Elastic-Spline-Optimierung (L-BFGS + Augmented Lagrangian statt PBD-Flickenteppich & statt starrer Ring-Spuren), Graph-1D-Hydraulik, organische Smooth-Blend-Gabelungen, Kreis-Default + voll funktionsfähiges 45°-Teardrop, Zwei-Domänen-Pflicht (`StatorCoolingRing` + `BoxCoolingManifold1to6`), echte Physik-Gates + harte Anti-Verschlimmbesserungs-Regeln (`G1`–`G8`).
+   - Abgelöste Vorgänger (`v4`, `v4.1`, `v4.2` Ring-Spur-Experiment) liegen in [`.old/`](.old/); Code-Snapshot von `v4.1`+`v4.2` auf Git-Branch `archive/vascular-v4_2-snapshot` (`d2624ae`).
 5. **[`phase4_stator_cooling_ring_v3_emergent_vascular.md`](phase4_stator_cooling_ring_v3_emergent_vascular.md) — REFERENZ / SHOWCASE (`AP 4.3b`):**
-   - Technische Spezifikation der `v3`-Basis (Mechanik-Solid, Interfaces, OpenFOAM-Setup ✔) als Baseline für `AP 4.3a` und Rahmen für den großen Pareto-Lauf auf `BIC_12` (`AP 4.3b`, gerechnet mit der in `AP 4.3a` gekürten Gewinner-Version!).
+   - Technische Spezifikation der `v3`-Basis (Mechanik-Solid, Interfaces, OpenFOAM-Setup ✔) als Baseline für `AP 4.3a` und Rahmen für den großen Pareto-Lauf auf `BIC_12` (`AP 4.3b`, gerechnet mit der neuen `v5`-Engine!).
 6. **[`phase4_5_vascular_routing_core_engine.md`](phase4_5_vascular_routing_core_engine.md) — DANACH (`AP 4.4`):**
-   - Übernahme der **besten, im Showcase (`AP 4.3a/b`) gekürten und verwendeten Version** des vaskulären Routing-Algorithmus als wiederverwendbares Kernmodul (`FluidForge.Kernels.Vascular` + `VascularVoxelBuilder`) und fertiges Projekt-Preset (`_TemplateVascular3D`, `new-project.ps1 -Template Vascular3D`) ins Hauptprogramm inkl. Dogfooding auf `StatorCoolingRing`.
+   - Verpackung & Nutzer-Ökosystem rund um den in `AP 4.3a-v5` bereits direkt unter `FluidForge.Kernels.Vascular` + `VascularVoxelBuilder` entstandenen Kern: Projekt-Vorlage `_TemplateVascular3D` (aus `BoxCoolingManifold1to6`), `new-project.ps1 -Template Vascular3D`, `docs/vascular-routing.md` und optionales `vascular.json`.
+7. **[`phase4_6_vascular_physarum_weg_b.md`](phase4_6_vascular_physarum_weg_b.md) — FOLGEPLAN NACH SHOWCASE (`AP 4.6`, Weg B):**
+   - Biologisch inspiriertes Fluss-Netzwerk (`PhysarumTopologySynthesizer : IVascularTopologySynthesizer`) inkl. emergenter Querverbindungen/Schleifen (Anastomosen), per `project.json` umschaltbar gegen Weg A — nutzt 100 % unverändert die `v5`-Spline-, Hydraulik- und Sweeper-Pipeline!
 
 ### Phase 5 (Ausblick — erst nach Phase 4 & Community-Feedback)
-7. **[`phase5_llm_code_evolution_ausblick.md`](phase5_llm_code_evolution_ausblick.md) — Phase 5 Hauptkonzept:**
+8. **[`phase5_llm_code_evolution_ausblick.md`](phase5_llm_code_evolution_ausblick.md) — Phase 5 Hauptkonzept:**
    - LLM-gestützte Topologie-/Code-Evolution auf dem verifizierten `FluidForge`-Harness (`AP 5.1`–`5.4`).
-8. **[`phase5_docker_container.md`](phase5_docker_container.md) — Phase 5 Zusatzplan (`AP 5.5`):**
+9. **[`phase5_docker_container.md`](phase5_docker_container.md) — Phase 5 Zusatzplan (`AP 5.5`):**
    - Optionales Docker-/Apptainer-Toolchain-Image (`base`/`full`) als Ergänzung zu `setup_server.sh`.
 
 ### Persönliche Notizen
-9. **[`Anmerkungen.txt`](Anmerkungen.txt)** — Freie Notizen des Nutzers (nicht automatisch überschreiben).
+10. **[`Anmerkungen.txt`](Anmerkungen.txt)** — Freie Notizen des Nutzers (nicht automatisch überschreiben).
 
 ---
 
@@ -41,5 +42,5 @@
 
 *Abgeschlossene und abgelöste Pläne — für neue Sessions **nicht** mehr nötig:*
 - **Phasen 1–3.5 & Strategie:** `phase1_entschlackung_und_kern.md`, `phase2_bedienung_physik_und_ziele.md`, `phase3_plan_a_openfoam_shapekernel_hybrid.md`, `phase3_5_korrekturplan_defaults_und_multifidelity.md`, `strategie_und_projektbewertung.md`
-- **Abgeschlossene Phase-4-Zwischenschritte:** `phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md` (`v4`), `phase4_3a_vascular_v4_1_verbesserungsplan.md` (`v4.1`), `phase4_projektvorbereitung.md`, `phase4_ap41_und_b1_naca0012.md`, `phase4_stator_cooling_ring_v2.md`, `phase4_b1_2d_fix_und_naca2d_benchmark.md`, `phase4_presets_benchmarks_und_calibration_fix.md`
+- **Abgeschlossene / abgelöste Phase-4-Zwischenschritte:** `phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md` (`v4`), `phase4_3a_vascular_v4_1_verbesserungsplan.md` (`v4.1`), `phase4_3a_vascular_v4_2_robustheit_und_abschluss.md` (`v4.2` Ring-Spur-Experiment, abgelöst durch `v5`), `phase4_projektvorbereitung.md`, `phase4_ap41_und_b1_naca0012.md`, `phase4_stator_cooling_ring_v2.md`, `phase4_b1_2d_fix_und_naca2d_benchmark.md`, `phase4_presets_benchmarks_und_calibration_fix.md`
 - **Alte v1-Pläne (vor 21.11.2026):** `ROADMAP_v1_2026-11-08.md`, `fem_ausblick.md` u. a.

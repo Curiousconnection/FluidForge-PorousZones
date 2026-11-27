@@ -1,0 +1,350 @@
+# Phase 4.3a / Kern-Neubau (`v5`): Allgemeine 3D-Gefäßnetz-Engine (`FluidForge.Kernels.Vascular` — 3D-Geodäten-BOT + Variationelle Elastic-Spline-Optimierung + Smooth-Blend-Sweeper)
+
+> **Status (27.11.2026):** **Aktiv — Verbindlicher Neubau-Plan auf Branch `feat/vascular-v5-general-3d`.**  
+> **Archiv-Sicherung:** Der vorherige Stand (`v4.1` + fehlgeschlagenes Ring-Spur-Experiment `v4.2`) liegt vollständig konserviert auf Git-Branch `archive/vascular-v4_2-snapshot` (`d2624ae`); der abgelöste Plan liegt unter [`.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md`](.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md). `main` bleibt unberührt (`b9141d6`), bis `v5` komplett abgenommen ist.  
+> **Zielbild & Vision:** FluidForge soll zeigen, dass im modernen Computational Engineering Strömungsverteiler nicht mehr aus starren Normenteilen und geraden Rohr-Schienen konstruiert werden müssen, sondern **für beliebige 3D-Bauräume und Hindernisse** organische, aderartige, physikalisch effiziente und optimierbare Strukturen entstehen — ohne manuelle Nacharbeit, ohne Quatsch-Schleifen und ohne künstliche Zwangsjacken.  
+> **Architektur-Leitplanke:**
+> - **`src/FluidForge/Core/` und `src/FluidForge/Solvers/` bleiben zu 100 % unberührt (Core-Feature-Freeze!).**
+> - Der neue Routing-Kern entsteht **sofort vollständig allgemein** unter `src/FluidForge/Kernels/Vascular/` (reines C#, 0 PicoGK-Abhängigkeiten, 0 Projekt-Abhängigkeiten — **durch Compiler & Architektur-Test erzwungen!**).
+> - Die PicoGK-/Voxel-Brücke (analytischer RMF-Sweeper + organische Smooth-Blend-Gabelungen) entsteht direkt allgemein unter `src/FluidForge/Kernels/PicoGk/InternalFlow/VascularVoxelBuilder.cs`.
+> - **`StatorCoolingRingFilletRouter.cs` wird auf diesem Branch sauber entfernt** (bleibt auf `archive/vascular-v4_2-snapshot` für spätere Vergleiche erhalten).
+> - **Primärziel:** **Weg A** (stetiger 3D-Geodäten-BOT-Baum + variationelle Elastic-Spline-Optimierung). Die saubere Graph- und Topologie-Schnittstelle **`IVascularTopologySynthesizer`** wird direkt mitgebaut, sodass **Weg B** (biologisches Physarum-Fluss-Netzwerk inkl. möglicher Querverbindungen/Schleifen) im Folgeplan [`phase4_6_vascular_physarum_weg_b.md`](phase4_6_vascular_physarum_weg_b.md) nahtlos angedockt werden kann.
+
+---
+
+## 0. Goldene Regeln & Verbote (Anti-Verschlimmbesserungs-Protokoll)
+
+> **PFLICHTLEKTÜRE FÜR JEDEN AUSFÜHRENDEN AGENTEN / WORKER!**  
+> Die Lehren aus `v3` (FDEB-Spaghetti), `v4.1` (31 gegeneinander kämpfende PBD-Nach-Pässe, 2 % Machbarkeit durch überstrenge Gates) und `v4.2` (2.373 Zeilen hart codierte Ring-Spuren, Verlust von 85 % Formenvielfalt, Teardrop-Absturz auf 0,05 %) sind hier als **unverhandelbare Leitplanken** festgeschrieben. **Jede Verletzung einer dieser Regeln ist ein sofortiger Stopp-Grund!**
+
+| # | Regel / Verbot | Konkreter technischer Wächter (automatisiert!) |
+| :--- | :--- | :--- |
+| **G1** | **KEIN problemspezifischer Code im Routing-Kern.** `src/FluidForge/Kernels/Vascular/` darf nichts über Ringe, Statoren, Teilkreise, Bolzen, HV-Kabel, SW-24 oder Zylinderkoordinaten wissen. | **Compiler + Test `VascularKernel_Is_100Pct_Domain_And_PicoGk_Agnostic`:** Verbietet `FluidForge.Projects`, `PicoGK`, `Leap71` sowie Bezeichner wie `Stator`, `PitchCircle`, `Bolt`, `HvPhase`, `Sw24`, `LaneRho`, `UnwrappedAngle`. |
+| **G2** | **Zwei-Domänen-Pflicht von Tag 1 an.** Jede Kern-Stufe muss gleichzeitig auf **zwei grundlegend verschiedenen 3D-Domänen** bestehen: (1) `StatorCoolingRing` (1→12 Ring mit Kern & Hindernissen) und (2) `BoxCoolingManifold1to6` (1→6 kompakter 3D-Quader mit versetzten Hindernissen). | Keine Phase gilt als abgeschlossen, bevor beide Domänen im Unit-Test, Atlas und visuellen Plot grün sind. |
+| **G3** | **KEINE starren Rohr-Schienen, Spuren, Z-Stapel-Ebenen oder Kamm-Manifolds.** Verboten sind feste 1D-Leitkurven („Lanes“), globale Z-Stapelung oder erzwungene Baum-Rotationen Richtung Sammelschiene (`NormalizeFrontTopology`). Formen müssen organisch aus 3D-Geodäten + kontinuierlicher Kurven-Energie entstehen! | **Diversitäts-Pflicht-Gate `K_DIV` (Halton-200 auf `StatorCoolingRing`):** `std(TotalLengthMm) >= 80 mm`, `std(MeanBifDistMm) >= 4.0 mm`, `std(MeanSpreadMm) >= 1.2 mm`, sichtbarer morphologischer Kontrast zwischen `Base`, `HighBundling`, `DirectShortPaths`, `BalancedLongShort`. Fällt Vielfalt darunter → **ROT / STOP!** |
+| **G4** | **KEIN „Whack-a-Mole“ aus Nach-Reparatur-Pässen.** Verboten ist das Hintereinanderschalten konkurrierender Korrektur-Pässe (wie `CosineBellCurvaturePass` → `FineEdgeGapGuard` → `CosineBellSdfProjection`). Alle Kurvenziele gehören in **eine gemeinsame variationelle Energiefunktion** (mit Augmented-Lagrangian-Verfeinerung bei aktiven Nebenbedingungen). | **Code-Schlankheits-Deckel:** Der gesamte Pure-C#-Kern unter `src/FluidForge/Kernels/Vascular/` bleibt modular und kompakt (**Richtwert ≤ 2.200 Zeilen** über alle Dateien, keine Einzeldatei > 600 Zeilen). |
+| **G5** | **KEINE künstlichen Lehrbuch-Verbote als harte Pre-CFD-Gates.** Harte Gates blockieren **ausschließlich** echte Physik-/Mesh-/Druck-Killer (Abschnitt 2). Niemals wieder `MaxBifurcation ≤ 75°`, `MaxJunctionTurn ≤ 60°`, `MinBendRadiusRatio ≥ 1,25` oder `MaxExcessTurn ≤ 150°` als harte Ablehnungsgrenzen einführen! Strömungsgüte entsteht durch **glatte Kurven-Energie** (weite Radien bevorzugen, Schleifen straffziehen) + **1D-Hydraulik + OpenFOAM + `BoTorch`**. | Test `QualityLimits_Keep_FlowHeuristics_Soft` prüft explizit, dass harte Gates nur die verbindliche Liste aus Abschnitt 2 enthalten. |
+| **G6** | **KEIN Schönrechnen durch heimliches Zurückziehen auf `Base` (Homotopie-Verbot im Kern).** Die rohe, unverfälschte Engine (inkl. deterministischer ALM-Verfeinerung auf *exakt demselben* Parameterpunkt!) muss für sich allein **≥ 95 %** (Ziel ≥ 97 %) im Suchraum machbar sein. Keine Parameter-Veränderung hinter dem Rücken des Optimierers! | `RepairStage` / `HomotopyT` entfallen vollständig als Design-Verbieger. Ein unzulässiger Punkt wird ehrlich als `GeometryInfeasible` mit stetiger Margin gemeldet (kostet < 0,1 s, 0 CFD-Zeit). |
+| **G7** | **BEIDE Querschnittsprofile erstklassig: Kreis (Default) UND 45°-Teardrop.** Die gerichtete Querschnittshülle `CrossSectionSpec.Radius(r, -grad, tangent, fade)` fließt direkt in die Energiefunktion und deren Gradienten ein — niemals Kalibrierung nur auf Kreis! | Atlas misst **immer** sowohl `Circular` als auch `SmoothTeardrop45`. Abnahme-Pflicht: `Circular ≥ 95 %`, `SmoothTeardrop45 ≥ 90 %` (Base & Mid in beiden Profilen 100 % grün!). |
+| **G8** | **Erst messen & visuell prüfen, dann weiterbauen.** Nach jedem Meilenstein: Atlas laufen lassen + 3D-/Top-Down-/Seiten-Plots beider Domänen prüfen. Wenn eine Änderung eine Zahl verbessert, aber die Geometrie steifer, eckiger oder gleichförmiger macht → **sofort zurückrollen!** | Verbindliche Meilenstein-Abnahmen in Abschnitt 6; vor jedem Server-CFD-Lauf zwingend visuelle Nutzer-Freigabe. |
+
+---
+
+## 1. Was wir behalten — und was wir bewusst ablösen
+
+### 1.1 Bewährte Bausteine (werden 1:1 erhalten und nach `Kernels/` gehoben)
+1. **Querschnitts-Mathematik:** `CrossSectionProfile` (`SmoothTeardrop45 = 0`, `Circular = 1` Default, `Elliptical = 2`), `CrossSectionSpec` mit beliebiger `BuildDirection`, korrigiertes $C^1$-Teardrop-Profil (0,000 mm Äquator-Sprung + tangentialer Scheitel-Fillet `0.28·r`).
+2. **Analytischer Wang-et-al.-(2008)-RMF-Sweeper:** Drallfreier Double-Reflection-Rotation-Minimizing-Frame-Mesh-Sweeper mit geschlossenen Endkappen (aktuell in `StatorCoolingRingTopologyBuilder.cs:277-411`) → wird als `VascularVoxelBuilder` unter `src/FluidForge/Kernels/PicoGk/InternalFlow/` verallgemeinert und um **organische Smooth-Blend-Gabelungen** erweitert.
+3. **SmoothStep-Taper:** $L_{\text{taper}} \ge 4{,}5\,|r_p - r_i|$ garantiert $|dr/ds| \le 0{,}335 \le 0{,}35$ per Konstruktion (100 % bewährt).
+4. **1D-Hydraulik-Kern (`B9`):** Echte Querschnittsfläche $A$ und hydraulischer Durchmesser $D_h = 4A/P$ per 72-Punkt-Quadratur-Tabelle + Idelchik-Krümmer- und Abzweigverluste mit echtem Austrittswinkel — verallgemeinert auf beliebige Graphen (`VascularTopologyGraph`) inkl. Multi-Inlet und künftige Weg-B-Schleifen!
+5. **Machbarkeits-Atlas & Plot-Werkzeuge:** `StatorCoolingRingAtlas.cs` (verallgemeinert auf beide Domänen), `scripts/plot_vascular_atlas.py`, `scripts/plot_vascular_preview.py`.
+6. **Mechanik-Solid & OpenFOAM-Export von `StatorCoolingRing`:** Bodenflansch, O-Ring-Nuten, Passstifte, M5-Dome, G3/8"-Boss + scharfer SW-24-Sechskant-Freischnitt, `*_context_environment.stl`, stützen- und rippenfreier Default (`EnableInterTubeRibs = false`), `MultiPatchFluidExporter` — bleibt **100 % unverändert erhalten**.
+
+### 1.2 Was sauber entfernt wird (bleibt auf `archive/vascular-v4_2-snapshot`)
+- `src/projects/StatorCoolingRing/StatorCoolingRingFilletRouter.cs` (komplett löschen).
+- Die veralteten ring-spezifischen Phase-1/2-Routinen in `StatorCoolingRingVascularEngine.cs` (`BuildSideBinaryTree`, `OptimizeBifurcationNodesBot` in Zylinderkoordinaten, `RepairLadderVariants` / Base-Homotopie). `StatorCoolingRingVascularEngine.cs` schrumpft zu einem dünnen Problem-Adapter (~250–350 Zeilen), der die Stator-Ports, Keep-In-/Keep-Out-SDFs und den optionalen Wasserscheiden-Bias an `FluidForge.Kernels.Vascular` übergibt!
+
+---
+
+## 2. Qualitäts-Philosophie: Echte Physik-Gates vs. Weiche Strömungs-Energie
+
+Der Kernfehler von `v4.1`/`v4.2` war, Lehrbuch-Strömungsregeln (`75°`, `60°`, `1,25·D`, `150°`) als harte Ausschluss-Gates zu setzen. In `v5` trennen wir **glasklar**:
+
+### 2.1 Harte Pre-CFD-Gates (Single Source of Truth: `VascularHardLimits` in `Kernels/Vascular/`)
+Nur das, was **mechanisch kollidiert**, **nicht druckbar** ist, **`snappyHexMesh` sprengt** oder ein **offensichtlich degeneriertes Geometrie-Artefakt** ist, markiert ein Design als `GeometryInfeasible`:
+
+| # | Gate | Harte Grenze (Default) | Begründung (Warum wirklich hart?) |
+| :--- | :--- | :--- | :--- |
+| 1 | **Keep-In-Bauraum** | `MinKeepInClearanceMm >= 0.0` | Bauteil passt sonst physisch nicht in den Bauraum (inkl. Wandstärke & Querschnitts-Hülle). |
+| 2 | **Keep-Out-Hindernisse** | `MinObstacleClearanceMm >= RequiredMargin` (je Hindernis konfigurierbar, z. B. `2.0 mm` für Bolzen/HV/SW-24) | Kollision mit Schrauben, Werkzeugzugang oder Kabeln. |
+| 3 | **Keine Selbstkreuzung** | `SelfIntersectionCount == 0` | Faltet/schneidet den eigenen Kanal → ungültige Topologie. |
+| 4 | **Keine ungewollte Kreuzung/Merge** | `UnintendedCrossOrMergeCount == 0` | Zwei nicht verbundene Äste durchdringen sich ungewollt. |
+| 5 | **Kein Giftspalt (Mesh/Druck)** | `SliverGapCount == 0` (`MinUnbundledGapMm >= 1.5 mm`, konfigurierbar $\ge 3\,h_{\text{mesh}}$) | Zu enge Spalte zwischen getrennten Kanälen lassen `snappyHexMesh` kollabieren oder verschmelzen beim Drucken. |
+| 6 | **Mindest-Kanalradius** | `MinBranchRadiusMm >= Spec.MinChannelRadiusMm` (z. B. `1.5 mm`) | Zu dünne Kanäle verstopfen beim Drucken und sind im CFD-Netz nicht auflösbar. |
+| 7 | **Verjüngungs-Rate** | `MaxTaperSlope <= 0.35` | Verhindert schlagartige Querschnitts-Stufen (durch SmoothStep-Konstruktion immer ≤ 0,335). |
+| 8 | **Physischer Querschnitts-Knick** | `MinBendRadiusRatio >= 0.65` *(statt 1,25!)* | Mathematische Selbstschnittgrenze eines Kreisrohrs ist $R_c/D = 0{,}50$. Ab `0,65` ist jeder Sweep 100 % falten- und selbstschnittfrei — erlaubt aber echte enge Umwege um Hindernisse! |
+| 9 | **Extreme Rückwärts-Notbremse** | `MaxJunctionTurnAngleDeg <= 105°` *(statt 60°!)* und `MinBifurcationAngleDeg >= 15°` *(statt 22°!)* | Blockiert ausschließlich echte degenerierte Rückwärts-Haken (> 105°) und papierdünne Messerkanten (< 15°); lässt aber 75°–100°-Spreizungen in engen Bauräumen (wie 6/6-Einlass oder komplexe Hindernisse) problemlos durch! |
+| 10 | **Volumen-Grenzen** | `MinFluidVolume <= Volume <= MaxFluidVolume` (projektspezifisch) | Reiner Bauraum-/Massen-Rahmen. |
+
+### 2.2 Strömungsgüte-Metriken (Diagnose & Weiche Optimierungs-Energie — KEINE harten Verbote!)
+Folgende Größen werden weiterhin exakt berechnet, im Atlas und in `PassiveParameters` geloggt, **blockieren aber kein Design mehr**:
+- `MinBendRadiusRatio` oberhalb `0,65` (Ziel-Präferenz in der Biegeenergie: $\lambda_{\text{DNA}} \in [1{,}35;\; 2{,}60]$ → weite Radien wo Platz ist!)
+- `MaxBifurcationAngleDeg` & `MaxJunctionTurnAngleDeg` unterhalb `105°` (weiche Präferenz Richtung `TargetBranchAngleDeg` in der Kurven-Energie + realer Idelchik-Abzweigverlust in 1D/CFD!)
+- `NormalizedTortuosity` & `MaxExcessTurnAngleDeg` (werden durch die elastische Streckenergie $E_{\text{stretch}}$ von selbst niedrig gehalten — außer bei echten Hindernissen oder bewusstem `PathBalanceWeight > 0`!)
+- **1D-Hydraulik-Diagnose:** `PredictedPressureDropPa`, `PredictedFlowImbalanceCv` (direkt als `PassiveParameters` sichtbar!).
+
+> **Warum entstehen trotzdem KEINE „Quatsch-Kanäle“ (Schleifen, spitze Haken, Zickzack)?**  
+> Weil ein gespannter elastischer Spline unter minimierter Energie $E_{\text{stretch}} + E_{\text{bend}}$ (Abschnitt 4.3) physikalisch **keine** sinnlosen Schleifen oder Zickzack-Falten bilden kann: jeder überflüssige Millimeter Länge und jede unnötige Krümmung erhöht die Energie streng monoton und wird vom L-BFGS-Optimierer sofort geglättet! Sinnlose Schleifen sind damit **mathematisch ausgeschlossen statt nachträglich verboten**.
+
+---
+
+## 3. Zielarchitektur (100 % Problemunabhängig & Weg-B-fähig)
+
+```text
+src/FluidForge/Core/                         <-- 100 % UNBERÜHRT (Architektur-Test!)
+src/FluidForge/Solvers/                      <-- 100 % UNBERÜHRT
+
+src/FluidForge/Kernels/Vascular/             <-- SCHICHT 1: Pure C# (0 PicoGK-, 0 Projekt-Deps!)
+  ├── VascularProblemSpec.cs                 (Ports M×N, ISdfKeepIn, ISdfObstacle, ISdfCostModifier, Limits)
+  ├── VascularSdfPrimitives.cs               (Box, Cylinder, AnnularRing, Capsule, HalfSpace, Composite SDFs)
+  ├── VascularCrossSection.cs                (CrossSectionProfile: Circular/Elliptical/SmoothTeardrop45 + BuildDirection + A/Dh-Tabelle)
+  ├── VascularGraphTypes.cs                  (VascularTopologyGraph, VascularNetwork, VascularQualityLimits/Report, DNA-Options)
+  ├── VascularGeodesicField.cs               (Adaptives 3D-Clearance-Grid, Multi-Source Dijkstra, 3D-String-Pulling)
+  ├── IVascularTopologySynthesizer.cs        (Plugin-Schnittstelle: Weg A = GeodesicBot, später Weg B = Physarum!)
+  ├── GeodesicBotTopologySynthesizer.cs      (Weg A: Allgemeiner 3D-Geodäten-BOT-Baum + 3D-Geodäten-Weiszfeld + Murray)
+  ├── VariationalSplineOptimizer.cs          (Herzstück: Niedrigdimensionale C²-B-Splines + L-BFGS + Augmented Lagrangian)
+  ├── VascularHydraulics1D.cs                (Allgemeiner Knoten-Druck-Solver G·p=q + Blasius + Idelchik + Balance)
+  ├── VascularQualityEvaluator.cs            (Single Source of Truth für alle harten Gates & Diagnose-Metriken)
+  └── VascularEngine.cs                      (Deterministische Fassade: Geodäten -> Synthesizer -> Splines -> Hydraulik -> Report)
+
+src/FluidForge/Kernels/PicoGk/InternalFlow/  <-- SCHICHT 2: Allgemeine PicoGK-Voxel-Brücke
+  ├── VascularVoxelBuilder.cs                (Wang-2008-RMF-Sweeper + Organische Smooth-Blend-Gabelungen + Port-Extensions)
+  └── (nutzt bestehende FlowPort.cs & MultiPatchFluidExporter.cs direkt!)
+
+src/projects/StatorCoolingRing/              <-- SCHICHT 3: Schlanker Stator-Adapter (Dogfooding!)
+  ├── StatorCoolingRingTypes.cs              (Stator-Konstanten, Targets, Params -> Mapping auf VascularProblemSpec)
+  ├── StatorCoolingRingVascularEngine.cs     (Schlanke Fassade ~300 Zeilen: baut Stator-SDFs + ruft VascularEngine)
+  ├── StatorCoolingRingTopologyBuilder.cs    (Schlanke Fassade: delegiert an VascularVoxelBuilder)
+  ├── StatorCoolingRingSolidBuilder.cs       (Mechanik-Solid unverändert: Flansch, M5, G3/8", SW-24, Context-STL)
+  └── StatorCoolingRingGeometryConstraints.cs(Liest harte Gates direkt aus VascularQualityEvaluator)
+
+tests/FluidForge.Tests/
+  ├── VascularKernelTests.cs                 (Architektur-Wächter + BoxCoolingManifold1to6 + Querschnitt + Splines + Hydraulik)
+  ├── VascularAtlasRunner.cs                 (Allgemeiner Atlas-Läufer für StatorCoolingRing UND BoxCoolingManifold1to6)
+  └── StatorCoolingRingTests.cs              (Angepasst auf v5 + harte Diversitäts- & Nicht-Regressions-Checks)
+```
+
+---
+
+## 4. Mathematische Spezifikation des `v5`-Kerns (Weg A + Weg-B-Schnittstelle)
+
+### 4.1 Eingabe-Vertrag (`VascularProblemSpec`)
+Jedes Problem — egal ob Ring, Quader, Wärmetauscher oder Freiform — wird rein deklarativ beschrieben:
+- **`Inlets`** (`IReadOnlyList<VascularPort>`, $M \ge 1$) und **`Outlets`** (`IReadOnlyList<VascularPort>`, $N \ge 1$):
+  - Jeder Port besitzt `Name`, `Position`, `InwardTangent` (Richtung ins Bauteil hinein), `RadiusMm`, `FlowWeight`, `StraightLeadInMm` (optionaler gerader Port-Stutzen).
+- **`KeepIn`** (`ISdfKeepIn` inkl. `BoundingBox` und `EvaluateDistanceAndGradient(pos, out inwardGrad)`).
+- **`Obstacles`** (`IReadOnlyList<VascularObstacleSpec>`): Name, `ISdfObstacle`, `RequiredClearanceMm`.
+- **`CostModifiers`** (`IReadOnlyList<ISdfCostModifier>`, optional): Weiche 3D-Potentiale für die Geodäten (z. B. beim `StatorCoolingRing` eine weiche Wasserscheiden-Halbebene gesteuert über `UpperLowerSplitBias` — der Kern bleibt dadurch 100 % ringfrei!).
+- **`CrossSection`** (`CrossSectionSpec`: `Circular` / `SmoothTeardrop45` / `Elliptical`, `BuildDirection`, `Aspect`), **`WallThicknessEvaluator`** (Funktion $r \mapsto t_{\text{wall}}(r)$), **`Limits`** (`VascularHardLimits`).
+
+### 4.2 Phase 1 & 2 — Adaptives 3D-Geodäten-Feld & Allgemeiner 3D-BOT-Baum (Weg A)
+1. **Adaptives 3D-Clearance-Grid (`VascularGeodesicField`):**
+   - Bounding-Box automatisch aus `KeepIn.Bounds` (+ 1 Zelle Polster).
+   - Zellgröße $h = \text{clamp}(L_{\text{diag}} / 75,\; 2.0\,\text{mm},\; 4.5\,\text{mm})$, Ziel ~15.000–35.000 aktive Zellen (< 10 ms in C#).
+   - Vorberechnet `PhiKeepIn`, `PhiObs`, `PhiClear = min(PhiKeepIn, PhiObs)` je Zelle; `visitStamp`-Array statt Neu-Allokation für schnelle Mehrfach-Dijkstras.
+   - **Medial-Axis-Korridor-Kosten:** Zellen nahe an Wänden/Hindernissen erhalten ein weiches Potential $w_{\text{clr}} \max(0, 1 - (\phi - r_{\text{req}})/(3\,r_{\text{req}}))^2$, sodass Geodäten automatisch mittig durch freie Korridore laufen.
+   - **Allgemeine 3D-Ausweichpräferenz (`ObstacleOverpassBias`):** Wirkt im Nahfeld jedes Hindernisses ($\phi_{\text{obs}} < 22\,\text{mm}$) entlang der allgemeinen `RoutingUpAxis` (Default: `BuildDirection`) — komplett ohne Kapsel-Koordinaten!
+   - **Kontinuierliches 3D-String-Pulling (Theta\*-Glättung):** Nach jedem A\*/Dijkstra wird die Gitter-Polylinie gegen das exakte analytische SDF (nicht nur das Raster!) straffgezogen → glatte, stufenfreie Startkorridore in 3D.
+
+2. **Allgemeine 3D-BOT-Topologie (`GeodesicBotTopologySynthesizer : IVascularTopologySynthesizer`):**
+   - **Kein Ring-Winkel, keine harte Einlass-Position!**
+   - Startpunkt jedes Ports ist sein Ankerpunkt $\mathbf{a}_p = \mathbf{P}_p + L_{\text{lead},p}\,\mathbf{T}_p$ (mit automatischer SDF-Prüfung, damit der Anker im freien Bauraum liegt).
+   - **Multi-Inlet-Zuordnung ($M \ge 1$):** Multi-Source-Dijkstra von allen Einlässen ordnet jeden Auslass seinem geodätisch nächsten Einlass zu (für $M=1$ trivial alle zum einen Einlass).
+   - **3D-Geodäten-Clustering (agglomerativer BOT-Baum, rein in 3D!):**
+     - Berechnet für jedes aktive Paar $(a, b)$ die **BOT-Ersparnis** mit festem Referenz-Exponenten $\alpha_{\text{topo}} = 0.68$ (verhindert diskrete Topologie-Sprünge bei kleinen `BranchingAlpha`-Änderungen!):
+       - Kandidaten-Merge-Punkt $m_{ab}$ = Punkt entlang des gemeinsamen/geodätischen Korridors zwischen $a$ und $b$, um 25 % stromaufwärts Richtung Einlass gezogen und auf das freie 3D-SDF projiziert.
+       - **Anti-Braiding- & Hindernis-Schutz:** Ein Paar $(a, b)$ wird nur bevorzugt vereint, wenn der direkte 3D-Geodäten-Abstand $L_{\text{geo}}(a, b)$ nicht durch ein unüberwindbares Hindernis/einen Kern getrennt ist (z. B. Strafterm bei $L_{\text{geo}}(a, b) / \|\mathbf{x}_a - \mathbf{x}_b\| > 1.65$ oder Überschreiten einer `CostModifier`-Wasserscheide).
+       - Ergebnis: sauberer binärer Baum (als allgemeiner `VascularTopologyGraph` zurückgegeben!) mit exakten Flüssen $Q_e$ und Murray-Radien $r_e = r_{\text{ref}} \cdot \text{BaseChannelScale} \cdot Q_e^{1 / n_{\text{murray}}}$.
+   - **3D-Geodäten-Weiszfeld-Positionierung (kontinuierlich über `BranchingAlpha` und `PathBalanceWeight`):**
+     - 25–35 Iterationen in **reinem kartesischem 3D** (niemals Zylinderkoordinaten!):
+     - Für jeden internen Knoten $v$ mit Nachbarn $(p, c_1, c_2)$ werden die **Zugrichtungen entlang der gestrafften 3D-Geodäten** ($\mathbf{u}_{v \to p}, \mathbf{u}_{v \to c_1}, \mathbf{u}_{v \to c_2}$) statt durch Hindernisse hindurch berechnet!
+     - Kraftgleichgewicht mit `BranchingAlpha` ($\alpha \in [0.22, 0.95]$):
+       $$\Delta \mathbf{x}_v \propto w_p\,\mathbf{u}_{v \to p} + w_1\,\mathbf{u}_{v \to c_1} + w_2\,\mathbf{u}_{v \to c_2}, \qquad w_e = \frac{Q_e^\alpha}{\max(4\,\text{mm},\; L_{\text{geo}}(e))}$$
+     - **Natürliche adaptive Einlass-Gabelung:** Auch der erste Split-Knoten hinter dem Einlass wird *nicht* festgenagelt, sondern darf sich entlang des freien 3D-Korridors frei bewegen — damit verschwindet das `Mid`-(6/6)-Problem von `v4.1` von ganz allein!
+     - **Kapazitäts- & Abstands-Regularisierung:** Knoten halten zueinander Mindestabstand $1.3(r_i + r_j + t_i + t_j) + d_{\text{gap}}$ und weichen bei zu engem lokalen Bauraum ($2\phi(v)$) sanft stromaufwärts aus.
+     - **Geodätische Initial-Kanten:** Nach Konvergenz der Knotenpositionen wird jede Baumkante $e = (u \to v)$ einmalig über das Geodäten-Grid + 3D-String-Pulling initialisiert (bereits 100 % hindernisfrei!).
+
+### 4.3 Phase 3 — Das Herzstück: Variationelle 3D-Elastic-Spline-Optimierung (`VariationalSplineOptimizer.cs`)
+
+Dies ersetzt **sowohl** die 31 PBD-Nach-Pässe aus `v4.1` **als auch** die 2.373 Zeilen Ring-Spuren aus `v4.2` durch **ein einziges, mathematisch sauberes Optimierungsproblem**:
+
+1. **Niedrigdimensionale $C^2$-Kurven-Darstellung (glatt per Konstruktion):**
+   - Jede Kante $e = (u \to v)$ ist ein **kubischer B-Spline** mit nur $K_e \in [2, 6]$ freien inneren Kontrollpunkten (plus den beiden Endknoten und zwei tangentialen Gabelungs-/Port-Anfassern).
+   - **Freiheitsgrade $\mathbf{z}$ des gesamten Netzes** (bei 1→12 insgesamt nur ~250–380 reelle Zahlen!):
+     - Für jeden internen Knoten $v$: Position $\mathbf{x}_v \in \mathbb{R}^3$ und Einheits-Tangente $\mathbf{T}_v \in S^2$ (parametrisiert über normierten 3D-Vektor).
+     - Für jede Kante $e$:
+       - Start-Anfasser-Länge $s_{e,0} \in [s_{\min}, s_{\max}]$ entlang $+\mathbf{T}_u$ (am Port: $+\mathbf{T}_{\text{inward}}$; an einer Gabelung: $+\mathbf{T}_v$ → **exakte $G^1$-Kontinuität `dot = 1.000` an JEDEM Knoten per Konstruktion!**).
+       - End-Anfasser-Länge $s_{e,1} \in [s_{\min}, s_{\max}]$ entlang $-\mathbf{T}_v$ (am Auslass-Port: entlang $+\mathbf{T}_{\text{out,inward}}$ → automatischer glatter Landebogen in beliebiger 3D-Richtung!).
+       - $K_e$ freie innere 3D-Kontrollpunkte $\mathbf{q}_{e,1}, \dots, \mathbf{q}_{e,K_e}$ (initialisiert durch Least-Squares-Fit auf die gestraffte 3D-Geodäte aus Phase 2!).
+   - **Wichtige Folge:** Weil der Spline ein kubisches Polynom über wenigen Kontrollpunkten ist, sind hochfrequente Zickzack-Knicke, Balken-Segmente oder lokale Punkt-Dellen **strukturell unmöglich**.
+
+2. **Die gemeinsame, differenzierbare Energiefunktion $E(\mathbf{z})$ (exakte analytische Gradienten!):**
+   Auf jeder Kante wird der Spline an $M_e$ Stützstellen ($ds \approx 2.0\,\text{mm}$) ausgewertet; die B-Spline-Basisgewichte $B_j(u_k), B_j'(u_k), B_j''(u_k)$ werden einmalig vorberechnet (Matrix-Vektor-Produkt → extrem schnell!).
+
+   $$E(\mathbf{z}) = E_{\text{stretch}} + E_{\text{bend}} + E_{\text{curv}} + E_{\text{junc}} + E_{\text{sdf}} + E_{\text{sep}} + E_{\text{bal}}$$
+
+   - **$E_{\text{stretch}}$ (Gummiband — verhindert sinnlose Schleifen):**
+     $$E_{\text{stretch}} = w_{\text{len}} \sum_e Q_e^{\alpha_{\text{eff}}} \sum_k \|\gamma_e'(u_k)\|^2 \Delta u$$
+     *(Für gezielt zu verlängernde kurze Ausgleichskanten bei `PathBalanceWeight > 0` durch $E_{\text{bal}}$ ersetzt/abgeschwächt.)*
+   - **$E_{\text{bend}}$ (Elastischer Stab — erzeugt organische Bögen & bevorzugt weite Radien):**
+     $$E_{\text{bend}} = w_{\text{bend}} \sum_e D_e^2 \sum_k \kappa_e(u_k)^2 \|\gamma_e'(u_k)\| \Delta u, \qquad \kappa = \frac{\|\gamma' \times \gamma''\|}{\|\gamma'\|^3}$$
+     *(Weil $\kappa^2 = 1/R_c^2$ quadratisch wächst, wählt die Kurve **von selbst** weite, strömungsgünstige Bögen, wo immer Platz ist!)*
+   - **$E_{\text{curv}}$ (Weiche DNA-Radien-Präferenz + Harte Knick-Barriere):**
+     - Sanfte Strafe für $\kappa > 1 / (\lambda_{\text{DNA}} D_e)$ (macht `MinBendRadiusRatio` zu einem echten, stetigen Design-Hebel ohne künstliche Ablehnung!).
+     - Starke Barriere für $\kappa > 1 / (0.78 D_e)$ (schützt zuverlässig das harte physikalische Querschnitts-Knicklimit `MinBendRadiusRatio ≥ 0.65`!).
+   - **$E_{\text{junc}}$ (Weiche Y-Winkel-Steuerung & Anti-Rückwärts-Schutz):**
+     - Gemessen an den echten Tangenten $\mathbf{t}_{c_1}(\Delta s), \mathbf{t}_{c_2}(\Delta s)$ hinter dem Peel-Off:
+     - Sanfte quadratische Präferenz um `TargetBranchAngleDeg` (steuert schlanke vs. weite Y-Verzweigungen stetig!).
+     - Sanfte Vorwärts-Präferenz ab Umlenkung > 60°, steil ansteigend ab > 85° (schließt zufällige Rückwärts-Haken aus, erlaubt aber enge Umgehungen um Hindernisse!).
+   - **$E_{\text{sdf}}$ (Exakte gerichtete Keep-In- & Keep-Out-Barriere — Circular UND Teardrop!):**
+     - Nutzt an jeder Stützstelle direkt `CrossSectionSpec.Radius(r_k, -grad, t_k, fade_k) + wall(r_k) + margin`!
+     - Glatte $C^2$-Barriere $\max(0, d_{\text{req}} - d)^2$ (plus kubischer Zusatz bei tiefer Durchdringung).
+     - **Konsequenz:** Ein 45°-Teardrop-Rohr spürt sein höheres Dach in `BuildDirection` direkt im Gradienten und weicht glatt aus — **identische mathematische Behandlung für Kreis, Ellipse und Teardrop!**
+   - **$E_{\text{sep}}$ (Kante-gegen-Kante- & Selbstabstands-Barriere):**
+     - Chunk-AABB-beschleunigte Segmentabstände mit dynamischem Geschwister-Zwickel-Ausschluss (wie in `v4.1` bewährt) und gerichtetem `CrossSectionSpec`-Radius entlang des Verbindungsvektors.
+     - Glatte Barriere für `fluidGap < TargetGapMm` (`1.85 mm`, Sicherheitsabstand über hartem `1.5 mm`-Limit).
+   - **$E_{\text{bal}}$ (Gezielte organische Ausgleichsbögen bei `PathBalanceWeight > 0`):**
+     - Berechnet vor Stage 1 die 1D-Pfadwiderstände; nur kurze Endkanten mit signifikantem $\Delta p$-Defizit erhalten eine sanfte Ziel-Längen-Energie $(L_e - L_{\text{target}})^2$ + leichten Medial-Axis-Expansionsimpuls im freien Bauraum → erzeugt **einen einzelnen, weiten, organischen Ausgleichsbogen** statt Zickzack (weil $E_{\text{bend}}$ Mehrfach-Schlangen unterdrückt!).
+
+3. **Deterministischer Solver: L-BFGS + 3-stufiges Augmented Lagrangian (ALM):**
+   - **Keine Zufallszahlen, feste Iterationsbudgets, < 40 ms in Release!**
+   - **L-BFGS** (History $m = 7$, Backtracking-Armijo-Liniensuche, reines C# in ~120 Zeilen, 0 externe Bibliotheken): konvergiert um Größenordnungen schneller und sauberer als einfacher Gradientenabstieg oder PBD!
+   - **Augmented-Lagrangian-Stufen (nur wenn noch aktive Verletzungen bestehen!):**
+     - **Stufe 1 (25 L-BFGS-Schritte):** Grund-Gewichte → findet die glatte, organische globale Form.
+     - **Stufe 2 (25 L-BFGS-Schritte):** Multiplikatoren $\lambda_i \leftarrow \lambda_i + \rho\,\max(0, g_i)$ auf verletzten SDF-/Gap-/Knick-Nebenbedingungen anheben, $\rho \leftarrow 4\rho$ → drückt alle verbleibenden Hindernis- und Giftspalt-Verletzungen **elastisch und knickfrei** auf 0!
+     - **Stufe 3 (20 L-BFGS-Schritte, nur falls nach Stufe 2 noch ein hartes Gate verletzt ist):** $\rho \leftarrow 16\rho$ auf den lokal verletzten Nebenbedingungen.
+   - **Kein Parameter-Biegen, keine Homotopie Richtung `Base`!** Wenn nach Stufe 3 tatsächlich ein physikalisch unlösbarer Extrempunkt übrig bleibt, wird er ehrlich mit stetiger Margin als `GeometryInfeasible` gemeldet.
+
+4. **Finale Kurven-Abtastung & SmoothStep-Radien:**
+   - Nach Optimierung wird jede kubische B-Spline-Kante fein und krümmungsgekoppelt abgetastet: $ds \le \min(0{,}5\,\text{mm},\; R_{\min}/8)$, mind. 24, max. 240 Samples.
+   - `SmoothStep`-Taper mit $L_{\text{taper}} \ge 4{,}5\,|r_p - r_i|$ garantiert $|dr/ds| \le 0{,}335 \le 0{,}35$.
+   - **Ein Wahrheitsprinzip:** `VascularQualityEvaluator`, `VascularHydraulics1D` und `VascularVoxelBuilder` arbeiten auf **exakt derselben fein abgetasteten Kurve**.
+
+### 4.4 Phase 4 — Allgemeine Graph-1D-Hydraulik (`VascularHydraulics1D.cs`)
+- Löst für beliebige `VascularTopologyGraph` (Bäume **und** künftige Weg-B-Graphen mit Schleifen / Multi-Inlet!) das kleine Knoten-Druck-Gleichungssystem $G(\mathbf{Q})\,\mathbf{p} = \mathbf{q}_{\text{ports}}$ (2–3 Fixpunkt-Iterationen für Blasius-Turbulenz + Idelchik-Krümmer/Abzweig mit realem $A$ und $D_h$ aus `VascularCrossSection`).
+- Vorbalancierung über `HydraulicBalanceGain` und `ResidualThroatTilt` (weich auf freien Auslasskanten, `r >= MinChannelRadiusMm`, mit garantiertem Taper-Limit).
+
+### 4.5 Phase 5 — Allgemeiner RMF-Sweeper + Organische Smooth-Blend-Gabelungen (`VascularVoxelBuilder.cs`)
+- Lebt unter `src/FluidForge/Kernels/PicoGk/InternalFlow/VascularVoxelBuilder.cs`.
+- **Einmal-pro-Kante-Sweep** mit dem bewährten analytischen **Wang-et-al.-(2008)-Double-Reflection-RMF-Mesh-Sweeper** (unterstützt `Circular`, `Elliptical`, `SmoothTeardrop45` mit beliebiger `BuildDirection` und End-Fades).
+- **Organische Smooth-Blend-Gabelungen (NEU!):**
+  - Statt harter Rohr-Durchdringungen (oder hervorstehender Kugel-Gelenke aus `v4.0`) wird um jeden internen Knoten $v$ eine lokal begrenzte **Rolling-Ball-Fillet-Verschmelzung** erzeugt:
+    - Isoliere die unmittelbar am Knoten $v$ zusammentreffenden Rohrstücke (Bogenlänge $\le 2{,}5\,r_{\max}$),
+    - wende eine gezielte morphologische Rundung an (`voxOffset(+r_fillet)` → `voxOffset(-r_fillet)` mit $r_{\text{fillet}} = \text{clamp}(0{,}35\,r_{\min},\; 0{,}8\,\text{mm},\; 2{,}2\,\text{mm})$),
+    - schneide das Resultat auf eine sichere Kugelmaske um $v$ zu (damit *niemals* ein unbeteiligter Nachbarast angeklebt wird!) und vereine es mit dem Gesamtvolumen.
+  - **Effekt:** Konkave Zwickel an jeder Verzweigung verrunden sich organisch und strömungsgünstig wie bei echten Blutgefäßen; konvexe Rohr-Außenseiten und 45°-Teardrop-Dächer bleiben formtreu erhalten!
+- Abschließendes leichtes `voxSmoothen(0.35f)` am Fluid-Volumen (Port-Abschnitt erst danach über `MultiPatchFluidExporter` → perfekt plane Port-Flächen!).
+
+---
+
+## 5. Die zwei verbindlichen Referenz-Domänen (Anti-Spezialcode-Beweis)
+
+### Domäne 1 (Showcase): `StatorCoolingRing` (1→12 Ring mit Hindernissen)
+- Nutzt `VascularEngine` + `VascularVoxelBuilder` über einen schlanken Projekt-Adapter (~300 Zeilen).
+- Deklariert:
+  - 1 radialer Einlass (`X = -90, Y = 0, Z = 20`, Tangente `+X`, $r = 6{,}5\,\text{mm}$) + 12 axiale Auslässe auf Teilkreis `R = 65 mm` (Tangente `+Z`, $r = 2{,}0\,\text{mm}$).
+  - Keep-In: `AnnularRingKeepIn` (`R ∈ [46, 94]`, `Z ∈ [6, 54]` mit Port-Korridor- und Auslass-Trichter-Ausnahmen).
+  - Keep-Outs: 4× M5-Schrauben-Zylinder, 4× HV-/Sensor-Kapseln, 1× SW-24-Halbraum-Ebene.
+  - Optionaler `CostModifier`: 1× weiche Wasserscheiden-Halbebene (gesteuert durch `UpperLowerSplitBias`), damit `BoTorch` 4/8, 5/7, 6/6, 7/5, 8/4 stetig explorieren kann.
+- **Standard-DNA:** 10D bei Kreis-Default (`BranchingAlpha`, `TargetBranchAngleDeg`, `MinBendRadiusRatio`, `PathBalanceWeight`, `MurrayExponent`, `BaseChannelScale`, `UpperLowerSplitBias`, `ObstacleOverpassBias`, `HydraulicBalanceGain`, `ResidualThroatTilt`); 11D bei Teardrop/Ellipse (`+ CrossSectionAspect`).
+
+### Domäne 2 (Anti-Hack-Beweis & Vorlage für `AP 4.4`): `BoxCoolingManifold1to6` (1→6 Quader-Kühlverteiler)
+- Lebt zunächst als vollständige pure-C#-Referenz-Spezifikation + Test-/Preview-Fixture in `tests/FluidForge.Tests/` (und wird in `AP 4.4` 1:1 zu `src/projects/_TemplateVascular3D/`).
+- **Bewusst 0 % Ähnlichkeit zu einem Ring:**
+  - Keep-In: Achsenparalleler 3D-Quader `X ∈ [0, 120]`, `Y ∈ [-45, 45]`, `Z ∈ [0, 42] mm` (`AxisAlignedBoxKeepIn`).
+  - Ports: 1 Einlass mittig an der Stirnseite `(0, 0, 21)`, Tangente `+X`, $r = 5{,}5\,\text{mm}$; 6 Auslässe in einem 3×2-Raster an der Unterseite `Z = 0` (`X ∈ {45, 78, 105}`, `Y ∈ {-28, +28}`), Tangente `+Z`, $r = 2{,}2\,\text{mm}$.
+  - Keep-Outs: **3 versetzte zylindrische Befestigungs-Bolzen / Störsäulen** mitten im Strömungsfeld (`(35, 0)`, `(65, +14)`, `(65, -18)`, Radius `7 mm`, durchgehend in `Z`) + ein horizontaler Quer-Steg (`Y ∈ [-15, 15], X = 88, Z = 16`, Radius `4.5 mm`), sodass Äste **sowohl seitlich (XY) als auch vertikal (Z) echte 3D-Umwege** um Hindernisse finden müssen!
+  - **Kein Wasserscheiden-Modifier!** Beweist, dass der Kern komplett ohne jede Ring-Hilfe arbeitet.
+
+---
+
+## 6. Arbeitspakete (`AP 4.3a-v5`) — strikt in dieser Reihenfolge
+
+> **Ausführungshinweis:** Bevorzugt im `/delegate`-Modus (Supervisor + Peer Reviewer + Worker). Nach **jedem** Paket: `dotnet build FluidForge.sln -warnaserror` (0W/0E), Unit-Tests grün, und Abschnitt 8 (Fortschritts- & Messprotokoll) mit echten Zahlen fortschreiben! **Regel G8:** Bei verfehltem Meilenstein-Kriterium anhalten und Ursache analysieren — niemals blind zum nächsten Paket springen!
+
+- [ ] **V.0 — Aufräumen, Architektur-Grenzen & Basis-Typen (`Kernels/Vascular/`):**
+  - `StatorCoolingRingFilletRouter.cs` auf dem Branch entfernen (Referenz auf `archive/vascular-v4_2-snapshot` im Protokoll vermerken).
+  - Grundgerüst unter `src/FluidForge/Kernels/Vascular/` anlegen: `VascularProblemSpec.cs`, `VascularSdfPrimitives.cs`, `VascularCrossSection.cs` (1:1 aus dem bewährten $C^1$-Code inkl. `CrossSectionSpec` + $A/D_h$-Tabelle), `VascularGraphTypes.cs`, `VascularQualityEvaluator.cs` (exakt die harten Gates aus Abschnitt 2.1 + weiche Diagnose-Metriken), `IVascularTopologySynthesizer.cs`.
+  - **Architektur-Wächter sofort scharf schalten:** Tests `VascularKernel_Is_100Pct_Domain_And_PicoGk_Agnostic` und `QualityLimits_Keep_FlowHeuristics_Soft` in `tests/FluidForge.Tests/VascularKernelTests.cs` (plus bestehende `ArchitectureBoundaryTests` grün!).
+  - *Abnahme:* Build 0W/0E; Architektur- & Querschnitts-Tests grün (Kreis exakt rund < 1e-5, Teardrop $C^1$-stetig 0,0 mm Äquator-Sprung, beliebige `BuildDirection`).
+
+- [ ] **V.1 — Adaptives 3D-Geodäten-Feld & 3D-String-Pulling (`VascularGeodesicField.cs`):**
+  - Implementierung von adaptivem 3D-Clearance-Grid aus `KeepIn.Bounds`, Multi-Source-/Single-Source-Dijkstra (`visitStamp`), Medial-Axis-Korridor-Potential, allgemeinem `ObstacleOverpassBias` entlang `RoutingUpAxis`, optionalen `ISdfCostModifier`s und kontinuierlichem analytischem 3D-String-Pulling.
+  - Unit-Tests auf **beiden** Domänen (`BoxCoolingManifold1to6` + `StatorCoolingRing`-SDF): alle 6 bzw. 12 Auslässe kollisionsfrei erreichbar, Laufzeit Grid + Geodäten < 15 ms (Release), 100 % deterministisch.
+  - *Abnahme:* Tests grün, 0 Hindernis-Durchdringungen auf gestrafften Geodäten in beiden Domänen.
+
+- [ ] **V.2 — Allgemeiner 3D-BOT-Topologie-Synthesizer (`GeodesicBotTopologySynthesizer.cs`, Weg A):**
+  - Implementierung von `IVascularTopologySynthesizer`: allgemeines 3D-Geodäten-Clustering (mit Anti-Braiding-Check, 0 Ring-Koordinaten!), Murray-Radien, 3D-Geodäten-Weiszfeld-Optimierung (über Geodäten-Starttangenten statt Euklid-Sehnen!), kapazitätsbewusste Knoten-Separation, adaptive Einlass-Gabelung (löst `Mid` 6/6 ohne Hardcoding!), und `PathBalanceWeight`-Ziel-Längenbudget.
+  - Unit-Tests auf `BoxCoolingManifold1to6` UND `StatorCoolingRing`: gültiger binärer Baum (`N` Auslässe → `2N` Kanten bzw. `2N-1`), alle internen Knoten kollisionsfrei im Keep-In, stetige Verschiebung über `BranchingAlpha`, symmetrische 6/6-Aufteilung ohne SW-24-Konflikt.
+  - *Abnahme:* Tests grün; Topologie-Checkplots für beide Domänen plausibel und entflochten.
+
+- [ ] **V.3 — Variationeller 3D-Elastic-Spline-Optimierer (`VariationalSplineOptimizer.cs`, L-BFGS + ALM):**
+  - Kubische B-Spline-Darstellung mit exakten $G^1$-Gabelungs- und Port-Anfassern (`dot = 1.000` an allen Knoten/Ports per Konstruktion!).
+  - Exakte analytische Gradienten aller 7 Energie-Terme ($E_{\text{stretch}}, E_{\text{bend}}, E_{\text{curv}}, E_{\text{junc}}, E_{\text{sdf}}$ mit gerichtetem `CrossSectionSpec`, $E_{\text{sep}}$ mit AABB-Chunking, $E_{\text{bal}}$) — **zwingend per Finite-Differenzen-Unit-Test (`Gradient_Matches_FiniteDifferences_Within_1e-3`) abgesichert!**
+  - Deterministischer L-BFGS-Solver + 3-stufiges Augmented Lagrangian (ALM) — **keine Reparatur-Pässe, keine Base-Homotopie!**
+  - SmoothStep-Taper (`|dr/ds| <= 0.335`) & krümmungsgekoppelte End-Abtastung (`ds <= min(0.5 mm, R_min/8)`).
+  - *Abnahme:* Finite-Differenzen-Gradienten-Test grün; `BoxCoolingManifold1to6` (Base + Variationen) UND `StatorCoolingRing` (`Base`, `Mid`, `HighBundling_Asym4_8`, `DirectShortPaths_AlphaHigh`, `BalancedLongShort_BetaHigh`) **alle** roh grün in **Kreis UND 45°-Teardrop**; Laufzeit Release Mittel < 100 ms!
+
+- [ ] **V.4 — Allgemeine Graph-1D-Hydraulik (`VascularHydraulics1D.cs`) & `VascularEngine.cs`:**
+  - Allgemeiner Knoten-Druck-Solver $G(\mathbf{Q})\,\mathbf{p} = \mathbf{q}$ (funktioniert für Weg-A-Bäume **und** spätere Weg-B-Graphen mit Schleifen/Multi-Inlet!), Blasius + Idelchik mit realem $A, D_h$ aus `VascularCrossSection` und gemessenem Austrittswinkel (`B9`).
+  - Endast-Vorbalancierung (`HydraulicBalanceGain`, `ResidualThroatTilt`) unter Wahrung von `MinChannelRadiusMm` und `MaxTaperSlope <= 0.35`.
+  - Fassade `VascularEngine.Build(problem, options, synthesizer)` verbindet V.1–V.4 sauber.
+  - *Abnahme:* Hydraulik-Tests grün (inkl. synthetischem Graphen mit Schleife als Weg-B-Trockentest!), monotoner Abzweigverlust, korrekte $A/D_h$-Faktoren.
+
+- [ ] **V.5 — Allgemeiner PicoGK-Sweeper mit organischen Smooth-Blend-Gabelungen (`VascularVoxelBuilder.cs`):**
+  - Extraktion & Verallgemeinerung des Wang-2008-RMF-Sweepers nach `src/FluidForge/Kernels/PicoGk/InternalFlow/VascularVoxelBuilder.cs`.
+  - Implementierung der lokal maskierten **Rolling-Ball-Smooth-Blend-Gabelungen** (Abschnitt 4.5) mit sicherer Nachbar-Isolation.
+  - Ehrlicher senkrechter Querschnitts-Nachweis (`FluidVoxel_CrossSections_Match_Analytic_Profile` + Plot `cross_section_proof_v5.png` für **Kreis UND Teardrop** an geraden, gekrümmten, steigenden und Gabelungs-Schnitten!).
+  - *Abnahme:* Wasserdichte STLs (`Open=0, NonMan=0, Comp=1`), Querschnitts-RMS ≤ `0.6 · Voxelgröße`, visuell glatte biologische Gabelungs-Fillets ohne Ausbeulungen.
+
+- [ ] **V.6 — Dogfooding-Refaktorierung `StatorCoolingRing` & Zwillings-Atlas (Beide Domänen × Beide Profile):**
+  - `StatorCoolingRingVascularEngine.cs`, `StatorCoolingRingTopologyBuilder.cs` und `StatorCoolingRingGeometryConstraints.cs` auf den neuen allgemeinen Kern umstellen; alten Code sauber löschen.
+  - **Großer Machbarkeits-, Stetigkeits- & Diversitäts-Atlas** (`VascularAtlasRunner.cs`):
+    1. `StatorCoolingRing` — **Kreis (10D):** Halton-2000, Zufall-200, Ecken-1024, Parameter-Sweeps (Stetigkeit), Diversitäts-Check (`K_DIV`).
+    2. `StatorCoolingRing` — **45°-Teardrop (11D):** Halton-1000 + Showcase-Morphologien.
+    3. `BoxCoolingManifold1to6` — **Kreis UND 45°-Teardrop:** Halton-500 + Kontrast-Morphologien.
+  - **Visuelles Prüfpaket unter `results/Vascular_v5_preview/`:**
+    - `stator_5_morphologies_v5.png` (Top-Down, Seite, 3D-Ansicht — im Vergleich zu `v4.1`!),
+    - `box_1to6_morphologies_v5.png` (Beweis der echten 3D-Allgemeinheit um versetzte Hindernisse!),
+    - `junction_smooth_blend_closeup_v5.png` (Nahaufnahme organische Gabelung + senkrechte Querschnitte),
+    - `atlas_summary_v5.png` (Fehlerhistogramm + Parameter-Dezil-Heatmap).
+  - **STOPP-TOR — Visuelle & Metrik-Freigabe durch den Nutzer!** Erst nach Nutzer-Freigabe geht es auf den Server (`V.7`).
+
+- [ ] **V.7 — Server-Validierung (`BIC_12`): Mesh-Funnel, CFD-Kurzcheck & 1D-Kalibrierung:**
+  - `--smoke-test` auf `BIC_09`/`BIC_12` (`6/6` wasserdicht, `10/10 EFFECTIVE`).
+  - **Mesh-Funnel:** 40–60 Halton-Designs (`StatorCoolingRing`, gültig nach harten `v5`-Gates) durch `snappyHexMesh` + `checkMesh` → Ziel **≥ 98 %** fehlerfrei, jeder Fehler mit `ReasonCode`.
+  - **CFD-Kurzcheck (`Internal3D/StandardRans`):** 5 kontrastierende Morphologien (`Base`, `Mid`, `HighBundling_Asym4_8`, `DirectShortPaths_AlphaHigh`, `BalancedLongShort_BetaHigh`) in Kreis + Base in Teardrop → Konvergenz, `PressureDrop`, `FlowImbalance`, Kalibrierung des einen Idelchik-Abzweigfaktors $A_\zeta$ (Spearman-Korrelation 1D ↔ CFD ≥ 0,7).
+  - *Abnahme:* Freigabe für den großen Pareto-Showcase-Lauf (`AP 4.3b`), `_TemplateVascular3D`-Verpackung (`AP 4.4`) und danach Weg-B-Physarum (`AP 4.6`)!
+
+---
+
+## 7. Verbindliche Abnahmekriterien (`v5` — Alle gleichzeitig!)
+
+1. **K1 — 100 % Problemunabhängigkeit (erzwungen):** `ArchitectureBoundaryTests` + `VascularKernel_Is_100Pct_Domain_And_PicoGk_Agnostic` grün; `Core/` und `Solvers/` 0 geänderte Zeilen; sowohl `StatorCoolingRing` als auch `BoxCoolingManifold1to6` laufen über exakt denselben Kern.
+2. **K2 — Hohe ehrliche Roh-Machbarkeit (OHNE Base-Homotopie!):**
+   - `StatorCoolingRing` (Kreis, 10D): **≥ 95 %** roh (Halton-2000 & Zufall-200, Ziel ≥ 97 %), **0** ausgelieferte Defekte (`G2 = 0`).
+   - `StatorCoolingRing` (45°-Teardrop, 11D): **≥ 90 %** roh (Halton-1000), `Base` & `Mid` 100 % grün.
+   - `BoxCoolingManifold1to6` (Kreis & Teardrop): **≥ 95 %** roh (Halton-500).
+3. **K3 — Organische Vielfalt (`K_DIV`, Anti-Langeweile-Gate):**
+   - Halton-200 auf `StatorCoolingRing`: `std(TotalLengthMm) >= 80 mm`, `std(MeanBifDistMm) >= 4.0 mm`, `std(MeanSpreadMm) >= 1.2 mm`; alle aktiven Parameter (`10/10` bzw. `11/11`) wirksam (`EFFECTIVE`); `BranchingAlpha` und `PathBalanceWeight` erzeugen klar unterschiedliche, physikalisch sinnvolle Morphologien (keine Quatsch-Schleifen!).
+4. **K4 — Stetigkeit für `BoTorch qNEHVI`:** Parameter-Sweeps durch `Base` und `Mid` (41 Punkte/Achse) zeigen glatte Antworten (≤ 3 diskrete Topologie-Sprünge je Sweep; keine chaotischen Oszillationen).
+5. **K5 — Strömungs- & Querschnitts-Ehrlichkeit:** Senkrechter Voxel-Querschnitts-Test bestanden (Kreis & Teardrop, RMS ≤ `0.6·Voxelgröße`), organische Smooth-Blend-Gabelungen wasserdicht (`Open=0, NonMan=0, Comp=1`), 1D-Hydraulik mit echtem $A/D_h$ und Graph-Solver.
+6. **K6 — Leistung & Code-Qualität:** Engine-Laufzeit (Release, inkl. ALM) **Mittel < 100 ms**, **p95 < 250 ms**; `dotnet build FluidForge.sln -warnaserror` (0W/0E); gesamte Testsuite 100 % grün (0 übersprungene Ziel-Tests!); `Kernels/Vascular/` schlank & wartbar (≤ ~2.200 Zeilen).
+7. **K7 — Weg-B-Bereitschaft:** `IVascularTopologySynthesizer` + Graph-Pipeline inkl. Schleifen-Trockentest in `VascularHydraulics1D` und `VariationalSplineOptimizer` verifiziert, bereit für [`phase4_6_vascular_physarum_weg_b.md`](phase4_6_vascular_physarum_weg_b.md).
+8. **K8 — Server-Ausbeute & Nutzer-Freigabe:** Mesh-Funnel ≥ 98 %, CFD-Kurzcheck konvergiert (Spearman 1D↔CFD ≥ 0,7) und **explizite visuelle Nutzer-Freigabe** dokumentiert in Abschnitt 8.
+
+---
+
+## 8. Fortschritts-, Mess- & Übergabeprotokoll (nach jedem Paket fortschreiben!)
+
+### 8.1 Ausgangs-Referenz (27.11.2026)
+- **Branch:** `feat/vascular-v5-general-3d` (abgezweigt von `archive/vascular-v4_2-snapshot` `d2624ae`; `main` unverändert bei `b9141d6`).
+- **Historische Vergleichswerte (`StatorCoolingRing`, Halton-2000):**
+  - `v4.1` (Teardrop, PBD + überstrenge Gates): 2,0 % unter `v4.1`-Gates (aber 50,1 % unter rein physikalischen Gates inkl. `SliverGap=0`, 61,6 % ohne Sliver); hohe organische Vielfalt (`std(Len)=220.7 mm`, `std(BifDist)=12.86 mm`, `std(Spread)=2.35 mm`).
+  - `v4.2` (Kreis, starre Ring-Spuren `FilletRouter`): 48,05 % roh (63,1 % mit Leiter, 36,9 % Homotopie auf Base), Teardrop abgestürzt auf 0,05 %; Vielfalt kollabiert (`std(Len)=32.5 mm`, `std(BifDist)=1.49 mm`, `std(Spread)=0.73 mm`).
+
+### 8.2 Meilenstein-Tabelle `v5` (wird ab `V.0` live befüllt)
+
+| Paket | Stand | Stator Kreis G0 | Stator Teardrop G0 | Box 1→6 G0 | Vielfalt (`std Len / Bif / Spread`) | Laufzeit (Mittel / p95) | Bemerkung |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `V.0` | offen | — | — | — | — | — | Architektur & Basis-Typen |
+| `V.1` | offen | — | — | — | — | — | 3D-Geodäten-Feld |
+| `V.2` | offen | — | — | — | — | — | 3D-BOT-Synthesizer (Weg A) |
+| `V.3` | offen | — | — | — | — | — | Variationelle Splines (L-BFGS + ALM) |
+| `V.4` | offen | — | — | — | — | — | Graph-1D-Hydraulik |
+| `V.5` | offen | — | — | — | — | — | RMF + Smooth-Blend-Sweeper |
+| `V.6` | offen | — | — | — | — | — | Dogfooding + Zwillings-Atlas + Nutzer-Freigabe |
+| `V.7` | offen | — | — | — | — | — | BIC_12 Mesh-Funnel & CFD-Kurzcheck |
+
+### 8.3 Offene Übergabe-Notizen / Lernpunkte
+- *(Wird nach jedem Paket ergänzt. Nächster Schritt: **V.0** starten.)*

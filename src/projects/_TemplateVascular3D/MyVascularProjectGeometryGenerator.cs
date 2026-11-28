@@ -40,7 +40,7 @@ namespace FluidForge.Projects.MyVascularProject
             Directory.CreateDirectory(outputDirectory);
 
             VascularProblemSpec spec = MyVascularProjectProblem.BuildSpec(_project);
-            VascularNetwork net = VascularEngine.Build(spec, MyVascularProjectProblem.ToOptions(parameters));
+            VascularNetwork net = VascularEngine.Build(spec, MyVascularProjectProblem.ToOptions(parameters, _project));
             string baseName = $"Model_Gen{iteration}_Var{variant}";
 
             GeometryResult result;

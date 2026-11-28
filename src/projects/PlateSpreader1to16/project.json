@@ -25,11 +25,13 @@
     "ResidualThroatTilt":   { "Min": -0.30, "Max": 0.30 }
   },
   // CrossSectionProfile: 1 = circular (FDM default), 0 = 45 deg teardrop (self-supporting, metal LPBF)
+  // AdditivePreBalancing: 1 = additive radius pre-balancing (default), 0 = former rebuild of the terminal radius profiles
   "OptimizationTargets": {
     "CrossSectionProfile": 1.0,
     "CrossSectionAspect": 1.0,
     "WallThicknessMm": 1.8,
-    "ExportPrintableSolid": 1.0
+    "ExportPrintableSolid": 1.0,
+    "AdditivePreBalancing": 1.0
   },
   "DimensionalParameters": []
 }

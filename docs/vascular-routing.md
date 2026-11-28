@@ -68,12 +68,15 @@ A shape that is not covered can be added **inside the project** by implementing 
 | `PathBalanceWeight` | lengthens short paths to equalize outlet resistance |
 | `HydraulicBalanceGain`, `ResidualThroatTilt` | 1D pre-balancing of the terminal radii (flow uniformity) |
 | `ObstacleOverpassBias` | prefer passing obstacles above/below (along `RoutingUpAxis`) |
-| `TargetBranchAngleDeg` | soft preference for the junction opening angle (weak effect, see plan 9.10) |
+| `TargetBranchAngleDeg` | soft preference for the junction opening angle (weak effect on the angle itself, but it adds morphological variety) |
 
 Narrow a bound only where the build space physically cannot route it (the box template limits
 `MurrayExponent >= 2.3` and `BaseChannelScale <= 1.12` because thick trunks do not fit between its 7 mm pillars).
 `OptimizationTargets`: `CrossSectionProfile` (1 = circular, FDM default; 0 = self-supporting 45° teardrop for metal
-LPBF), `CrossSectionAspect`, `WallThicknessMm`, `ExportPrintableSolid` (1 = also write `*_printable.stl`).
+LPBF), `CrossSectionAspect`, `WallThicknessMm`, `ExportPrintableSolid` (1 = also write `*_printable.stl`),
+`AdditivePreBalancing` (1 = default: the 1D pre-balancing adds a smooth end-radius correction to the synthesized
+radius profile; 0 = former mode that rebuilds the terminal profiles as one ramp — slightly lower 1D pressure drop,
+less uniform outlet flow).
 
 `solvers/openfoam.json`: fluid density / viscosity and the inlet volumetric flow rate. Mesh and solver settings come
 from the preset `Internal3D:StandardRans` (`docs/physics-presets.md`).

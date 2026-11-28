@@ -81,7 +81,9 @@ public static class VascularHydraulics1D
                 if (pass == 0 && MathF.Abs(tilt) > 1e-5f) scale *= 1.0 + 0.15 * tilt * (2.0 * slot / (outlets.Count - 1) - 1.0);
                 float minR = limits.MinChannelRadiusMm, maxR = MathF.Max(minR, MathF.Min(e.StartRadiusMm, 1.35f * origNomR[eIdx]));
                 float target = Math.Clamp((float)(e.EndRadiusMm * scale), minR, maxR);
-                edges[eIdx] = ShiftEdgeRadii(graph.Edges[eIdx], target, minR, maxR, limits.MaxTaperSlope);
+                edges[eIdx] = opt.AdditivePreBalancing
+                    ? ShiftEdgeRadii(graph.Edges[eIdx], target, minR, maxR, limits.MaxTaperSlope)
+                    : RebuildEdgeRadii(e, target, minR, maxR, limits.MaxTaperSlope);
             }
         }
         return new VascularTopologyGraph(graph.Nodes, edges, graph.IsTree);
@@ -93,7 +95,8 @@ public static class VascularHydraulics1D
     /// Δ is limited so that the taper slope stays below the hard limit, Δ = 0 returns the profile unchanged (gain 0 is the
     /// exact limit). Rebuilding the profile from start to end radius instead replaced the Murray nominal radius by the mean
     /// of start and end radius and balanced worse (Halton-200 reference domains: Cv 0.55 vs 0.37 on the 1-to-12 ring). Edges without a per-sample
-    /// radius profile fall back to <see cref="RebuildEdgeRadii"/>.
+    /// radius profile fall back to <see cref="RebuildEdgeRadii"/>. <see cref="VascularSynthesisOptions.AdditivePreBalancing"/> = false
+    /// selects the former rebuild (one smooth ramp from start to balanced end radius) for every terminal edge.
     /// </summary>
     private static VascularGraphEdge ShiftEdgeRadii(VascularGraphEdge orig, float targetEndR, float minR, float maxR, float maxTaperSlope)
     {

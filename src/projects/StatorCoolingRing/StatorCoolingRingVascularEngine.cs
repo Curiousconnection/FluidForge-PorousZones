@@ -252,7 +252,7 @@ namespace FluidForge.Projects.StatorCoolingRing
         {
             ArgumentNullException.ThrowIfNull(targets);
             KV.VascularProblemSpec spec = BuildProblemSpec(p, targets);
-            KV.VascularSynthesisOptions opts = ToSynthesisOptions(p);
+            KV.VascularSynthesisOptions opts = ToSynthesisOptions(p) with { AdditivePreBalancing = targets.AdditivePreBalancing };
             KV.VascularNetwork kNet = KV.VascularEngine.Build(spec, opts);
             return ConvertKernelNetwork(kNet, spec, p, targets);
         }

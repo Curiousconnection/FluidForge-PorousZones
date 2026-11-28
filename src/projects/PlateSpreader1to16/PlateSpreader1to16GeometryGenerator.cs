@@ -40,7 +40,7 @@ namespace FluidForge.Projects.PlateSpreader1to16
             Directory.CreateDirectory(outputDirectory);
 
             VascularProblemSpec spec = PlateSpreader1to16Problem.BuildSpec(_project);
-            VascularNetwork net = VascularEngine.Build(spec, PlateSpreader1to16Problem.ToOptions(parameters));
+            VascularNetwork net = VascularEngine.Build(spec, PlateSpreader1to16Problem.ToOptions(parameters, _project));
             string baseName = $"Model_Gen{iteration}_Var{variant}";
 
             GeometryResult result;

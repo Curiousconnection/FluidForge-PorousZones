@@ -44,6 +44,8 @@
     "ExportPrintableSolid": 1.0,
     "ExportContextEnvironment": 1.0,
     "EnableInterTubeRibs": 0.0,
+    // 1 = additive radius pre-balancing (keeps the synthesis profile, plan 9.10.2), 0 = former rebuild of the terminal profiles
+    "AdditivePreBalancing": 1.0,
     "CrossSectionProfile": 1.0,
     "BuildDirectionX": 0.0,
     "BuildDirectionY": 0.0,

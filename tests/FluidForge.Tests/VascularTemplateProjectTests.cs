@@ -109,6 +109,29 @@ namespace FluidForge.Tests
             Assert.Contains(new PlateSpreader1to16GeometryConstraints().EvaluateGeometryConstraints(record, plate), c => !c.IsSatisfied);
         }
 
+        [Fact]
+        public void PreBalancing_Mode_Is_Switchable_Per_Project_And_In_The_Kernel()
+        {
+            ProjectConfig plate = LoadProject("PlateSpreader1to16", new PlateSpreader1to16Project());
+            Assert.True(PlateSpreader1to16Problem.ToOptions(plate.BaseParameters, plate).AdditivePreBalancing);
+            var off = new ProjectConfig { OptimizationTargets = new Dictionary<string, float>(plate.OptimizationTargets) { ["AdditivePreBalancing"] = 0f } };
+            Assert.False(PlateSpreader1to16Problem.ToOptions(plate.BaseParameters, off).AdditivePreBalancing);
+            Assert.True(PlateSpreader1to16Problem.ToOptions(plate.BaseParameters).AdditivePreBalancing);
+
+            // Kernel: additive keeps the synthesis profile, rebuild replaces it by one ramp -> different terminal radii.
+            var spec = VascularKernelTests.CreateBoxCoolingManifold1to6Spec();
+            var graph = new KV.GeodesicBotTopologySynthesizer().Synthesize(spec, KV.VascularSynthesisOptions.Default, new KV.VascularGeodesicField(spec));
+            var opts = KV.VascularSynthesisOptions.Default with { HydraulicBalanceGain = 0.55f };
+            var additive = KV.VascularHydraulics1D.ApplyPreBalancing(graph, spec, opts);
+            var rebuild = KV.VascularHydraulics1D.ApplyPreBalancing(graph, spec, opts with { AdditivePreBalancing = false });
+            double maxDiff = 0;
+            for (int e = 0; e < graph.Edges.Count; e++)
+                for (int k = 0; k < additive.Edges[e].RadiiMm.Count; k++)
+                    maxDiff = Math.Max(maxDiff, Math.Abs(additive.Edges[e].RadiiMm[k] - rebuild.Edges[e].RadiiMm[k]));
+            Assert.True(maxDiff > 0.05, $"both modes must differ (max radius difference {maxDiff:F3} mm)");
+            Assert.True(KV.VascularEngine.Build(spec, opts with { AdditivePreBalancing = false }).Quality.IsFeasible);
+        }
+
         /// <summary>Opt-in (<c>RUN_VASCULAR_PROJECT_ATLAS=1</c>, <c>VASCULAR_PROJECT_ATLAS_N</c>): Halton feasibility atlas through
         /// the real project adapters and their own <c>project.json</c> bounds.</summary>
         [Fact]
@@ -125,8 +148,8 @@ namespace FluidForge.Tests
             ProjectConfig plate = LoadProject("PlateSpreader1to16", new PlateSpreader1to16Project());
             var projects = new (string Name, ProjectConfig Config, Func<ProjectConfig, KV.VascularProblemSpec> Spec, Func<IReadOnlyDictionary<string, float>, KV.VascularSynthesisOptions> Opt)[]
             {
-                ("_TemplateVascular3D", tpl, MyVascularProjectProblem.BuildSpec, MyVascularProjectProblem.ToOptions),
-                ("PlateSpreader1to16", plate, PlateSpreader1to16Problem.BuildSpec, PlateSpreader1to16Problem.ToOptions)
+                ("_TemplateVascular3D", tpl, MyVascularProjectProblem.BuildSpec, p => MyVascularProjectProblem.ToOptions(p, tpl)),
+                ("PlateSpreader1to16", plate, PlateSpreader1to16Problem.BuildSpec, p => PlateSpreader1to16Problem.ToOptions(p, plate))
             };
             foreach (var p in projects)
             {

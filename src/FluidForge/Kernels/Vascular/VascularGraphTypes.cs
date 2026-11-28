@@ -60,7 +60,8 @@ namespace FluidForge.Kernels.Vascular
         float BaseChannelScale = 1.0f,
         float ObstacleOverpassBias = 0.0f,
         float HydraulicBalanceGain = 0.35f,
-        float ResidualThroatTilt = 0.0f)
+        float ResidualThroatTilt = 0.0f,
+        bool AdditivePreBalancing = true)
     {
         public static VascularSynthesisOptions Default { get; } = new();
     }

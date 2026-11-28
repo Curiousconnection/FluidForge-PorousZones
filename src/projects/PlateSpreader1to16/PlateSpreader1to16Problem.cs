@@ -71,8 +71,9 @@ namespace FluidForge.Projects.PlateSpreader1to16
                 RoutingUpAxis: Vector3.UnitZ);
         }
 
-        /// <summary>Maps the DNA parameters (missing ones fall back to the kernel defaults).</summary>
-        public static VascularSynthesisOptions ToOptions(IReadOnlyDictionary<string, float> p)
+        /// <summary>Maps the DNA parameters (missing ones fall back to the kernel defaults); <c>OptimizationTargets.AdditivePreBalancing</c>
+        /// (1 = additive radius pre-balancing, default; 0 = former rebuild) switches the pre-balancing mode.</summary>
+        public static VascularSynthesisOptions ToOptions(IReadOnlyDictionary<string, float> p, ProjectConfig? project = null)
         {
             ArgumentNullException.ThrowIfNull(p);
             VascularSynthesisOptions d = VascularSynthesisOptions.Default;
@@ -86,7 +87,9 @@ namespace FluidForge.Projects.PlateSpreader1to16
                 BaseChannelScale: Get("BaseChannelScale", d.BaseChannelScale),
                 ObstacleOverpassBias: Get("ObstacleOverpassBias", d.ObstacleOverpassBias),
                 HydraulicBalanceGain: Get("HydraulicBalanceGain", d.HydraulicBalanceGain),
-                ResidualThroatTilt: Get("ResidualThroatTilt", d.ResidualThroatTilt));
+                ResidualThroatTilt: Get("ResidualThroatTilt", d.ResidualThroatTilt),
+                AdditivePreBalancing: project?.OptimizationTargets == null
+                    || !project.OptimizationTargets.TryGetValue("AdditivePreBalancing", out float mode) || mode > 0.5f);
         }
     }
 }

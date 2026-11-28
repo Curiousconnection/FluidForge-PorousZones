@@ -205,7 +205,8 @@ namespace FluidForge.Tests
             // 3. TargetBranchAngleDeg controls the Y-opening angle softly (force-balance exponent): the measured opening angle is
             //    dominated by the outlet layout and BranchingAlpha (plan 9.7 E-DNA / 9.10: over the full range 20 -> 110 deg the mean
             //    opening angle moves by about 1 deg; the former single-point check at 25 / 60 deg passed by optimizer noise).
-            //    Checked: paired over 8 deterministic design points (Base, Mid, 6 Halton), a wider target opens the junctions.
+            //    Checked: paired over 8 deterministic design points (Base, Mid, 6 Halton), a wider target opens the junctions by more
+            //    than 0.5 deg on average (measured 0.93 deg; a parameter disconnected from the force balance gives ~0).
             var angleSamples = VascularGalleryAtlas.BuildSamples(
                 VascularGalleryAtlas.BuildStatorDomain(FluidForge.Kernels.Vascular.CrossSectionProfile.Circular).Axes, 6);
             float angleDiffSum = 0f;
@@ -219,7 +220,7 @@ namespace FluidForge.Tests
             }
             float meanAngleDiff = angleDiffSum / angleSamples.Count;
             _output.WriteLine($"TargetBranchAngleDeg 20 -> 110: mean opening-angle change {meanAngleDiff:F2} deg over {angleSamples.Count} design points");
-            Assert.True(meanAngleDiff > 0.0f, $"TargetBranchAngleDeg must open the junctions in its direction (mean change {meanAngleDiff:F2} deg).");
+            Assert.True(meanAngleDiff > 0.5f, $"TargetBranchAngleDeg must open the junctions in its direction (mean change {meanAngleDiff:F2} deg).");
 
             // 4. PathBalanceWeight: 0.0 vs 0.85 -> short paths lengthen
             var betaZeroDict = new Dictionary<string, float>(project.BaseParameters) { ["PathBalanceWeight"] = 0.0f };

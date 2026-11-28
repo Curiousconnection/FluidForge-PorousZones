@@ -248,6 +248,7 @@ namespace FluidForge.Tests
             if (n <= 0 || items.Count == 0) return new List<T>();
             var sorted = items.OrderBy(key).ToList();
             if (n >= sorted.Count) return sorted;
+            if (n == 1) return new List<T> { sorted[sorted.Count / 2] };
             var picked = new List<T>(n);
             for (int i = 0; i < n; i++)
             {

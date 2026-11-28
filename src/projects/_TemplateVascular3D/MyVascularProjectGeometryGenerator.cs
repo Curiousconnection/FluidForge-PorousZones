@@ -43,7 +43,17 @@ namespace FluidForge.Projects.MyVascularProject
             VascularNetwork net = VascularEngine.Build(spec, MyVascularProjectProblem.ToOptions(parameters));
             string baseName = $"Model_Gen{iteration}_Var{variant}";
 
-            GeometryResult result = VascularFluidDomainExporter.Export(net.Graph, spec, outputDirectory, baseName).ToGeometryResult();
+            GeometryResult result;
+            try
+            {
+                result = VascularFluidDomainExporter.Export(net.Graph, spec, outputDirectory, baseName).ToGeometryResult();
+            }
+            catch (InvalidOperationException) when (!net.Quality.IsFeasible)
+            {
+                // An infeasible design never reaches meshing (its hard gates are pre-solve constraints); a degenerate fluid
+                // (e.g. self-intersecting, not watertight) must not abort the optimization run, so it is reported without STL.
+                result = new GeometryResult();
+            }
 
             float solidVolume = 0f;
             if (_exportShell && net.Quality.IsFeasible)

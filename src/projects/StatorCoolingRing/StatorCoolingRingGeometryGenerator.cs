@@ -86,14 +86,24 @@ namespace FluidForge.Projects.StatorCoolingRing
             using Voxels trimmedFluid = TrimPortOverhangsCompact(rawFluidVoxels);
             IReadOnlyList<FlowPort> ports = StatorCoolingRingTopologyBuilder.BuildFlowPorts(_targets);
 
-            InternalFlowExportResult exported = MultiPatchFluidExporter.Export(
-                trimmedFluid,
-                ports,
-                StatorCoolingRingConstants.FixedFluidSeedPoint,
-                outputDirectory,
-                baseName,
-                trimPorts: false,
-                applySmoothing: false);
+            InternalFlowExportResult? exported;
+            try
+            {
+                exported = MultiPatchFluidExporter.Export(
+                    trimmedFluid,
+                    ports,
+                    StatorCoolingRingConstants.FixedFluidSeedPoint,
+                    outputDirectory,
+                    baseName,
+                    trimPorts: false,
+                    applySmoothing: false);
+            }
+            catch (InvalidOperationException) when (!packaging.IsFeasible)
+            {
+                // An infeasible design never reaches meshing (hard gates are pre-solve constraints); a degenerate fluid
+                // (not watertight, seed outside) must not abort the optimization run, so it is reported without STL.
+                exported = null;
+            }
 
             float printableSolidVolume = 0f;
             bool exportPrintable = iteration > 0 || variant == 1;
@@ -126,7 +136,7 @@ namespace FluidForge.Projects.StatorCoolingRing
                 }
             }
 
-            GeometryResult result = exported.ToGeometryResult();
+            GeometryResult result = exported?.ToGeometryResult() ?? new GeometryResult();
 
             // 9 hard v5 gates (Single Source of Truth)
             VascularGateResult[] hardGates = VascularGateEvaluator.Evaluate(packaging, _targets);

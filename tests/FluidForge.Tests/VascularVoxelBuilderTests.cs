@@ -425,7 +425,7 @@ namespace FluidForge.Tests
             return false;
         }
 
-        private static List<StlTriangle> ExtractCleanTriangles(Voxels voxels)
+        internal static List<StlTriangle> ExtractCleanTriangles(Voxels voxels)
         {
             using Mesh mesh = new(voxels);
             return PicoGkMeshMetrics.ToTriangles(mesh)
@@ -433,7 +433,7 @@ namespace FluidForge.Tests
                 .ToList();
         }
 
-        private static int CountConnectedComponents(IReadOnlyList<StlTriangle> triangles)
+        internal static int CountConnectedComponents(IReadOnlyList<StlTriangle> triangles)
         {
             if (triangles.Count == 0)
                 return 0;
@@ -489,7 +489,7 @@ namespace FluidForge.Tests
             return roots.Count;
         }
 
-        private static void RunPicoGk(float voxelSizeMm, Action body)
+        internal static void RunPicoGk(float voxelSizeMm, Action body)
         {
             Exception? captured = null;
             var kernel = new PicoGkKernel();

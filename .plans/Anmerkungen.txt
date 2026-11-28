@@ -1,20 +1,10 @@
-anmerkungen zum vascular algorithmus. 
-ich habe ein paar bedenken aufgeschrieben, wobei ich nicht weiß wie berechtigt diese bedenken sind.
-sie können sowohl eben genau gerade behoben oder aber verstärkt worden sein durch das letzte update des algorithmus.
+zur übersicht für mich:
 
-mir fällt auf, dass viele der fehlgeschlagenen varianten damit zu tun haben, dass geometrsich der baum dazu gezwungen wird sich nach dem anfang direkt stark zu teilen, aber diese teilung einen hohen winkel erfordert.
-es ist zwar allgemein so, dass große winkel versucht werden sollen vermieden zu werden aber wenn es nicht anders geht soll natürlich die geometrie dann trotzdem gültig sein. falls also komplexe probleme gebaut werden wo die strömung sehr verzweigte umwege nehmen muss soll es natürlich trotzdem noch funktionieren.
+Die Bechmarks für physik presets sind noch nicht ganz sauber und über die wichtigkeite dieses einen konfigurationswertes K oder so ist noch nciht wirklich einigkeit. 
 
-ich habe gesehen, dass es schwiereigkeiten gab bei der behebung der fehler und bei der zuverlässigen generierung funktionierender strukturen. 
-ich bin mir unsicher ob die lösungen die gefunden werden wirklich saubere lösungen sind oder ob man so lange an feinheiten rumbastelt, bis es für diesen einen spezialfall geradeso klappt
-wäre es vielleicht nötig eine ganz neue herangehensweise zu finden und einen schritt zurückzugehen und zu überlegen was wirklich die saubere lösung für das problem ist:
-für ein bauteil werden eingang und ausgang von strömung angegeben. zwischen diesen punkten werden kanäle generiert, die sich organisch auffalten wie adern und so optimale fluidverteilung erzeugen sollen und aktiv die besten wege um boundaries und hindernisse finden. 
-(und dann kommen details dazu wie 3d druckbarkeit. )
-ich habe das gefühl wir bringen den algorithmus dazu mit so engen regeln ihn zu einer plausiblen lösung zu zwingen anstatt ihn wirklich sauber die beste lösung von selbst zu finden. (bzw das finden durch den optimierer ermöglichen)
+die bechmarks sollen so lagne getesetet und das preset angepasst werden, bis alles statistisch unsigifikante unterschiede produziert und dennoch immer das allgemein gültige preset benutzt wird bzw halt keine einstellung einfach nur zur bechmarkoptimierung genutzt werden sondern maximal einstellungen die auch vor dem lauf durchaus sinvoll sind anzupassen die sowieso immer duch nutzer angepasst werden müssten.
 
-was von dem gerade entwickelten algorithmus ist wirklich allgemein anwenbar in strömungsverteilungsfragen und was nicht. wie viel arbeit ist es das auf ein anderes problem anzupassen?
 
-nachtrag irgendwie werde ich das gefühl nicht los, dass ich es verschlimmbessern lassen habe. 
+außerdem ist der organische vascular algo noch lange nicht sauber und alle agenten beißen sich die zähne daran aus.
 
-die neuen strukturen sind extrem langweilig und technisch geworden, nichts mehr zu sehen von dem organischen verzweigten interessanten algorithmus den wir vorher hatten. 
-
+ich verstehe nicht warum aber es muss auf jeden fall dafür mal eine saubere lösung gefunden werdne. 

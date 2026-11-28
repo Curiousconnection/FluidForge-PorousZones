@@ -158,33 +158,36 @@ Vollständiger Bericht: [`docs/report/01_physik_benchmarks/`](../docs/report/01_
 
 ---
 
-## 9. AP 6 – Stand & Handover (27.11.2026, ~17:30) — Läufe auf `BIC_09` laufen
+## 9. AP 6 – Stand & Handover (27.11.2026, ~18:45) — NACA-A/B abgeschlossen
+
+> **Server-Vorgabe (27.11.2026):** Neue Rechnungen ab jetzt ausschließlich auf **`BIC_10`**; auf **`BIC_09`** keine neuen Jobs mehr starten. Die hier bereits laufenden NACA-A/B-Läufe werden lediglich zu Ende beobachtet, abgeholt und kurz ausgewertet.
 
 **Branch/Worktree:** `.worktrees/ap6` (Branch `feat/phase4-ap6-preset-robustness`, Basis `cb647f2`). **Noch kein Code geändert** – alle P0-Punkte aus §8 sind offen. Die Plan-Änderungen (§7–§9) liegen uncommitted im Haupt-Checkout (Branch `feat/vascular-v5-general-3d`, gehört dem Vascular-Agenten → nicht committen/anfassen, nur diese Plandateien ggf. gezielt mitnehmen). Code-Befunde/Fundstellen siehe §8 P0 (Einstiegspunkte: `JsonConfigLoader.Merge`, `OpenFoamConvergenceJudge` metricsToJudge, `WorkflowController` ~Z. 242 ChampionValidator, `Su2HistoryAnalyzer`/`Su2ConvergenceJudge`/`Su2RestartController`, `OpenFoamCaseGenerator.WriteSnappyHexMeshDict` Z. ~1372, `SimulationPresets.cs`).
 
-### Laufender NACA-Limiter-A/B (Server `BIC_09`, 20 Kerne, Netz = Produktionsnetz 2D aus Run 2)
+### NACA-Limiter-A/B final (Server `BIC_09`, Netz = Produktionsnetz 2D aus Run 2)
 
-- Paket lokal: `docs/report/scripts/ab_naca/` (`naca.geo`, `base_a0/a10.cfg`, `run_ab.sh`); Remote: `BIC_09:~/Documents/FluidForge_ap6_ab/naca/a<α>_<Limiter>_<K>_<LIMITER_ITER|none>_<ITER>/` (`su2.log`, `history.csv`, `DONE` = `rc=… dur=…`; `ALL_DONE` je Runner). Feste Iterationszahl, Cauchy aus (`1e-14`), 5 Kerne/Fall, ≈ 0,6 s/Iteration.
-- Runner 1 (α = 10°, 6 Fälle, Start ≈ 16:35): 4 fertig; **`VENKAT 0.15` und `VENKAT_WANG 0.01` bei ≈ It. 4.500/8.000, fertig ≈ 18:00**.
-- Runner 2 (α = 0°, Start 17:23, `ITER = 5000`): `VENKAT 0.05`, `VENKAT_WANG 0.05` (fertig ≈ 18:15), danach `VENKAT 0.5` als Gegenprobe (fertig ≈ 19:05). Runner läuft über `nohup setsid`, unabhängig von der SSH-Sitzung.
-- **Abholen & Auswerten:** `py -3.13 docs/report/scripts/ab_naca_limiter_eval.py --fetch` → Konsole + `docs/report/01_physik_benchmarks/tables/T_ab_naca_limiter.png`. Referenz NASA TMR: $C_D(0°)$ = 0,00819, $C_D(10°)$ = 0,01231, $C_L(10°)$ = 1,0909 (PG 1,0786). Zwischenstand-Rohdaten liegen schon in `docs/report/data/ab_naca_limiter/`.
+- Alle **9/9 DONE-Marker** liegen vor; danach lief kein zugehöriger `run_ab.sh`/SU2-Prozess mehr. Acht Fälle endeten mit `rc=0`; nur der erwartete Divergenzfall `a10_VENKATAKRISHNAN_0.5_2000_8000` hat `rc=1`. `ALL_DONE` war bereits nach dem ersten Runner vorhanden und wurde nicht als Gesamtende gewertet.
+- Abgeholt und ausgewertet mit `py -3.13 docs/report/scripts/ab_naca_limiter_eval.py --fetch`; Rohdaten: `docs/report/data/ab_naca_limiter/`, Übersicht: `docs/report/01_physik_benchmarks/tables/T_ab_naca_limiter.png`. Alle acht regulären Historien enthalten die vollen 5.000 bzw. 8.000 Iterationen und ausschließlich finite $C_D$/$C_L$. Alle Werte unten sind Fenstermittel der letzten 1.000 Iterationen; deren $C_D$-Streuung beträgt höchstens 1,6·10⁻⁵ und die relative Steigung höchstens 9,2·10⁻⁵ pro 1.000 Iterationen (grob stationär). Der Divergenzfall endet bei 2.764 Iterationen mit $C_D=3,26·10^{17}$, $C_L=6,43·10^{17}$.
+- Referenz NASA TMR: $C_D(0°)$ = 0,00819, $C_D(10°)$ = 0,01231, $C_L(10°)$ = 1,0909 (PG 1,0786).
 
-### Zwischenergebnisse α = 10° (letzte 1.000 It.)
+| α | Limiter / $K$ / `LIMITER_ITER` | $C_D$ (Δ TMR) | $C_L$ (Δ TMR) | Status |
+| ---: | --- | ---: | ---: | --- |
+| 0° | `VENKAT 0.05 / none` | 0,00692 (**−15,6 %**) | 0,0001 | rc=0, stationär |
+| 0° | `VENKAT 0.5 / none` | 0,00822 (**+0,4 %**) | 0,0000 | rc=0, stationär |
+| 0° | `VENKAT_WANG 0.05 / none` | 0,00752 (**−8,1 %**) | 0,0001 | rc=0, stationär |
+| 10° | `VENKAT 0.05 / none` | 0,01223 (**−0,6 %**) | 1,0815 (−0,9 %) | rc=0, σ=2,4·10⁻⁷, Steigung −2,4·10⁻⁵ |
+| 10° | `VENKAT 0.15 / none` | 0,01082 (**−12,1 %**) | 1,0711 (−1,8 %) | rc=0, σ=6,6·10⁻⁷, Steigung −2,6·10⁻⁵ |
+| 10° | `VENKAT 0.5 / none` | 0,01340 (**+8,9 %**) | 1,0541 (−3,4 %) | rc=0, σ=5,4·10⁻⁶, Steigung −7,1·10⁻⁵ |
+| 10° | `VENKAT_WANG 0.01 / none` | 0,01136 (**−7,7 %**) | 1,0789 (−1,1 %) | rc=0, σ=3,8·10⁻⁷, Steigung −2,5·10⁻⁵ |
+| 10° | `VENKAT_WANG 0.05 / none` | 0,01253 (**+1,8 %**) | 1,0607 (−2,8 %) | rc=0, σ=2,2·10⁻⁶, Steigung −9,2·10⁻⁵ |
+| 10° | `VENKAT 0.5 / 2000` | divergiert | divergiert | rc=1 bei 2.764 Iterationen |
 
-| Fall | It. | $C_D$ (Δ TMR) | $C_L$ (Δ TMR) | Bemerkung |
-| :--- | ---: | :--- | :--- | :--- |
-| `VENKAT 0.05` | 8000 | 0,01223 (−0,6 %) | 1,0815 (−0,9 %) | glatt konvergiert, σ 2·10⁻⁷ — **bester Kandidat** |
-| `VENKAT 0.5` (Run-2-Setting) | 8000 | 0,01340 (**+8,9 %**) | 1,0541 (−3,4 %) | **kein Grenzzyklus**, stationär; Run 2 (+10,6 %) war zusätzlich ein *zu früher Cauchy-Stopp* bei It. 3.266 ($C_D$ bei It. 3000 = 0,01362) |
-| `VENKAT_WANG 0.05` | 8000 | 0,01253 (+1,8 %) | 1,0607 (−2,8 %) | glatt, aber $C_L$ zu niedrig |
-| `VENKAT 0.5` + `LIMITER_ITER 2000` | 2764 | – | – | **divergiert** (NaN, rc = 1) → Limiter-Einfrieren in INC unbrauchbar |
-| `VENKAT 0.15` | 4532 | 0,01084 (−12,0 %) | 1,0706 (−1,9 %) | noch laufend, driftet leicht; **nicht monoton in K** (0,05 → −0,6 %, 0,15 → −12 %, 0,5 → +8,9 %) |
-| `VENKAT_WANG 0.01` | 4522 | 0,01138 (−7,6 %) | 1,0784 (−1,1 %) | noch laufend |
+**Bewertung:** **Kein getesteter Limiter-Kandidat ist als gemeinsamer Preset belastbar**, weil keiner bei beiden Anstellwinkeln die geforderten $C_D$ innerhalb ±1 % erreicht. `VENKAT 0.05` passt nur bei 10° ($C_L=1,0815$: −0,9 % TMR, **+0,3 % PG**), bleibt bei 0° aber 15,6 % zu niedrig; `VENKAT 0.5` passt nur bei 0°, liegt bei 10° aber 8,9 % zu hoch und unterschätzt $C_L$ um 3,4 %. `VENKAT_WANG 0.05` ist mit +1,8 % bei 10° ebenfalls außerhalb der $C_D$-Vorgabe. Die starke, nicht monotone $K$-Abhängigkeit bleibt bestehen; das Einfrieren mit `LIMITER_ITER=2000` ist in dieser INC-Konfiguration nicht stabil. Die bisherigen Run-1/Run-2-Nachweise bleiben gültig: Run 2 war zusätzlich vom zu frühen Cauchy-Stopp betroffen; der feste 8.000-Iterationslauf belegt nun den stationären Endwert 0,01340 statt 0,01361.
 
-**Vorläufige Erkenntnis:** Die Lösung hängt stark und nicht monoton vom Limiter-Koeffizienten ab ⇒ der Limiter wirkt in der Grenzschicht mit (Skalen-/Netzabhängigkeit der Venkat-Schwelle). Ein *Preset-Default* sollte daher einen Limiter wählen, dessen Wirkung klein und unempfindlich gegen K ist (K ≈ 0,05 oder gar `NONE`/Barth–Jespersen-freie Alternative im Grenzschichtbereich testen) und **mit zwei K-Werten gegengeprüft werden** (Preset-Robustheit). Zu klärende Fragen für die Auswertung: (1) Verhalten von `VENKAT 0.05` bei α = 0° (Run 1 hatte −15,4 %!, daher α = 0°-Fälle laufen), (2) ob ein Wert nahe 0 / `NONE` stabil bleibt, (3) bleibt `VENKAT 0.05` bei 3D-SUBOFF (Run 1 → B3b) sinnvoll.
+### Priorisierte Lösungsvorschläge / nächste Schritte (keine neuen Jobs auf `BIC_09`)
 
-### Nächste Schritte für den Folge-Chat
-
-1. `--fetch` + Auswertung ausführen; Entscheidung Limiter/K für `External2D:*` nur, wenn **α = 0° und 10° beide ≤ ±1 %** ($C_D$) liegen; Ergebnis in `docs/report/01_physik_benchmarks/B1_naca0012.md` einarbeiten.
-2. P0-Code-Fixes in `.worktrees/ap6` umsetzen (Liste §8, Reihenfolge: Bouncer-Schalter → `ResultMetrics`-Replace-Merge → SU2-Slope-/Grenzzyklus-Konvergenz mit Plateau-Abbruch (Befund: Cauchy 5·10⁻⁶ stoppte bei It. 3.266, obwohl $C_D$ noch 0,01362 → 0,01340 driftete) → OpenFOAM-Totaldruck → Mesh-Qualitätsgate), Unit-Tests, `dotnet build -warnaserror`, Schema regenerieren, Doku (`README.md`, `docs/physics-presets.md`, `docs/config-reference.md`).
-3. Presets generisch neu setzen (nach §8 P1), dann Re-Runs B1–B3 auf `BIC_09` über einen **separaten** Remote-Ordner (`scripts/sim.ps1 -Server BIC_09 -RemoteDir …`), nicht in den A/B-Ordner.
-4. Betriebs-Hinweis: Server-Hintergrundstart aus PowerShell nur über Skript + `ssh -f … > out 2>&1 < /dev/null` (ein `ssh … "nohup … &; sleep"` hängt die Sitzung auf); Skripte per `scp` hochladen (Pipe nach `ssh bash -s` bringt den BOM mit); auf BIC_09 gibt es kein numpy → Auswertung lokal.
+1. **P0 – keinen A/B-Sieger in die Presets übernehmen.** Für `External2D` den bisherigen Zustand zunächst belassen, aber keinen gemeinsamen Default aufgrund nur eines Anstellwinkels wählen; das ±1-%-Kriterium über beide Anstellwinkel als Freigabe-Gate beibehalten.
+2. **P1 – Physikabgleich zuerst:** vor weiterer Parameteroptimierung $C_{D,p}$/$C_{D,v}$ sowie $C_p$/$C_f$ der Grenzfälle `VENKAT 0.05/0.5` gegen die vorhandenen Run-1/Run-2-Verteilungen und TMR prüfen; damit Grenzschicht-/Druckfehler von einem reinen Netz-/Limiter-Effekt trennen. Erst danach 3D-SUBOFF mit dem freigegebenen Kandidaten angehen.
+3. **P1 – numerische Ursache statt weiterer $K$-Feininterpolation angehen:** falls der Abgleich keine ausreichende Korrektur liefert, auf `BIC_10` eine kleine, gegengeprüfte Matrix mit `NONE`/Barth–Jespersen als Limiter-Alternative und zweiter Ordnung auch für die SA-Turbulenz (`MUSCL_TURB=YES`) bei festen 5.000/8.000 Iterationen prüfen. Ziel ist geringe Limiter-/Netzempfindlichkeit; beide α-Fälle sind immer gemeinsam zu bewerten, zusätzlich $C_L(10°)$ und finite/stationäre Historien verlangen. `LIMITER_ITER` vorerst nicht weiterverwenden. falls der Abgleich keine ausreichende Korrektur liefert, auf `BIC_10` eine kleine, gegengeprüfte Matrix mit `NONE`/Barth–Jespersen als Limiter-Alternative und zweiter Ordnung auch für die SA-Turbulenz (`MUSCL_TURB=YES`) bei festen 5.000/8.000 Iterationen prüfen. Ziel ist geringe Limiter-/Netzempfindlichkeit; beide α-Fälle sind immer gemeinsam zu bewerten, zusätzlich $C_L(10°)$ und finite/stationäre Historien verlangen. `LIMITER_ITER` vorerst nicht weiterverwenden.
+4. **P0-Code-Fixes unverändert nach §8:** Bouncer-Schalter → `ResultMetrics`-Replace-Merge → SU2-Slope-/Grenzzyklus-Konvergenz mit Plateau-Abbruch → OpenFOAM-Totaldruck → Mesh-Qualitätsgate; anschließend Tests/Build/Doku. Alle künftigen Re-Runs ausschließlich auf `BIC_10` in einem separaten Remote-Ordner.
+5. Betriebs-Hinweis: Server-Hintergrundstart aus PowerShell nur über Skript + `ssh -f … > out 2>&1 < /dev/null`; Skripte per `scp` hochladen. Auf `BIC_09` gibt es kein numpy → Auswertung lokal.

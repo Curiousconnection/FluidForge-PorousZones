@@ -172,7 +172,8 @@ namespace FluidForge.Projects.StatorCoolingRing
                     }),
                 2.0f));
 
-            float splitRad = 75.0f * Math.Clamp(p.UpperLowerSplitBias, -1f, 1f) * DegToRad;
+            const float splitBarrierHalfWidthMm = 6.5f;
+            float splitRad = ResolveSplitRayAngleDeg(75.0f * Math.Clamp(p.UpperLowerSplitBias, -1f, 1f), anglesDeg, targets.PitchCircleRadiusMm, splitBarrierHalfWidthMm) * DegToRad;
             Vector3 rayDir = new(MathF.Cos(splitRad), MathF.Sin(splitRad), 0f);
             Vector3 planeNormal = new(-MathF.Sin(splitRad), MathF.Cos(splitRad), 0f);
             var costModifiers = new KV.ISdfCostModifier[]
@@ -180,7 +181,7 @@ namespace FluidForge.Projects.StatorCoolingRing
                 new KV.SoftBarrierPlaneCostModifier(
                     planePoint: Vector3.Zero,
                     planeNormal: planeNormal,
-                    halfWidthMm: 6.5f,
+                    halfWidthMm: splitBarrierHalfWidthMm,
                     penaltyWeight: 7.0f,
                     activeRegion: pos => Vector3.Dot(new Vector3(pos.X, pos.Y, 0f), rayDir) > 0f)
             };
@@ -204,6 +205,34 @@ namespace FluidForge.Projects.StatorCoolingRing
                 WallThicknessEvaluator: r => EvaluateLocalWallThicknessMm(r, targets),
                 Limits: limits,
                 RoutingUpAxis: targets.BuildDirectionUnit);
+        }
+
+        /// <summary>
+        /// Angle of the soft split barrier ray for <c>UpperLowerSplitBias</c>. The barrier is a ridge in the geodesic cost field;
+        /// when the ridge lies on top of an outlet that outlet has to be reached through the ridge and the tree degenerates
+        /// (measured: +30...+75 % pressure drop and Cv +0.4 inside a window of about 6 degrees around every outlet, 20 % of the
+        /// parameter range, i.e. a "spike" response a Bayesian optimizer would waste CFD runs on). The ray therefore never rests
+        /// inside the barrier half-width (+1.5 mm) of an outlet: while the requested angle is inside such a window the ray
+        /// stays at its edge on the requested side and jumps over the outlet when the request crosses it. Between outlets the
+        /// mapping is the identity, so the response is a clean staircase of outlet partitions instead of staircase plus spikes.
+        /// </summary>
+        internal static float ResolveSplitRayAngleDeg(float requestedDeg, IReadOnlyList<float> outletAnglesDeg, float pitchRadiusMm, float barrierHalfWidthMm)
+        {
+            float w = MathF.Asin(Math.Clamp((barrierHalfWidthMm + 1.5f) / MathF.Max(pitchRadiusMm, 1.0f), 0.0f, 0.99f)) / DegToRad;
+            float u = requestedDeg;
+            for (int pass = 0; pass < 4; pass++)
+            {
+                bool moved = false;
+                foreach (float phi in outletAnglesDeg)
+                {
+                    float d = ((u - phi + 540.0f) % 360.0f + 360.0f) % 360.0f - 180.0f;
+                    if (MathF.Abs(d) >= w) continue;
+                    u = phi + (d >= 0.0f ? w : -w);
+                    moved = true;
+                }
+                if (!moved) break;
+            }
+            return u;
         }
 
         /// <summary>Maps project design parameters to domain-agnostic <see cref="KV.VascularSynthesisOptions"/>.</summary>

@@ -167,6 +167,22 @@ namespace FluidForge.Solvers.OpenFoam
         /// <summary>Hard gate on minimum wall boundary-layer coverage percentage when <see cref="AddLayers"/> is true.</summary>
         public float MinLayerCoveragePercent { get; set; } = 50.0f;
 
+        /// <summary>
+        /// Smallest allowed ratio <c>firstLayerThickness / surfaceCellSize</c> for physics-sized layers
+        /// (<see cref="TargetYPlus"/>, auto-sized). snappyHexMesh cannot extrude a very thin first layer from a much
+        /// larger surface cell (layers collapse over large areas), so a smaller ratio raises the effective y+ until it
+        /// is met (the wall function covers the whole y+ range) and re-plans layer count and expansion. Default 1/30;
+        /// <c>0</c> disables the limit.
+        /// </summary>
+        public float MinFirstLayerToSurfaceCellRatio { get; set; } = 1f / 30f;
+
+        /// <summary>
+        /// Gate on the wall layer coverage reported by snappyHexMesh when <see cref="AddLayers"/> is true:
+        /// <c>Off</c> (only <see cref="MinLayerCoveragePercent"/>), <c>Warn</c> (warn below 95 %), or <c>Fail</c>
+        /// (default; coverage below 85 % fails the mesh stage with reason code <c>LayerCoverage</c>, below 95 % warns).
+        /// </summary>
+        public string LayerCoverageGate { get; set; } = "Fail";
+
         // --- Solver & convergence controls ---
 
         /// <summary>Maximum steady-state iterations (<c>endTime</c> in <c>controlDict</c>).</summary>

@@ -352,6 +352,8 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `MaxNonOrthogonality` | `float` | `65.0` | Hard `checkMesh` quality gate on maximum non-orthogonality in degrees. |
 | `MaxSkewness` | `float` | `4.0` | Hard `checkMesh` quality gate on maximum skewness. |
 | `MinLayerCoveragePercent` | `float` | `50.0` | Hard gate on minimum wall boundary-layer coverage percentage when `AddLayers = true`. |
+| `MinFirstLayerToSurfaceCellRatio` | `float` | `0.0333` (1/30) | Smallest allowed `firstLayerThickness / surfaceCellSize` for physics-sized layers (`TargetYPlus`, `BoundaryLayerLayers: 0`). A thinner first layer makes snappyHexMesh collapse the layers over large areas, so the **effective y+ is raised** until the ratio is met (log: `TargetYPlus raised from X to Y for snappy robustness`), and layer count and expansion are re-planned (total thickness ~ one surface cell, expansion <= 1.3, 3..12 layers). The effective value is published as `EffectiveTargetYPlus`. `0` disables the limit. |
+| `LayerCoverageGate` | `string` | `"Fail"` | Gate on the wall layer coverage parsed from the snappyHexMesh layer table (`AddLayers = true`): `Off` (only `MinLayerCoveragePercent` applies), `Warn` (warn below 95 %), `Fail` (below 85 % the mesh stage fails with reason code `LayerCoverage`, below 95 % a warning is logged). |
 
 ### Solver, Convergence & Execution
 | Key | Type | Default | Description |
@@ -369,7 +371,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `AbsoluteTolerances` | `Dictionary<string, float>` | `{}` | Per-metric minimum absolute tolerance overrides used with `MetricTolerance` (`|Δ| <= RelativeDriftTolerance * |mean| + Absolute`). |
 | `TreatUnconvergedAsFailed` | `bool` | `true` | Marks unconverged runs as failed (`SimulationFailed = true`). |
 | `TargetYPlus` | `float` | `5.0` | Target wall $y^+$ (`FastConcept = 30.0`, `StandardRans = 5.0`, `VerificationFine = 5.0`; uses All-$y^+$ `nutUSpaldingWallFunction` + `kLowReWallFunction`). |
-| `YPlusWarnFactor` | `float` | `3.0` | Warning multiplier on `TargetYPlus`. |
+| `YPlusWarnFactor` | `float` | `3.0` | Warning multiplier on the **effective** `TargetYPlus` (the y+ the layer planning aimed for, `EffectiveTargetYPlus`); `YPlus_P95` above it logs `[YPlusP95]` and sets `YPlusP95Warning = 1` (no failure). |
 | `ExportVtk` | `bool` | `false` | Runs `foamToVTK` after solving to export VTK post-processing files. |
 | `OpenFoamBashrcPath` | `string` | `""` | Explicit path to OpenFOAM's `etc/bashrc` (`""` auto-detects `/usr/lib/openfoam/openfoam2506/etc/bashrc` or fallback paths). |
 | `MpiRunPath` | `string` | `"/usr/bin/mpirun"` | MPI launcher used for OpenFOAM parallel runs (isolated from Conda/MPICH). |

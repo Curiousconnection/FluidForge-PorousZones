@@ -227,13 +227,20 @@ namespace FluidForge.Solvers.OpenFoam
 
             if (post.YPlusP95.HasValue)
             {
-                float warnLimit = _options.TargetYPlus * _options.YPlusWarnFactor;
+                // Judge against the y+ the mesh was planned for (may have been raised above TargetYPlus for robustness).
+                float effectiveTarget = record.PassiveParameters.TryGetValue(OpenFoamSnappyMesher.EffectiveTargetYPlusKey, out float planned)
+                    && float.IsFinite(planned) && planned > 0f
+                    ? planned
+                    : _options.TargetYPlus;
+                float warnLimit = effectiveTarget * _options.YPlusWarnFactor;
                 if (post.YPlusP95.Value > warnLimit)
                 {
+                    record.PassiveParameters["YPlusP95Warning"] = 1f;
                     SimulationLog.Warning(
-                        $"y+ (P95 = {post.YPlusP95.Value.ToString("0.00", CultureInfo.InvariantCulture)}, "
+                        $"[YPlusP95] y+ (P95 = {post.YPlusP95.Value.ToString("0.00", CultureInfo.InvariantCulture)}, "
                         + $"Max = {(post.YPlusMax ?? post.YPlusP95.Value).ToString("0.00", CultureInfo.InvariantCulture)}) "
-                        + $"exceeds limit {warnLimit.ToString("0.00", CultureInfo.InvariantCulture)}.");
+                        + $"exceeds {_options.YPlusWarnFactor.ToString("0.##", CultureInfo.InvariantCulture)} x effective TargetYPlus "
+                        + $"({effectiveTarget.ToString("0.00", CultureInfo.InvariantCulture)}) = {warnLimit.ToString("0.00", CultureInfo.InvariantCulture)}.");
                 }
             }
 

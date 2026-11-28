@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -223,11 +223,14 @@ namespace FluidForge.Tests
 
                 fluidComps = VascularVoxelBuilderTests.CountConnectedComponents(fluidTris);
                 shellComps = VascularVoxelBuilderTests.CountConnectedComponents(shellTris);
-                if (fluidComps != 1) defects.Add($"FluidComponents={fluidComps}");
+                // A multi-inlet network is a forest (one independent tree per inlet): its fluid must have exactly one component
+                // per graph component; the shells of separate trees may touch and fuse, so 1..graphComps significant shells are fine.
+                int graphComps = GraphComponents(net.Graph);
+                if (fluidComps != graphComps) defects.Add($"FluidComponents={fluidComps}(graph={graphComps})");
                 // Marching-cubes leaves zero-volume closed "dust" islands (12-20 triangles, <= 1 voxel) in the shell mesh; they are
                 // reported (ShellComps column) but only components with real size count as a defect.
                 (int significant, string detail) = DescribeComponents(shellTris);
-                if (significant != 1) defects.Add($"ShellSignificantComponents={significant}[{detail}]");
+                if (significant < 1 || significant > graphComps) defects.Add($"ShellSignificantComponents={significant}(graph={graphComps})[{detail}]");
                 if (fluidTris.Count > 0) fluidVol = MeshMetrics.Measure(fluidTris).Volume;
 
                 using Voxels leaked = fluid.voxBoolSubtract(shell);
@@ -290,8 +293,17 @@ namespace FluidForge.Tests
                 fluidComps, shellComps, leak, N(minObs), N(minKeep), sw.Elapsed.TotalSeconds, N(minObsSphereRule), N(minKeepSphereRule));
         }
 
+        /// <summary>Number of connected components of the network graph (1 for a tree, one per inlet tree for a forest).</summary>
+        internal static int GraphComponents(KV.VascularTopologyGraph g)
+        {
+            var parent = Enumerable.Range(0, g.Nodes.Count).ToArray();
+            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            foreach (KV.VascularGraphEdge e in g.Edges) parent[Find(e.StartNodeId)] = Find(e.EndNodeId);
+            return g.Nodes.Select(n => Find(n.Id)).Distinct().Count();
+        }
+
         /// <summary>Bore cylinder of every port: (port point, inward axis, exempt radius, axial range) for the port-region rule.</summary>
-        private static List<(Vector3 Pos, Vector3 Tan, float Radius, float A0, float A1)> PortBores(KV.VascularNetwork net, KV.VascularProblemSpec spec, float voxel)
+        internal static List<(Vector3 Pos, Vector3 Tan, float Radius, float A0, float A1)> PortBores(KV.VascularNetwork net, KV.VascularProblemSpec spec, float voxel)
         {
             var list = new List<(Vector3, Vector3, float, float, float)>();
             var opts = VascularVoxelBuildOptions.ShellDefault;
@@ -308,6 +320,14 @@ namespace FluidForge.Tests
                 float outer = r * spec.CrossSection.MaxRadiusFactor + spec.EvaluateWallThickness(r);
                 var open = KV.VascularPortOpening.Create(port, spec.KeepIn);
                 float a1 = open.FullEntryDepth(outer) + 1.0f + voxel;
+                // The channel may already taper (widen) inside the bore: use the largest radius over the bore length.
+                foreach (int eId in node.IncidentEdgeIds)
+                {
+                    KV.VascularGraphEdge e = net.Graph.Edges[eId];
+                    for (int k = 0; k < e.Points.Count && k < e.RadiiMm.Count; k++)
+                        if (Vector3.Distance(e.Points[k], port.Position) <= a1) r = MathF.Max(r, e.RadiiMm[k]);
+                }
+                outer = r * spec.CrossSection.MaxRadiusFactor + spec.EvaluateWallThickness(r);
                 list.Add((port.Position, open.Tangent, outer + 2f * voxel + opts.FinalSmoothMm, -(opts.PortOverhangMm + voxel), a1));
             }
             return list;

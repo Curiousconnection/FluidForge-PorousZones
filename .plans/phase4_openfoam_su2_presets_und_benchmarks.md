@@ -242,6 +242,19 @@ $\zeta_b = (\Delta p_{t,\mathrm{Bogen}} - \Delta p_{t,\mathrm{gerade}}) / q$ mit
 
 Die Reibung im geraden Zwilling beträgt $\lambda = 0{,}0182$ (Blasius 0,0178) — der Solver ist in Ordnung; die frühere Abweichung kam aus nicht entwickelter Zuströmung und abgeschnittenem Nachlauf. **Maßnahme (allgemeingültig, Benchmark-Projekt, kein Preset-Hack):** `BenchmarkPipeBend90` verwendet 20 D / 30 D Tangenten und wertet mit der Differenzmethode aus.
 
-### 10.5 B3a / B3b
-*(läuft)*
+### 10.5 B3a — SUBOFF OpenFOAM mit der neuen Layerlogik (Pipeline-Lauf `BIC_12`, 8 Kerne, 27,6 min, Bouncer aus)
+
+| | Run 2 (27.11.) | R3 (28.11., P0-5-Layerlogik) |
+| :--- | ---: | ---: |
+| Zellen | 131k | **1,39 Mio.** (hex 1,33 Mio., Poly 57k, 0 Tet) |
+| Layer | 21 angefordert, Abdeckung **71 %** | 11 Layer, Abdeckung **100 %**, max. Nicht-Orthogonalität 50,8° |
+| effektives $y^+$ | Ziel 5, erreicht Median 194 / P95 870 | Ziel 28,5 („TargetYPlus raised from 5 to 28.4707“), erreicht **Median 31,8 / P95 40,6** |
+| Konvergenz | 3 Auto-Restarts durch `PressureDrop`-Drift | 518 It., 0 Restarts, $C_D$ eingefroren |
+| $C_T$ | 0,00444 (**+41 %**) | **0,00410 (+30,5 %)** |
+| davon Reibung / Druck (`wall.vtp`-Integration) | 0,00349 / 0,00095 | **0,00326 / 0,00084** |
+
+Die Mesh-Robustheit ist gelöst (kein stilles Rechnen mit gescheiterten Layern mehr, Gate und Logik greifen). Der $C_T$-Fehler bleibt, ist aber jetzt **eindeutig zerlegt**: (i) Reibung mit Wandfunktion bei $y^+ pprox 32$ liegt +12 % über ITTC-57 (0,00291; SU2 wandaufgelöst $y^+ pprox 1$: 0,00280), (ii) der Druckwiderstand (0,00084) ist in **beiden** Codes ≈ 3× der aus Literaturformfaktor 1+k = 1,08 erwarteten ≈ 0,0002–0,0003 (SU2: 0,00068). Beide Solver mit SST liefern also dieselbe Druckwiderstands-Überhöhung → kein OpenFOAM-spezifischer Fehler; Kandidaten: SST-Vorhersage der Heckablösung/Rückströmung am Ellipsoidheck, Referenzwert-Definition (die Primärquelle von $C_T = 0{,}00314$ ist weiterhin nicht verifiziert). Ein sauberer Gegencheck wäre die gemessene $C_p$-Verteilung (Huang et al. 1992) gegen `wall.vtp`.
+
+### 10.6 B3b — SUBOFF SU2 (4,53 Mio. Zellen)
+*(Restart-Test mit `VENKAT 0.5` + `MUSCL_TURB = YES` aus der konvergierten Lösung von Run 2 auf der Var-99-Netzdatei läuft; ein Neu-Lauf der Pipeline (≈ 1,7 h bei 18 Kernen) passte nicht mehr ins Zeitfenster.)*
 

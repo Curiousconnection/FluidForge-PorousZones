@@ -651,3 +651,11 @@ Erste Messung mit der neuen Definition (`k4_g3d2`) ergab zwei Befunde, beide beh
 | **K10 Übertragbarkeit** | teilweise | 7 Handszenarien + Fuzz3D ohne weitere Kernänderung; formal V.14 (`_TemplateVascular3D`) offen |
 
 **Offene Vorschläge (Nutzerentscheidung):** (1) Radien-Vorbalancierung additiv statt Neuaufbau (Cv-Gewinn möglich, ändert alle Designs, 9.9.2); (2) K4-Rest: `BranchingAlpha`-Stufen akzeptieren oder Topologie-Entscheidung glätten (großer Eingriff); (3) V.14 Template-Projekt für K10.
+
+#### 9.9.6 Nutzerentscheidungen nach 9.9 (28.11.2026)
+
+- **K9 erteilt:** Nutzer hat die 3D-Galerie (`generality3d_g3d2`) gesichtet: „Die Strukturen sehen wirklich super aus, ich bin zufrieden.“
+- **K8:** ap6 (`feat/phase4-ap6-preset-robustness`) darf lokal in diesen Branch gemergt werden (kein Push), danach Mesh-Funnel + CFD-Kurzcheck auf `BIC_10` wie in 9.9.4.
+- **Radien-Vorbalancierung additiv statt Neuaufbau (9.9.2):** nur umsetzen, wenn kleine Änderung, messbare Verbesserung (Cv) und kein Risiko (K2 in allen Domänen unverändert, G2 = 0, keine Prinzipverletzung G1–G8); sonst verwerfen und begründen.
+- **K4-Rest:** Die `BranchingAlpha`-Topologiestufe wird akzeptiert, weil BoTorch nachweislich damit zurechtkommt (9.9.3) → K4 gilt als erfüllt mit dieser dokumentierten Ausnahme.
+- **Nächste Schritte:** V.14 Template-Projekt (K10), restliche offene Plan-Punkte, Abschluss-Review des Vascular-Algorithmus, Pläne sortieren/archivieren.

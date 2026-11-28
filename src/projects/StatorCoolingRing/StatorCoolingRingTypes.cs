@@ -415,6 +415,7 @@ namespace FluidForge.Projects.StatorCoolingRing
         bool ExportContextEnvironment,
         bool EnableFarSideBridge = false,
         bool EnableInterTubeRibs = false,
+        bool AdditivePreBalancing = true,
         CrossSectionProfile CrossSectionProfile = CrossSectionProfile.Circular,
         Vector3? BuildDirection = null)
     {
@@ -454,6 +455,7 @@ namespace FluidForge.Projects.StatorCoolingRing
                 ExportContextEnvironment: ReadTarget(t, "ExportContextEnvironment", StatorCoolingRingConstants.DefaultExportContextEnvironment) > 0.5f,
                 EnableFarSideBridge: ReadTarget(t, "EnableFarSideBridge", 0.0f) > 0.5f,
                 EnableInterTubeRibs: ReadTarget(t, "EnableInterTubeRibs", 0.0f) > 0.5f,
+                AdditivePreBalancing: ReadTarget(t, "AdditivePreBalancing", 1.0f) > 0.5f,
                 CrossSectionProfile: ReadProfile(t),
                 BuildDirection: new Vector3(
                     ReadTarget(t, "BuildDirectionX", 0.0f),
@@ -495,6 +497,7 @@ namespace FluidForge.Projects.StatorCoolingRing
                 ["ExportPrintableSolid"] = ExportPrintableSolid ? 1.0f : 0.0f,
                 ["ExportContextEnvironment"] = ExportContextEnvironment ? 1.0f : 0.0f,
                 ["EnableInterTubeRibs"] = EnableInterTubeRibs ? 1.0f : 0.0f,
+                ["AdditivePreBalancing"] = AdditivePreBalancing ? 1.0f : 0.0f,
                 ["CrossSectionProfile"] = (float)CrossSectionProfile,
                 ["BuildDirectionX"] = BuildDirectionUnit.X,
                 ["BuildDirectionY"] = BuildDirectionUnit.Y,

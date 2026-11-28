@@ -1,6 +1,6 @@
 # Gesamt-Roadmap v2: FluidForge (Plan A)
 
-> **Stand: 26.11.2026** — **Schritt 0 sowie Phasen 1, 2, 3 und 3.5 vollständig abgeschlossen.** Aktuell läuft **Phase 4** (Validierung, Physik-Benchmarks B1–B3, Showcase `StatorCoolingRing`, Übernahme der vaskulären Engine ins Hauptprogramm, Gesamtauswertung/LaTeX-Bericht & Community-Release).  
+> **Stand: 28.11.2026 abends** — **Schritt 0 sowie Phasen 1, 2, 3 und 3.5 vollständig abgeschlossen.** In **Phase 4** ist die allgemeine Vascular-Engine `v5` inklusive Projektvorlage fertig (**4.3a + 4.4 ✔**, wartet auf Merge-Freigabe); aktiv sind die Physik-Benchmarks (4.2b/AP 6); der Showcase (4.3b) wird neu geplant.  
 > **Sprache:** Pläne und Diskussionen in `.plans/` bleiben bewusst **auf Deutsch**. Produktcode, Logs, Fehlermeldungen, CSVs, Tests und Nutzer-Doku sind konsequent auf **Englisch**.  
 > **Archiv:** Alle abgeschlossenen Phasen (`1`–`3.5`) sowie ältere Zwischenpläne und v1-Dokumente liegen unter [`.plans/.old/`](.old/).
 
@@ -30,7 +30,7 @@
 
 ---
 
-## 3. Aktueller Stand & Exakte Reihenfolge (Stand 26.11.2026)
+## 3. Aktueller Stand & Exakte Reihenfolge (Stand 28.11.2026)
 
 ```text
   [✔] Schritt 0 + Phasen 1–3.5: Kern, EN, Presets, ShapeKernel, OpenFOAM, BoTorch/pymoo, Multi-Fidelity
@@ -42,22 +42,21 @@
   │                                                                            │
   │  [✔] 4.1  Server-/Ergonomie-Audit & Zero-to-First-Run (BIC_09, doctor)     │
   │  [✔] 4.2a Optimierer-Vergleich Naca2D (3-Seed × 3 Algos, 9/9 ausgewertet)  │
-  │  [▶] 4.2b JETZT: OpenFOAM/SU2-Preset-Reife & Physik-Benchmarks B1–B3       │
+  │  [▶] 4.2b OpenFOAM/SU2-Preset-Reife & Physik-Benchmarks B1–B3 (AP 6)       │
   │           → Plan: phase4_openfoam_su2_presets_und_benchmarks.md            │
   │           • Naca0012 0°-Diagnose, OpenFOAM-Konvergenz auf SU2-Niveau       │
   │           • MaxCells3D = 15M, skaleninvariantes Auto-Meshing + y+-Layer    │
   │           • Re-Run aller 4 Physik-Benchmarks auf BIC_12 & Literatur-Check  │
-  │  [▶] 4.3a Allgemeine 3D-Gefäßnetz-Engine v5 (Weg A + Weg-B-Schnittstelle)  │
+  │  [✔] 4.3a Allgemeine 3D-Gefäßnetz-Engine v5 (wartet auf Merge-Freigabe)    │
   │           → Plan: phase4_3a_vascular_v5_general_3d_engine.md               │
   │           • Direkt allgemein unter FluidForge.Kernels.Vascular/            │
   │           • 3D-Geodäten-BOT + variationelle Elastic-Splines (L-BFGS+ALM)   │
   │           • Organische Smooth-Blend-Gabelungen, Kreis + 45°-Teardrop       │
   │           • Zwei-Domänen-Beweis (Stator + 1->6 Quader), echte Physik-Gates │
-  │  [ ] 4.3b Showcase StatorCoolingRing (v5-Engine) auf BIC_12 rechnen        │
-  │           (StandardRans, Kalibrierung, BoTorch qNEHVI Pareto, Feinprüfung) │
-  │  [ ] 4.4  Vascular-Ökosystem & Projekt-Preset (_TemplateVascular3D)        │
-  │           → Plan: phase4_5_vascular_routing_core_engine.md                 │
-  │           (_TemplateVascular3D, new-project.ps1 -Template Vascular3D, Doku)│
+  │  [ ] 4.3b Showcase NEU planen: realistisches 3D-Bauteil + Vergleichsteil   │
+  │           (danach BoTorch-qNEHVI-Großlauf; Notiz Anmerkungen.txt)          │
+  │  [✔] 4.4  Vascular-Ökosystem: _TemplateVascular3D, Vascular3D-Vorlage,     │
+  │           docs/vascular-routing.md, PlateSpreader1to16 (4.3a §9.10)        │
   │  [ ] 4.5  Gesamtauswertung, Plots/ParaView, Prof-/Literatur-Preset-Check,  │
   │           LaTeX-Bericht, GitHub-Release & Community-Feedback               │
   │  [ ] 4.6  Folgepaket Weg B: Physarum-Flussnetzwerk (Schleifen/Anastomosen) │
@@ -75,14 +74,15 @@
 
 ### Gesamt-Status-Tabelle
 
-| Phase / Schritt | Aktive Plan-Datei | Status (26.11.2026) |
+| Phase / Schritt | Aktive Plan-Datei | Status (28.11.2026) |
 | :--- | :--- | :--- |
 | **Schritt 0 & Phasen 1–3.5** | *(archiviert in [`.old/`](.old/))* | **✔ komplett erledigt** (`21.–23.11.2026`) |
 | **Phase 4.1 — Audit & `BIC_09`** | [`phase4_validierung_benchmarks_und_release.md`](phase4_validierung_benchmarks_und_release.md) | **✔ erledigt** (`25.11.2026`) |
 | **Phase 4.2a — `Naca2D` 3-Seed** | *(archiviert in [`.old/phase4_b1_2d_fix_und_naca2d_benchmark.md`](.old/phase4_b1_2d_fix_und_naca2d_benchmark.md))* | **✔ erledigt** (`9/9` Läufe in `results/Naca2D_Benchmark/summary.md`) |
-| **Phase 4.2b — Physik-Benchmarks B1–B3 & Solver-Reife** | **[`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md)** | **▶ NÄCHSTER SCHRITT** (1. Lauf ausgewertet; Fixes geplant) |
-| **Phase 4.3a/b — Allgemeine 3D-Engine (`v5`) & Showcase `StatorCoolingRing`** | [`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md), [`phase4_stator_cooling_ring_v3_emergent_vascular.md`](phase4_stator_cooling_ring_v3_emergent_vascular.md) | **v4–v4.2 archiviert** (`.old/`, Branch `archive/vascular-v4_2-snapshot`) → **`4.3a` `v5` AKTIV** auf `feat/vascular-v5-general-3d` (allgemeiner 3D-Kern in `Kernels/Vascular/`, Weg A + Weg-B-Interface); danach `4.3b` Großlauf auf `BIC_12` |
-| **Phase 4.4 — Projekt-Preset `_TemplateVascular3D` & Nutzer-Doku** | [`phase4_5_vascular_routing_core_engine.md`](phase4_5_vascular_routing_core_engine.md) | **Geplant** (Kern & Stator-Dogfooding bereits in `4.3a-v5` enthalten; `4.4` verpackt `_TemplateVascular3D`, `new-project.ps1` & Doku) |
+| **Phase 4.2b — Physik-Benchmarks B1–B3 & Solver-Reife** | **[`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md)** | **▶ AKTIV (AP 6, Branch `feat/phase4-ap6-preset-robustness`):** B1 akzeptiert, B2 vorläufiges PASS, B3 in Überarbeitung |
+| **Phase 4.3a — Allgemeine 3D-Engine (`v5`)** | [`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md) | **✔ abgeschlossen** (Abschlussreview §9.10.5; K1–K10 erfüllt mit dokumentierten Ausnahmen) → **wartet auf Merge-Freigabe** nach `main` (Branch `feat/vascular-v5-general-3d`, enthält lokalen ap6-Merge) |
+| **Phase 4.3b — Showcase** | *(v3-Plan archiviert: [`.old/phase4_stator_cooling_ring_v3_emergent_vascular.md`](.old/phase4_stator_cooling_ring_v3_emergent_vascular.md))* | **Neu zu planen** (Nutzer-Notiz: realistisches Bauteil mit räumlich verteilten Auslässen + einfaches Vergleichsbauteil) |
+| **Phase 4.4 — Projekt-Preset `_TemplateVascular3D` & Nutzer-Doku** | *(archiviert: [`.old/phase4_5_vascular_routing_core_engine.md`](.old/phase4_5_vascular_routing_core_engine.md))* | **✔ erledigt** in `4.3a` §9.10.3 (Template, `new-project.ps1 -Template Vascular3D`, `docs/vascular-routing.md`, `PlateSpreader1to16` ohne Kernänderung) |
 | **Phase 4.5 — Auswertung, LaTeX-Bericht & Release** | [`phase4_validierung_benchmarks_und_release.md`](phase4_validierung_benchmarks_und_release.md) | **Geplant** (nach Abschluss 4.2–4.4) |
 | **Phase 4.6 — Weg B (`PhysarumTopologySynthesizer`, Schleifen/Netzwerke)** | [`phase4_6_vascular_physarum_weg_b.md`](phase4_6_vascular_physarum_weg_b.md) | **Geplant (Folgepaket nach Showcase)** — dockt direkt an `IVascularTopologySynthesizer` aus `v5` an |
 | **Phase 5 — LLM-Code-Evolution & Docker/Apptainer** | [`phase5_llm_code_evolution_ausblick.md`](phase5_llm_code_evolution_ausblick.md), [`phase5_docker_container.md`](phase5_docker_container.md) | **Ausblick / Grobkonzept** (nach Phase 4 & Community-Feedback) |

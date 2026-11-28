@@ -91,7 +91,7 @@ namespace FluidForge.Tests
             }
         }
 
-        private static string Fingerprint(KV.VascularNetwork net)
+        internal static string Fingerprint(KV.VascularNetwork net)
         {
             var h = new HashCode();
             foreach (KV.VascularGraphEdge e in net.Graph.Edges)
@@ -105,7 +105,7 @@ namespace FluidForge.Tests
             return h.ToHashCode().ToString(CultureInfo.InvariantCulture);
         }
 
-        private static string? Validate(KV.VascularNetwork net, KV.VascularProblemSpec spec)
+        internal static string? Validate(KV.VascularNetwork net, KV.VascularProblemSpec spec)
         {
             if (net.Graph == null || net.Quality == null) return "null graph/quality";
             foreach (KV.VascularGraphEdge e in net.Graph.Edges)

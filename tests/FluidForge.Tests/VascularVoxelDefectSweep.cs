@@ -31,7 +31,8 @@ namespace FluidForge.Tests
         public VascularVoxelDefectSweep(ITestOutputHelper output) => _output = output;
 
         private sealed record SweepRow(string Domain, string Set, int Index, string Defects, double FluidVolMm3, double EstVolMm3,
-            int FluidComps, int ShellComps, double LeakMm3, double MinObstacleMarginMm, double MinKeepInMarginMm, double Seconds);
+            int FluidComps, int ShellComps, double LeakMm3, double MinObstacleMarginMm, double MinKeepInMarginMm, double Seconds,
+            double MinObstacleMarginSphereRuleMm, double MinKeepInMarginSphereRuleMm);
 
         [Fact]
         public void RunVoxelDefectSweep()
@@ -93,12 +94,60 @@ namespace FluidForge.Tests
                 var fuzzRows = all.Where(r => r.Domain == "Fuzz").ToList();
                 _output.WriteLine($"Fuzz: {fuzzRows.Count} feasible random designs voxelized, defects={fuzzRows.Count(r => r.Defects.Length > 0)}" +
                     string.Join("; ", fuzzRows.Where(r => r.Defects.Length > 0).Take(8).Select(r => $" Seed#{r.Index}:{r.Defects}")));
+
+                // 3D generality (plan 9.9): hand-built scenarios (Base, both profiles) and feasible non-degenerate Fuzz3D designs
+                // (oblique ports, curved / non-convex keep-ins, arbitrary obstacles). Optional STL export for visual review.
+                int fuzz3dN = int.TryParse(Environment.GetEnvironmentVariable("VASCULAR_SWEEP_FUZZ3D"), out int f3) ? f3 : 0;
+                int stlN = int.TryParse(Environment.GetEnvironmentVariable("VASCULAR_SWEEP_STL"), out int sn) ? sn : 0;
+                string stlDir = Path.Combine(outDir, "stl");
+                int stlDone = 0;
+                void MaybeExport(string id, KV.VascularNetwork net, KV.VascularProblemSpec spec)
+                {
+                    if (stlDone >= stlN) return;
+                    Directory.CreateDirectory(stlDir);
+                    using Voxels fluid = VascularVoxelBuilder.BuildFluidVoxels(net.Graph, spec);
+                    StlWriter.WriteBinary(Path.Combine(stlDir, id + "_fluid.stl"), VascularVoxelBuilderTests.ExtractCleanTriangles(fluid));
+                    VascularGalleryAtlas.WriteCenterlineCsv(Path.Combine(stlDir, id + ".csv"), net.Graph);
+                    stlDone++;
+                }
+                if (fuzz3dN > 0)
+                {
+                    foreach (var sc in VascularGenerality3DTests.Scenarios)
+                        foreach (var prof in new[] { KV.CrossSectionProfile.Circular, KV.CrossSectionProfile.SmoothTeardrop45 })
+                        {
+                            VascularScene3D scene = sc.Build();
+                            var spec = scene.ToSpec(prof);
+                            var net = KV.VascularEngine.Build(spec, VascularGenerality3DTests.BaseOptions);
+                            if (!net.Quality.IsFeasible) continue;
+                            var row = CheckDesign("Scenario3D", sc.Name + "_" + prof, 0, net, spec, voxel);
+                            all.Add(row);
+                            if (prof == KV.CrossSectionProfile.Circular) MaybeExport(sc.Name, net, spec);
+                        }
+                    int done3d = 0;
+                    for (int seed = 0; seed < 20 * fuzz3dN && done3d < fuzz3dN; seed++)
+                    {
+                        var c = VascularGenerality3DTests.BuildRandomProblem3D(seed);
+                        if (c.Degenerate) continue;
+                        var net = KV.VascularEngine.Build(c.Spec, c.Options);
+                        if (!net.Quality.IsFeasible) continue;
+                        done3d++;
+                        all.Add(CheckDesign("Fuzz3D", c.KeepInKind + "_" + c.Spec.CrossSection.Profile, seed, net, c.Spec, voxel));
+                        if (done3d <= 3) MaybeExport($"Fuzz3D_{seed:D4}_{c.KeepInKind}", net, c.Spec);
+                    }
+                    foreach (string dom in new[] { "Scenario3D", "Fuzz3D" })
+                    {
+                        var rr = all.Where(r => r.Domain == dom).ToList();
+                        _output.WriteLine($"{dom}: {rr.Count} feasible designs voxelized, defects={rr.Count(r => r.Defects.Length > 0)}" +
+                            string.Join("; ", rr.Where(r => r.Defects.Length > 0).Take(8).Select(r => $" {r.Set}#{r.Index}:{r.Defects}")));
+                    }
+                }
             });
 
-            var sb = new StringBuilder("Domain,Set,Index,Defects,FluidVolMm3,EstVolMm3,FluidComps,ShellComps,LeakMm3,MinObstacleMarginMm,MinKeepInMarginMm,Seconds\n");
+            var sb = new StringBuilder("Domain,Set,Index,Defects,FluidVolMm3,EstVolMm3,FluidComps,ShellComps,LeakMm3,MinObstacleMarginMm,MinKeepInMarginMm,Seconds,MinObstacleMarginSphereRuleMm,MinKeepInMarginSphereRuleMm\n");
             foreach (SweepRow r in all)
                 sb.AppendLine(string.Join(',', r.Domain, r.Set, r.Index, '"' + r.Defects + '"',
-                    F(r.FluidVolMm3), F(r.EstVolMm3), r.FluidComps, r.ShellComps, F(r.LeakMm3), F(r.MinObstacleMarginMm), F(r.MinKeepInMarginMm), F(r.Seconds)));
+                    F(r.FluidVolMm3), F(r.EstVolMm3), r.FluidComps, r.ShellComps, F(r.LeakMm3), F(r.MinObstacleMarginMm), F(r.MinKeepInMarginMm), F(r.Seconds),
+                    F(r.MinObstacleMarginSphereRuleMm), F(r.MinKeepInMarginSphereRuleMm)));
             File.WriteAllText(Path.Combine(outDir, "voxel_sweep.csv"), sb.ToString());
 
             int totalBad = all.Count(r => r.Defects.Length > 0);
@@ -156,6 +205,7 @@ namespace FluidForge.Tests
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var defects = new List<string>();
             double fluidVol = 0, leak = 0, minObs = double.MaxValue, minKeep = double.MaxValue;
+            double minObsSphereRule = double.MaxValue, minKeepSphereRule = double.MaxValue;
             int fluidComps = 0, shellComps = 0;
             try
             {
@@ -186,19 +236,38 @@ namespace FluidForge.Tests
                 if (leak > 0.05) defects.Add($"FluidLeaksShell({leak:F3}mm3)");
 
                 // Outer wall vs obstacles / keep-in away from port regions (tolerance: one voxel for discretization).
+                // Port region (plan 9.9, correct for oblique ports): the port's own bore cylinder, i.e. points within the
+                // port's outer radius (+2 voxels) of the port axis, from the 5 mm voxel overhang outside up to the depth
+                // where the (possibly tilted) bore has fully entered the keep-in. The former sphere rule (radius
+                // r + wall + lead + 3 mm around the port point) is kept as a comparison column only: it also exempted
+                // shell regions beside the bore.
                 float tol = 1.0f * voxel;
                 var ports = spec.Inlets.Concat(spec.Outlets).ToArray();
+                var bores = PortBores(net, spec, voxel);
                 foreach (StlTriangle tri in shellTris)
                 {
                     foreach (Vector3 v in new[] { tri.A, tri.B, tri.C })
                     {
-                        bool nearPort = false;
+                        bool nearPortSphere = false;
                         foreach (KV.VascularPort p in ports)
                         {
                             float reach = p.RadiusMm + spec.EvaluateWallThickness(p.RadiusMm) + p.StraightLeadInMm + 3.0f;
-                            if (Vector3.DistanceSquared(v, p.Position) < reach * reach) { nearPort = true; break; }
+                            if (Vector3.DistanceSquared(v, p.Position) < reach * reach) { nearPortSphere = true; break; }
                         }
-                        if (nearPort) continue;
+                        if (!nearPortSphere)
+                        {
+                            foreach (KV.VascularObstacleSpec obs in spec.Obstacles)
+                                minObsSphereRule = Math.Min(minObsSphereRule, obs.Sdf.EvaluateDistanceAndGradient(v, out _) - obs.RequiredClearanceMm);
+                            minKeepSphereRule = Math.Min(minKeepSphereRule, spec.KeepIn.EvaluateDistanceAndGradient(v, out _));
+                        }
+                        bool inBore = false;
+                        foreach (var (pos, tan, radius, a0, a1) in bores)
+                        {
+                            float ax = Vector3.Dot(v - pos, tan);
+                            if (ax < a0 || ax > a1) continue;
+                            if ((v - pos - ax * tan).Length() <= radius) { inBore = true; break; }
+                        }
+                        if (inBore) continue;
                         foreach (KV.VascularObstacleSpec obs in spec.Obstacles)
                         {
                             float margin = obs.Sdf.EvaluateDistanceAndGradient(v, out _) - obs.RequiredClearanceMm;
@@ -216,8 +285,32 @@ namespace FluidForge.Tests
                 defects.Add("Exception:" + ex.GetType().Name);
             }
             sw.Stop();
+            static double N(double v) => v == double.MaxValue ? double.NaN : v;
             return new SweepRow(domain, set, index, string.Join('|', defects), fluidVol, net.Quality.EstimatedFluidVolumeMm3,
-                fluidComps, shellComps, leak, minObs == double.MaxValue ? double.NaN : minObs, minKeep == double.MaxValue ? double.NaN : minKeep, sw.Elapsed.TotalSeconds);
+                fluidComps, shellComps, leak, N(minObs), N(minKeep), sw.Elapsed.TotalSeconds, N(minObsSphereRule), N(minKeepSphereRule));
+        }
+
+        /// <summary>Bore cylinder of every port: (port point, inward axis, exempt radius, axial range) for the port-region rule.</summary>
+        private static List<(Vector3 Pos, Vector3 Tan, float Radius, float A0, float A1)> PortBores(KV.VascularNetwork net, KV.VascularProblemSpec spec, float voxel)
+        {
+            var list = new List<(Vector3, Vector3, float, float, float)>();
+            var opts = VascularVoxelBuildOptions.ShellDefault;
+            foreach (KV.VascularGraphNode node in net.Graph.Nodes)
+            {
+                if (node.Kind == KV.VascularNodeKind.Junction) continue;
+                KV.VascularPort port = node.Kind == KV.VascularNodeKind.Inlet ? spec.Inlets[node.PortIndex] : spec.Outlets[node.PortIndex];
+                float r = port.RadiusMm;
+                foreach (int eId in node.IncidentEdgeIds)
+                {
+                    KV.VascularGraphEdge e = net.Graph.Edges[eId];
+                    if (e.RadiiMm.Count > 0) r = MathF.Max(r, e.StartNodeId == node.Id ? e.RadiiMm[0] : e.RadiiMm[^1]);
+                }
+                float outer = r * spec.CrossSection.MaxRadiusFactor + spec.EvaluateWallThickness(r);
+                var open = KV.VascularPortOpening.Create(port, spec.KeepIn);
+                float a1 = open.FullEntryDepth(outer) + 1.0f + voxel;
+                list.Add((port.Position, open.Tangent, outer + 2f * voxel + opts.FinalSmoothMm, -(opts.PortOverhangMm + voxel), a1));
+            }
+            return list;
         }
     }
 }

@@ -23,6 +23,15 @@ namespace FluidForge.Solvers.Cfd
         /// <summary>Alias for <see cref="MetricColumns"/>.</summary>
         public IReadOnlyList<string> Metrics => MetricColumns;
 
+        /// <summary>
+        /// Length in rows (iterations) of the long window for the linear-slope drift check; <c>0</c> disables it.
+        /// A history shorter than this window is not assessed (the short-window check applies alone).
+        /// </summary>
+        public int DriftWindowRows { get; init; } = 1000;
+
+        /// <summary>Allowed drift per 1000 iterations relative to the long-window mean (<c>rtol * |mean| + atol</c>).</summary>
+        public float DriftSlopeRtolPer1000 { get; init; } = 2e-4f;
+
         public Su2HistoryOptions() { }
 
         public Su2HistoryOptions(
@@ -81,6 +90,33 @@ namespace FluidForge.Solvers.Cfd
         /// 3x its standard error). False means the metric oscillates around a stationary mean (unsteady but stable).
         /// </summary>
         public IReadOnlyDictionary<string, bool> TrendSignificant { get; init; } = new Dictionary<string, bool>();
+
+        /// <summary>
+        /// Rows of the long window used for the slope drift check (<see cref="DriftSlopePer1000"/>);
+        /// <c>0</c> if the history was too short or the check is disabled.
+        /// </summary>
+        public int DriftWindowRows { get; init; }
+
+        /// <summary>Allowed drift per 1000 iterations relative to the long-window mean (see <see cref="Su2HistoryOptions"/>).</summary>
+        public float DriftSlopeRtolPer1000 { get; init; } = 2e-4f;
+
+        /// <summary>Mean per metric over the long drift window.</summary>
+        public IReadOnlyDictionary<string, float> DriftWindowMeans { get; init; } = new Dictionary<string, float>();
+
+        /// <summary>
+        /// Linear (least-squares) slope per metric over the long drift window, in metric units per 1000 iterations.
+        /// Unlike <see cref="WindowDrift"/> it also detects slow smooth drift that stays below the short-window threshold.
+        /// </summary>
+        public IReadOnlyDictionary<string, float> DriftSlopePer1000 { get; init; } = new Dictionary<string, float>();
+
+        /// <summary>Whether the long-window slope is statistically significant (spurious limit-cycle slopes are not).</summary>
+        public IReadOnlyDictionary<string, bool> DriftSlopeSignificant { get; init; } = new Dictionary<string, bool>();
+
+        /// <summary>Absolute peak-to-peak range per metric over the Cauchy window (not normalized by the mean).</summary>
+        public IReadOnlyDictionary<string, float> PeakToPeak { get; init; } = new Dictionary<string, float>();
+
+        /// <summary>Absolute peak-to-peak range per metric over the tail window after detrending.</summary>
+        public IReadOnlyDictionary<string, float> DetrendedPeakToPeak { get; init; } = new Dictionary<string, float>();
     }
 
     /// <summary>
@@ -200,6 +236,14 @@ namespace FluidForge.Solvers.Cfd
             var amplitude = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
             var uncertainty = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
             var trendSignificant = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            var driftMeans = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            var driftSlopes = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            var driftSignificant = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            var peakToPeak = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            var detrendedPeakToPeak = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+            int driftWindowRows = options.DriftWindowRows >= 20 && dataRows.Count >= options.DriftWindowRows
+                ? options.DriftWindowRows
+                : 0;
             int tailRows = Math.Min(options.CauchyElems > 0 ? options.CauchyElems : dataRows.Count, dataRows.Count / 2);
 
             var columnsToEvaluate = options.MetricColumns ?? Array.Empty<string>();
@@ -232,6 +276,7 @@ namespace FluidForge.Solvers.Cfd
                     float max = windowValues.Max();
                     float mean = windowValues.Average();
                     windowMeans[metricCol] = mean;
+                    peakToPeak[metricCol] = max - min;
 
                     float osc;
                     if (Math.Abs(mean) < 1e-7f)
@@ -271,13 +316,39 @@ namespace FluidForge.Solvers.Cfd
                         float secondHalf = tail.Skip(tail.Count - half).Average();
                         drift[metricCol] = Math.Abs(secondHalf - firstHalf);
 
-                        amplitude[metricCol] = DetrendedPeakToPeak(tail) / Math.Max(Math.Abs(tailMean), 1e-7f);
+                        float detrendedRange = DetrendedPeakToPeak(tail);
+                        detrendedPeakToPeak[metricCol] = detrendedRange;
+                        amplitude[metricCol] = detrendedRange / Math.Max(Math.Abs(tailMean), 1e-7f);
 
                         if (BatchStatistics(tail, out double standardError, out bool significant))
                         {
                             uncertainty[metricCol] = (float)(standardError / Math.Max(Math.Abs(tailMean), 1e-7));
                             trendSignificant[metricCol] = significant;
                         }
+                    }
+                }
+
+                // Long window: linear slope per 1000 iterations (slow smooth drift, independent of the Cauchy window).
+                if (driftWindowRows > 0)
+                {
+                    var longWindow = new List<float>(driftWindowRows);
+                    for (int i = dataRows.Count - driftWindowRows; i < dataRows.Count; i++)
+                    {
+                        string[] row = dataRows[i];
+                        if (colIndex < row.Length &&
+                            float.TryParse(row[colIndex], NumberStyles.Float, CultureInfo.InvariantCulture, out float lv) &&
+                            float.IsFinite(lv))
+                        {
+                            longWindow.Add(lv);
+                        }
+                    }
+
+                    if (longWindow.Count >= 20)
+                    {
+                        Su2WindowStats stats = Su2PlateauDetector.AnalyzeWindow(longWindow, 0, longWindow.Count);
+                        driftMeans[metricCol] = (float)stats.Mean;
+                        driftSlopes[metricCol] = (float)stats.SlopePer1000;
+                        driftSignificant[metricCol] = stats.SlopeSignificant;
                     }
                 }
             }
@@ -290,6 +361,13 @@ namespace FluidForge.Solvers.Cfd
                 OscillationAmplitude = amplitude,
                 TailUncertainty = uncertainty,
                 TrendSignificant = trendSignificant,
+                DriftWindowRows = driftSlopes.Count > 0 ? driftWindowRows : 0,
+                DriftSlopeRtolPer1000 = options.DriftSlopeRtolPer1000,
+                DriftWindowMeans = driftMeans,
+                DriftSlopePer1000 = driftSlopes,
+                DriftSlopeSignificant = driftSignificant,
+                PeakToPeak = peakToPeak,
+                DetrendedPeakToPeak = detrendedPeakToPeak,
             };
         }
 

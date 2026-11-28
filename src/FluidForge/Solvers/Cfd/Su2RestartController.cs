@@ -50,7 +50,9 @@ namespace FluidForge.Solvers.Cfd
             SimulationConfig originalEffectiveConfig,
             Dictionary<string, string>? wanted,
             out int totalIterations,
-            out float worstNormalized)
+            out float worstNormalized,
+            int driftWindowRows = 1000,
+            float driftSlopeRtolPer1000 = 2e-4f)
         {
             totalIterations = 0;
             worstNormalized = 0f;
@@ -65,7 +67,11 @@ namespace FluidForge.Solvers.Cfd
             var historyOptions = new Su2HistoryOptions(
                 originalEffectiveConfig.Su2MaxIterations,
                 originalEffectiveConfig.CauchyElements,
-                metricCols);
+                metricCols)
+            {
+                DriftWindowRows = driftWindowRows,
+                DriftSlopeRtolPer1000 = driftSlopeRtolPer1000,
+            };
             Su2HistoryResult historyResult = Su2HistoryAnalyzer.Evaluate(lines, historyOptions);
             totalIterations = historyResult.Iterations;
 

@@ -71,9 +71,7 @@ namespace FluidForge.Solvers.Cfd
 
             // Empty means "unconfigured" and falls back to the code default without warning;
             // an empty line would otherwise cause SU2 to abort on config parsing.
-            string convergenceField = string.IsNullOrWhiteSpace(options.ConvergenceField)
-                ? Su2SolverOptions.DefaultConvergenceField
-                : options.ConvergenceField.Trim();
+            string convergenceField = ResolveConvergenceField(options);
 
             string[] historyFields = options.HistoryOutput != null && options.HistoryOutput.Length > 0
                 ? options.HistoryOutput
@@ -192,7 +190,7 @@ namespace FluidForge.Solvers.Cfd
                 "%",
                 "% =============================================================================",
                 "% STOPPING CRITERIA",
-                "% Usually stops via Cauchy (CONV_FIELD over CONV_CAUCHY_ELEMS < CONV_CAUCHY_EPS)",
+                "% Usually stops via Cauchy (all CONV_FIELD entries over CONV_CAUCHY_ELEMS < CONV_CAUCHY_EPS)",
                 "% or at ITER. CONV_RESIDUAL_MINVAL= -8 rarely triggers in 3D RANS (plateaus at -4..-5).",
                 "% =============================================================================",
                 $"ITER= {config.Su2MaxIterations}",          
@@ -294,6 +292,35 @@ namespace FluidForge.Solvers.Cfd
         /// <summary>
         /// Validates and normalizes <see cref="Su2SolverOptions.TurbulenceModel"/> (<c>"SA"</c> or <c>"SST"</c>).
         /// </summary>
+        /// <summary>
+        /// Resolves the <c>CONV_FIELD</c> value. SU2 7.5.1 parses <c>CONV_FIELD</c> as a string list (parentheses and
+        /// commas are delimiters) and stops only when <b>all</b> listed fields have converged. <c>Auto</c> or empty
+        /// derives the list from <see cref="Su2SolverOptions.ResultMetrics"/> (<c>CD</c> -> DRAG, <c>CL</c> -> LIFT,
+        /// fallback <see cref="Su2SolverOptions.DefaultConvergenceField"/>); an explicit single field is written
+        /// verbatim, several fields as <c>(A, B)</c>.
+        /// </summary>
+        public static string ResolveConvergenceField(Su2SolverOptions options)
+        {
+            string raw = (options.ConvergenceField ?? string.Empty).Trim();
+
+            if (raw.Length == 0 || raw.Equals(Su2SolverOptions.AutoConvergenceField, StringComparison.OrdinalIgnoreCase))
+            {
+                IEnumerable<string> columns = (options.ResultMetrics ?? new Dictionary<string, string>()).Values
+                    .Select(v => (v ?? string.Empty).Trim());
+                bool drag = columns.Any(c => c.Equals("CD", StringComparison.OrdinalIgnoreCase));
+                bool lift = columns.Any(c => c.Equals("CL", StringComparison.OrdinalIgnoreCase));
+
+                raw = drag && lift ? "DRAG, LIFT"
+                    : lift ? "LIFT"
+                    : Su2SolverOptions.DefaultConvergenceField;
+            }
+
+            string[] fields = raw.Split(new[] { ',', ' ', '(', ')', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length == 0) return Su2SolverOptions.DefaultConvergenceField;
+
+            return fields.Length == 1 ? fields[0] : "(" + string.Join(", ", fields) + ")";
+        }
+
         public static string ResolveTurbulenceModel(string? turbulenceModel)
         {
             if (!string.IsNullOrWhiteSpace(turbulenceModel))

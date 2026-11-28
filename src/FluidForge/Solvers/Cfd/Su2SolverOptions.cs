@@ -109,10 +109,34 @@ namespace FluidForge.Solvers.Cfd
             => (IReadOnlyCollection<string>?)ResultMetrics?.Keys ?? Array.Empty<string>();
 
         /// <summary>
-        /// SU2 <c>CONV_FIELD</c> — the quantity SU2 monitors for convergence (e.g. <c>DRAG</c> or <c>LIFT</c>).
-        /// Empty = unconfigured, falling back to <see cref="DefaultConvergenceField"/>.
+        /// SU2 <c>CONV_FIELD</c> — the quantities SU2 monitors for Cauchy convergence: one or more history fields
+        /// separated by comma or space (e.g. <c>DRAG</c> or <c>DRAG, LIFT</c>; SU2 stops only when <b>all</b> have
+        /// converged). <c>Auto</c> (default) or empty derives the list from <see cref="ResultMetrics"/>:
+        /// <c>DRAG</c> for column <c>CD</c> and <c>LIFT</c> for column <c>CL</c>, otherwise
+        /// <see cref="DefaultConvergenceField"/>.
         /// </summary>
-        public string ConvergenceField { get; set; } = DefaultConvergenceField;
+        public string ConvergenceField { get; set; } = AutoConvergenceField;
+
+        /// <summary>Value of <see cref="ConvergenceField"/> that derives <c>CONV_FIELD</c> from <see cref="ResultMetrics"/>.</summary>
+        public const string AutoConvergenceField = "Auto";
+
+        /// <summary>
+        /// Length in iterations of the long window for the linear-slope drift check
+        /// (<c>0</c> disables it). Histories shorter than this window are judged by the short-window check only.
+        /// </summary>
+        public int DriftWindowIterations { get; set; } = 1000;
+
+        /// <summary>
+        /// Allowed linear drift of a result metric per 1000 iterations, relative to the long-window mean
+        /// (judged as <c>rtol * |mean| + atol</c>; default 2e-4 = 0.02 % per 1000 iterations).
+        /// </summary>
+        public float DriftSlopeRtolPer1000 { get; set; } = 2e-4f;
+
+        /// <summary>
+        /// Number of consecutive half-overlapping <see cref="DriftWindowIterations"/> windows that must be stationary
+        /// before a run counts as plateaued (<see cref="Su2PlateauDetector.ShouldStopOnPlateau"/>).
+        /// </summary>
+        public int PlateauConsecutiveWindows { get; set; } = 3;
 
         /// <summary>
         /// SU2 <c>HISTORY_OUTPUT</c> — column groups written by SU2 into history.csv.

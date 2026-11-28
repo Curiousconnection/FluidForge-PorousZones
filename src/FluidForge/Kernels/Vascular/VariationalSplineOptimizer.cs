@@ -89,9 +89,10 @@ namespace FluidForge.Kernels.Vascular
             /// <summary>Sum of hard-limit violations (buffers excluded) measured by the last <see cref="Evaluate"/> call; drives the feasibility filter.</summary>
             public double LastViolation { get; private set; }
             private double _viol;
-            private SplineOptimizationProblem(VascularTopologyGraph graph, VascularProblemSpec problem, VascularSynthesisOptions options, int dofCount, double[] initialZ, int[] posOff, int[] tanOff, Vec3d[] fixPos, Vec3d[] fixTan, EdgeData[] edges, JunctionData[] junctions, int totalSamples)
+            private readonly double[] _boreLen;
+            private SplineOptimizationProblem(VascularTopologyGraph graph, VascularProblemSpec problem, VascularSynthesisOptions options, int dofCount, double[] initialZ, int[] posOff, int[] tanOff, Vec3d[] fixPos, Vec3d[] fixTan, EdgeData[] edges, JunctionData[] junctions, int totalSamples, double[] boreLen)
             {
-                _graph = graph; _problem = problem; _options = options; _limits = problem.Limits ?? VascularHardLimits.Default;
+                _graph = graph; _boreLen = boreLen; _problem = problem; _options = options; _limits = problem.Limits ?? VascularHardLimits.Default;
                 DofCount = dofCount; InitialZ = initialZ; _posOff = posOff; _tanOff = tanOff; _fixPos = fixPos; _fixTan = fixTan;
                 _edges = edges; _junctions = junctions; _obsCount = problem.Obstacles?.Count ?? 0; int totalH = totalSamples + edges.Length;
                 _eDir = new Vec3d[edges.Length]; _gEDir = new Vec3d[edges.Length]; _eDirN = new double[edges.Length]; _nodeR = VascularQualityEvaluator.NodeRadii(graph);
@@ -131,16 +132,21 @@ namespace FluidForge.Kernels.Vascular
                     if (node.Kind == VascularNodeKind.Junction) { posOff[i] = zInit.Count; zInit.Add(fixPos[i].X); zInit.Add(fixPos[i].Y); zInit.Add(fixPos[i].Z); tanOff[i] = zInit.Count; zInit.Add(fixTan[i].X); zInit.Add(fixTan[i].Y); zInit.Add(fixTan[i].Z); }
                     else { posOff[i] = -1; tanOff[i] = -1; }
                 }
+                double[] boreLen = ComputePortBores(graph, problem);
+                for (int i = 0; i < nc; i++) if (boreLen[i] > 0.0) fixPos[i] = fixPos[i] + boreLen[i] * fixTan[i];
                 var edges = new EdgeData[ec]; var t0 = new double[10]; var t1 = new double[10]; var t2 = new double[10]; int sampleOff = 0;
                 for (int e = 0; e < ec; e++)
                 {
                     VascularGraphEdge ge = graph.Edges[e]; VascularGraphNode uN = graph.Nodes[ge.StartNodeId], vN = graph.Nodes[ge.EndNodeId];
-                    double lInit = Math.Max(1.0, ComputePolylineLength(ge.Points)), rNom = Math.Max(0.5, 0.5 * (ge.StartRadiusMm + ge.EndRadiusMm)), wallNom = problem.EvaluateWallThickness((float)rNom);
+                    double boreS = boreLen[ge.StartNodeId], boreE = boreLen[ge.EndNodeId];
+                    double lInit = Math.Max(1.0, ComputePolylineLength(ge.Points) - boreS - boreE), rNom = Math.Max(0.5, 0.5 * (ge.StartRadiusMm + ge.EndRadiusMm)), wallNom = problem.EvaluateWallThickness((float)rNom);
                     bool hasIn = uN.Kind == VascularNodeKind.Inlet && uN.PortIndex >= 0 && uN.PortIndex < problem.Inlets.Count;
                     bool hasOut = vN.Kind == VascularNodeKind.Outlet && vN.PortIndex >= 0 && vN.PortIndex < problem.Outlets.Count;
                     double inLead = hasIn ? problem.Inlets[uN.PortIndex].StraightLeadInMm : 0.0, outLead = hasOut ? problem.Outlets[vN.PortIndex].StraightLeadInMm : 0.0;
                     Vector3 inTan = hasIn ? Vector3.Normalize(problem.Inlets[uN.PortIndex].InwardTangent) : Vector3.UnitX;
                     Vector3 outTan = hasOut ? Vector3.Normalize(problem.Outlets[vN.PortIndex].InwardTangent) : Vector3.UnitZ;
+                    VascularPortOpening inOpen = hasIn ? VascularPortOpening.Create(problem.Inlets[uN.PortIndex], problem.KeepIn) : default;
+                    VascularPortOpening outOpen = hasOut ? VascularPortOpening.Create(problem.Outlets[vN.PortIndex], problem.KeepIn) : default;
 
                     double hBase = Math.Min(0.25 * lInit, Math.Max(1.5, 0.5 * rNom));
                     double h0Min = inLead > 0.0 ? Math.Min(0.35 * lInit, Math.Max(hBase, 0.5 * inLead)) : hBase, h1Min = outLead > 0.0 ? Math.Min(0.35 * lInit, Math.Max(hBase, 0.5 * outLead)) : hBase;
@@ -171,8 +177,8 @@ namespace FluidForge.Kernels.Vascular
                         for (int i = 0; i < nCtrl; i++) { b0[k * nCtrl + i] = t0[i]; b1[k * nCtrl + i] = t1[i]; b2[k * nCtrl + i] = t2[i]; }
                         rQ[k] = SampleFloatList(ge.RadiiMm, u, (float)rNom); wQ[k] = problem.EvaluateWallThickness(rQ[k]); fQ[k] = SampleFloatList(ge.EndCircularFades, u, 1.0f);
                         double outerEst = rQ[k] * problem.CrossSection.MaxRadiusFactor + wQ[k];
-                        if (hasIn && u * lInit <= Math.Max(inLead, outerEst) - 0.5) pZone[k] = 1;
-                        else if (hasOut && (1.0 - u) * lInit <= Math.Max(outLead, outerEst) - 0.5) pZone[k] = 2;
+                        if (hasIn && u * lInit + boreS <= inOpen.EntryLength((float)inLead, (float)outerEst) - 0.5) pZone[k] = 1;
+                        else if (hasOut && (1.0 - u) * lInit + boreE <= outOpen.EntryLength((float)outLead, (float)outerEst) - 0.5) pZone[k] = 2;
                     }
                     for (int k = 0; k < mQuad - 1; k++) { EvaluateCubicBSplineBasis(nCtrl, (k + 0.5) / (mQuad - 1), t0.AsSpan(0, nCtrl), t1.AsSpan(0, nCtrl), t2.AsSpan(0, nCtrl)); for (int i = 0; i < nCtrl; i++) { b1H[k * nCtrl + i] = t1[i]; b2H[k * nCtrl + i] = t2[i]; } }
                     ulong obsMask = 0; int oCnt = problem.Obstacles?.Count ?? 0;
@@ -182,7 +188,7 @@ namespace FluidForge.Kernels.Vascular
                     double lMinTaper = (Math.Abs(ge.StartRadiusMm - rMid) + Math.Abs(rMid - ge.EndRadiusMm)) / Math.Max(0.05, 0.88 * limits.MaxTaperSlope);
                     edges[e] = new EdgeData(e, ge.StartNodeId, ge.EndNodeId, ge.FlowWeight, ge.StartRadiusMm, ge.EndRadiusMm, rNom, wallNom,
                         lInit, ge.TargetLengthMm, lMinTaper, hasBal, inTan, outTan, h0Min, h0Max, h1Min, h1Max, sSign, eSign, kFree, nCtrl, mQuad,
-                        hOff, qOff, sampleOff, uQ, b0, b1, b2, b1H, b2H, rQ, wQ, fQ, pZone, minBendArc, obsMask, dOff);
+                        hOff, qOff, sampleOff, uQ, b0, b1, b2, b1H, b2H, rQ, wQ, fQ, pZone, minBendArc, obsMask, dOff, inOpen, outOpen);
                     sampleOff += mQuad;
                 }
                 var jList = new List<JunctionData>(); double jAlpha = JunctionExponent(options.TargetBranchAngleDeg);
@@ -197,7 +203,7 @@ namespace FluidForge.Kernels.Vascular
                     double wIn = inc.Count > 0 ? Math.Pow(Math.Max(1e-3, edges[inc[0]].FlowWeight), jAlpha) : wSum;
                     jList.Add(new JunctionData(i, inc.Count > 0, outg.ToArray(), wOut, wIn));
                 }
-                var prob = new SplineOptimizationProblem(graph, problem, options, zInit.Count, zInit.ToArray(), posOff, tanOff, fixPos, fixTan, edges, jList.ToArray(), sampleOff);
+                var prob = new SplineOptimizationProblem(graph, problem, options, zInit.Count, zInit.ToArray(), posOff, tanOff, fixPos, fixTan, edges, jList.ToArray(), sampleOff, boreLen);
                 prob.RefreshLaggedArcs(prob.InitialZ);
                 return prob;
             }
@@ -350,12 +356,13 @@ namespace FluidForge.Kernels.Vascular
                     {
                         float dF = _problem.KeepIn.EvaluateDistanceAndGradient(pf, out Vector3 grad);
                         double d = dF + Vec3d.Dot(dpSub, Vec3d.From(grad));
-                        bool pSc = (ed.PortZone[k] == 1 && Vector3.Dot(grad, ed.InletPortTan) > 0.5f) || (ed.PortZone[k] == 2 && Vector3.Dot(grad, ed.OutletPortTan) > 0.5f);
+                        bool inZ = ed.PortZone[k] == 1 && Vector3.Dot(grad, ed.InletPortTan) > 0.5f, outZ = ed.PortZone[k] == 2 && Vector3.Dot(grad, ed.OutletPortTan) > 0.5f, pSc = inZ || outZ;
                         double outerR = _problem.CrossSection.Radius(rf, -grad, tf, fade) + wall;
                         double dotNT = pSc ? Math.Clamp(Vec3d.Dot(Vec3d.From(grad), t), -1.0, 1.0) : 0.0, sinT = pSc ? Math.Sqrt(Math.Max(0.0, 1.0 - dotNT * dotNT) + 1e-4) : 1.0;
-                        double v = outerR * sinT + keepM - d;
-                        if (updateAlm) { if (v > vThr) { anyViolated = true; _lamKeep[sIdx] = Math.Min(1e4, _lamKeep[sIdx] + _rhoKeep[sIdx] * v); _rhoKeep[sIdx] = Math.Min(1e4, _rhoKeep[sIdx] * rhoScale); } else if (!localOnly) _rhoKeep[sIdx] = Math.Min(1e4, _rhoKeep[sIdx] * rhoScale); }
-                        else if (v > 0.0) { _viol += Math.Max(0.0, v - SdfBufferMm); energy += AlmPen(v, _rhoKeep[sIdx], _lamKeep[sIdx], 0.5, out double dEdv); AccumSdfGrad(e, k, p, t, rf, fade, wall, keepM, grad, dEdv, nonCirc, true, -1, pSc, outerR, dotNT, sinT); }
+                        VascularPortOpening? open = inZ ? ed.InOpen : outZ ? ed.OutOpen : null;
+                        double v = outerR * sinT + keepM - d - (open is { } op ? op.Allowance((float)outerR, op.Depth(pf), (float)PortBufferCredit(keepM)) : 0.0);
+                        if (updateAlm) { if (v > (open is { SinTilt: > 1e-3f } ? PortZoneViolationThresholdMm : vThr)) { anyViolated = true; _lamKeep[sIdx] = Math.Min(1e4, _lamKeep[sIdx] + _rhoKeep[sIdx] * v); _rhoKeep[sIdx] = Math.Min(1e4, _rhoKeep[sIdx] * rhoScale); } else if (!localOnly) _rhoKeep[sIdx] = Math.Min(1e4, _rhoKeep[sIdx] * rhoScale); }
+                        else if (v > 0.0) { _viol += Math.Max(0.0, v - SdfBufferMm); energy += AlmPen(v, _rhoKeep[sIdx], _lamKeep[sIdx], 0.5, out double dEdv); AccumSdfGrad(e, k, p, t, rf, fade, wall, keepM, grad, dEdv, nonCirc, true, -1, pSc, outerR, dotNT, sinT, open); }
                     }
                     for (int o = 0; o < _obsCount; o++)
                     {
@@ -370,16 +377,18 @@ namespace FluidForge.Kernels.Vascular
                 return energy;
             }
 
-            private void AccumSdfGrad(int e, int k, Vec3d p, Vec3d t, float rf, float fade, double wall, double margin, Vector3 gradSdf, double dEdv, bool nonCirc, bool isKeepIn, int obsIdx, bool pSc, double outerR, double dotNT, double sinT)
+            private void AccumSdfGrad(int e, int k, Vec3d p, Vec3d t, float rf, float fade, double wall, double margin, Vector3 gradSdf, double dEdv, bool nonCirc, bool isKeepIn, int obsIdx, bool pSc, double outerR, double dotNT, double sinT, VascularPortOpening? open = null)
             {
                 if (!nonCirc)
                 {
                     Vec3d n = Vec3d.From(gradSdf); _gPos[e][k] += (-dEdv) * n;
                     if (pSc) { Vec3d gT = (dEdv * outerR * (-dotNT / sinT)) * n; _gVel[e][k] += (gT - Vec3d.Dot(gT, t) * t) / _speed[e][k]; }
+                    // Port opening credit A = max(0, R sinθp - s cosθp - c): dA/dp = -cosθp * T_port while active
+                    if (open is { } op && op.Allowance((float)outerR, op.Depth(p.ToVector3()), (float)PortBufferCredit(margin)) > 0f) _gPos[e][k] += (dEdv * Math.Max(0.0, op.CosTilt)) * Vec3d.From(op.Tangent);
                     return;
                 }
                 Vector3 tf = t.ToVector3(), negG = -gradSdf; Vec3d gN = Vec3d.From(gradSdf);
-                _gPos[e][k] += dEdv * CentralFd3(p, xp => { Vector3 xpf = xp.ToVector3(); float dF = isKeepIn ? _problem.KeepIn.EvaluateDistanceAndGradient(xpf, out Vector3 g) : _problem.Obstacles[obsIdx].Sdf.EvaluateDistanceAndGradient(xpf, out g); double d = dF + Vec3d.Dot(xp - Vec3d.From(xpf), Vec3d.From(g)); double st = pSc ? Math.Sqrt(Math.Max(0.0, 1.0 - Math.Pow(Math.Clamp(Vec3d.Dot(Vec3d.From(g), t), -1.0, 1.0), 2)) + 1e-4) : 1.0; return (_problem.CrossSection.Radius(rf, -g, tf, fade) + wall) * st + margin - d; });
+                _gPos[e][k] += dEdv * CentralFd3(p, xp => { Vector3 xpf = xp.ToVector3(); float dF = isKeepIn ? _problem.KeepIn.EvaluateDistanceAndGradient(xpf, out Vector3 g) : _problem.Obstacles[obsIdx].Sdf.EvaluateDistanceAndGradient(xpf, out g); double d = dF + Vec3d.Dot(xp - Vec3d.From(xpf), Vec3d.From(g)); double st = pSc ? Math.Sqrt(Math.Max(0.0, 1.0 - Math.Pow(Math.Clamp(Vec3d.Dot(Vec3d.From(g), t), -1.0, 1.0), 2)) + 1e-4) : 1.0; double rO = _problem.CrossSection.Radius(rf, -g, tf, fade) + wall; return rO * st + margin - d - (open is { } o2 ? o2.Allowance((float)rO, o2.Depth(xpf), (float)PortBufferCredit(margin)) : 0.0); });
                 Vec3d gT2 = dEdv * CentralFd3(t, tp => { Vec3d tu = tp.NormalizedOr(t); double st = pSc ? Math.Sqrt(Math.Max(0.0, 1.0 - Math.Pow(Math.Clamp(Vec3d.Dot(gN, tu), -1.0, 1.0), 2)) + 1e-4) : 1.0; return (_problem.CrossSection.Radius(rf, negG, tu.ToVector3(), fade) + wall) * st; });
                 _gVel[e][k] += (gT2 - Vec3d.Dot(gT2, t) * t) / _speed[e][k];
             }
@@ -516,10 +525,11 @@ namespace FluidForge.Kernels.Vascular
                 {
                     EdgeData ed = _edges[e];
                     bool fadeS = _graph.Nodes[ed.StartNodeId].Kind == VascularNodeKind.Inlet, fadeE = _graph.Nodes[ed.EndNodeId].Kind == VascularNodeKind.Outlet;
-                    var law = new RadiusLaw(ed, _graph.Edges[e], (float)_arcLen[e], fadeS, fadeE, _limits.MaxTaperSlope);
+                    double boreS = _boreLen[ed.StartNodeId], boreE = _boreLen[ed.EndNodeId];
+                    var law = new RadiusLaw(ed, _graph.Edges[e], (float)(_arcLen[e] + boreS + boreE), fadeS, fadeE, _limits.MaxTaperSlope);
                     for (int k = 0; k < ed.M; k++)
                     {
-                        float r = law.Evaluate((float)_arcQ[e][k], out float f);
+                        float r = law.Evaluate((float)(_arcQ[e][k] + boreS), out float f);
                         ed.RQuad[k] = r; ed.FadeQuad[k] = f; ed.WQuad[k] = _problem.EvaluateWallThickness(r);
                     }
                     // Obstacle culling must follow the curve: an edge that moved near an obstacle has to see it.
@@ -563,7 +573,15 @@ namespace FluidForge.Kernels.Vascular
                         Vec3d p = default; for (int i = 0; i < nCtrl; i++) p += b0[i] * c[i];
                         pts[k] = p.ToVector3(); if (k > 0) { totalLen += Vector3.Distance(pts[k - 1], pts[k]); arcs[k] = totalLen; }
                     }
-                    pts[0] = finalNodes[ed.StartNodeId].Position; pts[^1] = finalNodes[ed.EndNodeId].Position;
+                    double boreS = _boreLen[ed.StartNodeId], boreE = _boreLen[ed.EndNodeId];
+                    pts[0] = boreS > 0.0 ? _fixPos[ed.StartNodeId].ToVector3() : finalNodes[ed.StartNodeId].Position;
+                    pts[^1] = boreE > 0.0 ? _fixPos[ed.EndNodeId].ToVector3() : finalNodes[ed.EndNodeId].Position;
+                    if (boreS > 0.0 || boreE > 0.0)
+                    {
+                        pts = AddStraightPortBores(pts, finalNodes[ed.StartNodeId].Position, boreS, finalNodes[ed.EndNodeId].Position, boreE, dsMax);
+                        nPts = pts.Length; arcs = new float[nPts]; totalLen = 0f;
+                        for (int k = 1; k < nPts; k++) { totalLen += Vector3.Distance(pts[k - 1], pts[k]); arcs[k] = totalLen; }
+                    }
                     var radii = new float[nPts]; var fades = new float[nPts];
                     bool fadeS = finalNodes[ed.StartNodeId].Kind == VascularNodeKind.Inlet, fadeE = finalNodes[ed.EndNodeId].Kind == VascularNodeKind.Outlet;
                     var law = new RadiusLaw(ed, orig, totalLen, fadeS, fadeE, _limits.MaxTaperSlope);

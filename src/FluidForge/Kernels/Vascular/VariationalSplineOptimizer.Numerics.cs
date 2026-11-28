@@ -120,7 +120,8 @@ namespace FluidForge.Kernels.Vascular
         private sealed record EdgeData(int Id, int StartNodeId, int EndNodeId, double FlowWeight, double StartRadiusMm, double EndRadiusMm, double RNom, double WallNom,
             double LInit, double TargetLengthMm, double LMinTaper, bool HasBalanceTarget, Vector3 InletPortTan, Vector3 OutletPortTan,
             double H0Min, double H0Max, double H1Min, double H1Max, double StartSign, double EndSign, int KFree, int NCtrl, int M,
-            int HandleOff, int QOff, int SampleOffset, double[] UQuad, double[] B0, double[] B1, double[] B2, double[] B1H, double[] B2H, float[] RQuad, double[] WQuad, float[] FadeQuad, byte[] PortZone, double MinBendArcThresh, ulong ObsMask, int StartDirOff);
+            int HandleOff, int QOff, int SampleOffset, double[] UQuad, double[] B0, double[] B1, double[] B2, double[] B1H, double[] B2H, float[] RQuad, double[] WQuad, float[] FadeQuad, byte[] PortZone, double MinBendArcThresh, ulong ObsMask, int StartDirOff,
+            VascularPortOpening InOpen, VascularPortOpening OutOpen);
         private sealed record JunctionData(int NodeId, bool HasIncoming, int[] OutEdgeIds, double[] OutWeights, double InWeight);
         private readonly struct Vec3d
         {

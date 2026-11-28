@@ -334,8 +334,21 @@ namespace FluidForge.Core
         }
 
         /// <summary>
+        /// Top-level dictionaries that a layer replaces <b>as a whole</b> instead of merging key by key.
+        /// <c>ResultMetrics</c> names the exact set of solver quantities a project cares about; merging it
+        /// with the code/preset default silently keeps metrics the project dropped (e.g. an OpenFOAM
+        /// <c>PressureDrop</c> default next to a project-defined <c>{Drag, Lift}</c>), which then drive
+        /// convergence checks and restarts for a quantity nobody asked for.
+        /// </summary>
+        private static readonly string[] ReplaceWholeKeys = { "ResultMetrics" };
+
+        private static bool IsReplaceWholeKey(string key)
+            => ReplaceWholeKeys.Any(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
         /// Recursively merges <paramref name="source"/> into <paramref name="target"/>:
-        /// nested objects are merged, all other values are replaced. Records key origins and
+        /// nested objects are merged (except the top-level <see cref="ReplaceWholeKeys"/>, which are
+        /// replaced entirely), all other values are replaced. Records key origins and
         /// any actual changes introduced by machine-specific override files.
         /// </summary>
         private static void Merge(
@@ -354,7 +367,9 @@ namespace FluidForge.Core
 
                 string keyPath = prefix + entry.Key;
 
-                if (entry.Value is JsonObject sourceObject && target[entry.Key] is JsonObject targetObject)
+                bool replaceWhole = string.IsNullOrEmpty(prefix) && IsReplaceWholeKey(entry.Key);
+
+                if (!replaceWhole && entry.Value is JsonObject sourceObject && target[entry.Key] is JsonObject targetObject)
                 {
                     Merge(targetObject, sourceObject, keyPath + ".", fileLabel, report, machineSpecific);
                     continue;
@@ -364,7 +379,24 @@ namespace FluidForge.Core
                 string after = Describe(entry.Value);
 
                 target[entry.Key] = entry.Value?.DeepClone();
-                report.Origins[keyPath] = fileLabel;
+
+                if (replaceWhole && entry.Value is JsonObject replacement)
+                {
+                    // The dictionary was replaced, so origins of keys from earlier layers no longer apply.
+                    string nestedPrefix = keyPath + ".";
+                    foreach (string stale in report.Origins.Keys
+                                 .Where(k => k.StartsWith(nestedPrefix, StringComparison.Ordinal)).ToList())
+                    {
+                        report.Origins.Remove(stale);
+                    }
+
+                    foreach (KeyValuePair<string, JsonNode?> nested in replacement)
+                        report.Origins[nestedPrefix + nested.Key] = fileLabel;
+                }
+                else
+                {
+                    report.Origins[keyPath] = fileLabel;
+                }
 
                 if (machineSpecific && !string.Equals(before, after, StringComparison.Ordinal))
                     report.MachineOverrides.Add(new MachineOverride(fileLabel, keyPath, before, after));

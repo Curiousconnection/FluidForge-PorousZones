@@ -171,7 +171,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 ### Result Extraction, Convergence & CFL
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `ResultMetrics` | `Dictionary<string, string>` | `{"Drag":"CD"}` | Maps `PassiveParameters` names to SU2 `history.csv` column names (`CD`, `CL`, `CSF`, `CMx`, `CMy`, `CMz`). Merges additively. |
+| `ResultMetrics` | `Dictionary<string, string>` | `{"Drag":"CD"}` | Maps `PassiveParameters` names to SU2 `history.csv` column names (`CD`, `CL`, `CSF`, `CMx`, `CMy`, `CMz`). A layer that sets it **replaces** the default entirely (no merge). |
 | `ConvergenceField` | `string` | `"DRAG"` | SU2 `CONV_FIELD` quantity monitored for Cauchy termination (`"DRAG"`, `"LIFT"`, etc.). |
 | `HistoryOutput` | `string[]` | `["ITER","RMS_RES","AERO_COEFF"]` | SU2 `HISTORY_OUTPUT` column groups. |
 | `OscillationWarnLimit` | `float` | `0.05` | Relative oscillation `(max - min) / |mean|` above which an unsteady flow warning is logged. |
@@ -371,6 +371,6 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `MpiRunPath` | `string` | `"/usr/bin/mpirun"` | MPI launcher used for OpenFOAM parallel runs (isolated from Conda/MPICH). |
 | `CustomTemplateDirectory` | `string` | `""` | Optional directory of custom OpenFOAM template files overriding generated dictionaries. |
 | `CustomDictionaryOverrides` | `Dictionary<string, Dictionary<string, string>>` | `{}` | Per-dictionary key overrides (e.g. `{"system/fvSolution": {"nNonOrthogonalCorrectors": "2"}}`). |
-| `ResultMetrics` | `Dictionary<string, string>` | `{"PressureDrop": "PressureDrop"}` | Maps output metric names in `PassiveParameters` to post-processed keys (e.g. `PressureDrop` or `Drag`/`Lift`). |
+| `ResultMetrics` | `Dictionary<string, string>` | `{"PressureDrop": "PressureDrop"}` | Maps output metric names in `PassiveParameters` to post-processed keys (e.g. `PressureDrop` or `Drag`/`Lift`). A layer that sets it **replaces** the default entirely (no merge). In `External3D`, `PressureDrop` never takes part in convergence/drift checks. |
 
 > **OpenFOAM Convergence Judge & Unsteady Vortex Shedding:** Convergence checks filter strictly on the metrics requested in `ResultMetrics` and evaluate drift via `MetricTolerance` (`RelativeDriftTolerance` + `AbsoluteTolerances`). When a trailing window shows no significant monotonic trend (stationary vortex shedding), the run is accepted as converged with `OpenFoam_Unsteady = 1` and reported using `TailMean`.

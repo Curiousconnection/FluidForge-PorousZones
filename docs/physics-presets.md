@@ -10,7 +10,7 @@ FluidForge uses **progressive disclosure**: new projects pick a curated preset i
 
 ## 1. Configuration Layer Precedence
 
-Values are merged at the `JsonNode` level from general to specific (nested objects merge additively; scalars and arrays overwrite; unknown keys abort startup with typo suggestions):
+Values are merged at the `JsonNode` level from general to specific (nested objects merge additively, except the top-level `ResultMetrics` dictionary, which a layer replaces as a whole; scalars and arrays overwrite; unknown keys abort startup with typo suggestions):
 
 | Layer | Source | Scope |
 |---|---|---|

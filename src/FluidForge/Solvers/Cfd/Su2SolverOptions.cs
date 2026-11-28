@@ -98,8 +98,8 @@ namespace FluidForge.Solvers.Cfd
         /// from <c>AERO_COEFF</c>). Adding lift is a single line in the project's su2.json.
         /// </para>
         /// <para>
-        /// Default <c>{ "Drag" = "CD" }</c>. Nested JSON objects are merged <b>additively</b>:
-        /// a project specifying only <c>{"Lift":"CL"}</c> still inherits <c>Drag</c> from the default.
+        /// Default <c>{ "Drag" = "CD" }</c>. A layer that sets <c>ResultMetrics</c> <b>replaces</b> the
+        /// default entirely: a project specifying only <c>{"Lift":"CL"}</c> gets exactly <c>Lift</c>.
         /// </para>
         /// </summary>
         public Dictionary<string, string> ResultMetrics { get; set; } = new() { ["Drag"] = "CD" };

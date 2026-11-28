@@ -4,6 +4,7 @@ using System.Linq;
 using Xunit;
 using FluidForge.Core;
 using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.OpenFoam;
 
 namespace FluidForge.Tests
 {
@@ -241,17 +242,100 @@ namespace FluidForge.Tests
         [Fact]
         public void Nested_Objects_With_Free_Keys_Merge_Additively()
         {
+            WriteProjectFile("solvers/openfoam.json", @"{ ""AbsoluteTolerances"": { ""Drag"": 0.1 } }");
+            WriteConfigFile("solvers/openfoam.local.json", @"{ ""AbsoluteTolerances"": { ""Lift"": 0.2 } }");
+
+            var result = JsonConfigLoader.LoadForProject(
+                new OpenFoamOptions(), "solvers/openfoam.json", _projectDirectory, _configDirectory);
+
+            // Both layers contribute their own key; neither replaces the dictionary.
+            Assert.Equal(0.1f, result.Value.AbsoluteTolerances["Drag"]);
+            Assert.Equal(0.2f, result.Value.AbsoluteTolerances["Lift"]);
+            // Origin is tracked down to each individual key in the nested object.
+            Assert.Equal(ProjectLabel("solvers/openfoam.json"), result.Report.Origins["AbsoluteTolerances.Drag"]);
+            Assert.Equal(ConfigLabel("solvers/openfoam.local.json"), result.Report.Origins["AbsoluteTolerances.Lift"]);
+        }
+
+        /// <summary>
+        /// ResultMetrics names the exact set of solver quantities a project cares about, so a layer that
+        /// sets it replaces the code default instead of being merged with it (otherwise a dropped default
+        /// such as OpenFOAM's PressureDrop would keep driving convergence checks).
+        /// </summary>
+        [Fact]
+        public void ResultMetrics_In_Project_File_Replace_The_Code_Default()
+        {
             WriteProjectFile("solvers/su2.json", @"{ ""ResultMetrics"": { ""Lift"": ""CL"" } }");
 
             var result = JsonConfigLoader.LoadForProject(
                 new Su2SolverOptions(), "solvers/su2.json", _projectDirectory, _configDirectory);
 
-            // Drag is added from the code default — intentional, see header comment of su2.json.
-            Assert.Equal("CD", result.Value.ResultMetrics["Drag"]);
+            Assert.Equal(new[] { "Lift" }, result.Value.ResultMetrics.Keys);
             Assert.Equal("CL", result.Value.ResultMetrics["Lift"]);
-            // Origin is tracked down to each individual key in the nested object.
             Assert.Equal(ProjectLabel("solvers/su2.json"), result.Report.Origins["ResultMetrics.Lift"]);
             Assert.False(result.Report.Origins.ContainsKey("ResultMetrics.Drag"));
+        }
+
+        [Fact]
+        public void OpenFoam_ResultMetrics_Drag_Lift_Do_Not_Inherit_PressureDrop_Default()
+        {
+            WriteProjectFile("solvers/openfoam.json", @"{ ""ResultMetrics"": { ""Drag"": ""Drag"", ""Lift"": ""Lift"" } }");
+
+            var result = JsonConfigLoader.LoadForProject(
+                new OpenFoamOptions(), "solvers/openfoam.json", _projectDirectory, _configDirectory);
+
+            Assert.Equal(new[] { "Drag", "Lift" }, result.Value.ResultMetrics.Keys.OrderBy(k => k));
+            Assert.False(result.Value.ResultMetrics.ContainsKey("PressureDrop"));
+        }
+
+        [Fact]
+        public void ResultMetrics_Without_Project_Override_Keep_The_Code_Default()
+        {
+            WriteProjectFile("solvers/openfoam.json", @"{ ""EndTime"": 100 }");
+
+            var result = JsonConfigLoader.LoadForProject(
+                new OpenFoamOptions(), "solvers/openfoam.json", _projectDirectory, _configDirectory);
+
+            Assert.Equal(new[] { "PressureDrop" }, result.Value.ResultMetrics.Keys);
+        }
+
+        [Fact]
+        public void ResultMetrics_Preset_Replaces_Default_And_Project_Replaces_Preset()
+        {
+            var presetOverlay = new System.Text.Json.Nodes.JsonObject
+            {
+                ["ResultMetrics"] = new System.Text.Json.Nodes.JsonObject { ["Drag"] = "Drag", ["Lift"] = "Lift" }
+            };
+
+            var presetOnly = JsonConfigLoader.LoadWithPreset(
+                new OpenFoamOptions(), "test", presetOverlay,
+                Path.Combine(_projectDirectory, "solvers", "missing.json"));
+            Assert.Equal(new[] { "Drag", "Lift" }, presetOnly.Value.ResultMetrics.Keys.OrderBy(k => k));
+
+            WriteProjectFile("solvers/openfoam.json", @"{ ""ResultMetrics"": { ""Drag"": ""Drag"" } }");
+            var withProject = JsonConfigLoader.LoadWithPreset(
+                new OpenFoamOptions(), "test", presetOverlay,
+                Path.Combine(_projectDirectory, "solvers", "openfoam.json"));
+
+            Assert.Equal(new[] { "Drag" }, withProject.Value.ResultMetrics.Keys);
+            // Origins of keys from the replaced (preset) dictionary must not linger.
+            Assert.False(withProject.Report.Origins.ContainsKey("ResultMetrics.Lift"));
+            Assert.Equal(
+                JsonConfigLoader.Label(Path.Combine(_projectDirectory, "solvers", "openfoam.json")),
+                withProject.Report.Origins["ResultMetrics.Drag"]);
+        }
+
+        [Fact]
+        public void ResultMetrics_In_A_Local_File_Replace_The_Project_Dictionary()
+        {
+            WriteProjectFile("solvers/su2.json", @"{ ""ResultMetrics"": { ""Drag"": ""CD"", ""Lift"": ""CL"" } }");
+            WriteConfigFile("solvers/su2.local.json", @"{ ""ResultMetrics"": { ""Drag"": ""CD"" } }");
+
+            var result = JsonConfigLoader.LoadForProject(
+                new Su2SolverOptions(), "solvers/su2.json", _projectDirectory, _configDirectory);
+
+            Assert.Equal(new[] { "Drag" }, result.Value.ResultMetrics.Keys);
+            Assert.False(result.Report.Origins.ContainsKey("ResultMetrics.Lift"));
+            Assert.Contains(result.Report.MachineOverrides, o => o.Key == "ResultMetrics");
         }
 
         // -------------------------------------------------------------------

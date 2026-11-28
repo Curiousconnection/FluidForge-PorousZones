@@ -140,8 +140,9 @@ namespace FluidForge.Tests
                     feasible[i] = net.Quality.IsFeasible; dp[i] = net.PredictedPressureDropPa; cv[i] = net.PredictedFlowImbalanceCv;
                 });
                 int ok = feasible.Count(f => f);
-                _output.WriteLine($"PROJECT_ATLAS {p.Name}: N={samples.Count} feasible {100.0 * ok / samples.Count:0.00} % " +
-                    $"mean dP {Enumerable.Range(0, dp.Length).Where(i => feasible[i]).Average(i => dp[i]):0} Pa mean Cv {Enumerable.Range(0, cv.Length).Where(i => feasible[i]).Average(i => cv[i]):0.000}");
+                int[] okIdx = Enumerable.Range(0, feasible.Length).Where(i => feasible[i]).ToArray();
+                double meanDp = okIdx.Length > 0 ? okIdx.Average(i => dp[i]) : double.NaN, meanCv = okIdx.Length > 0 ? okIdx.Average(i => cv[i]) : double.NaN;
+                _output.WriteLine($"PROJECT_ATLAS {p.Name}: N={samples.Count} feasible {100.0 * ok / Math.Max(1, samples.Count):0.00} % mean dP {meanDp:0} Pa mean Cv {meanCv:0.000}");
             }
         }
     }

@@ -209,12 +209,12 @@ namespace FluidForge.Tests
             // The pre-balanced 1D network itself must be continuous (this was the bug) ...
             float h0 = KV.VascularHydraulics1D.Evaluate(zero, spec).TotalPressureDropPa, h1 = KV.VascularHydraulics1D.Evaluate(tiny, spec).TotalPressureDropPa;
             Assert.True(MathF.Abs(h0 - h1) < 1e-3f * h1, $"1D dP of the pre-balanced graph {h0} vs {h1}");
-            // ... and the full engine must not show a K4 jump (> 15 %). Tighter is not a property of the kernel: the spline optimizer
-            // reacts to a 0.0002 mm radius change with up to ~4 % dP (another local minimum; same magnitude with the former
-            // rebuild variant, plan 9.10), far below the 16-23 % step this test guards against.
+            // ... and the full engine must stay within 8 % (about twice the measured optimizer noise): the spline optimizer reacts
+            // to a 0.0002 mm radius change with up to ~4 % dP (another local minimum; same magnitude with the former rebuild
+            // variant, plan 9.10), the original bug was a 16-23 % step.
             var n0 = KV.VascularEngine.Build(spec, KV.VascularSynthesisOptions.Default with { HydraulicBalanceGain = 0f, ResidualThroatTilt = 0f });
             var n1 = KV.VascularEngine.Build(spec, KV.VascularSynthesisOptions.Default with { HydraulicBalanceGain = 1e-4f, ResidualThroatTilt = 0f });
-            Assert.True(MathF.Abs(n0.PredictedPressureDropPa - n1.PredictedPressureDropPa) < 0.15f * MathF.Min(n0.PredictedPressureDropPa, n1.PredictedPressureDropPa), $"dP {n0.PredictedPressureDropPa} vs {n1.PredictedPressureDropPa}");
+            Assert.True(MathF.Abs(n0.PredictedPressureDropPa - n1.PredictedPressureDropPa) < 0.08f * MathF.Min(n0.PredictedPressureDropPa, n1.PredictedPressureDropPa), $"dP {n0.PredictedPressureDropPa} vs {n1.PredictedPressureDropPa}");
         }
 
         // ---------------------------------------------------------------- multi-inlet (9.9 e)

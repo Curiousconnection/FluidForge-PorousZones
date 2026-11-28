@@ -40,8 +40,9 @@ public static class VascularHydraulics1D
         VascularSynthesisOptions opt = options ?? VascularSynthesisOptions.Default;
         VascularFluidProperties fl = fluid ?? VascularFluidProperties.WaterDefault;
         float gain = Math.Clamp(opt.HydraulicBalanceGain, 0f, 1.0f), tilt = Math.Clamp(opt.ResidualThroatTilt, -0.5f, 0.5f);
-        // No early return for gain = tilt = 0: one pass with scale 1 keeps gain = 0 the exact limit of gain -> 0+ (plan 9.9 K4 fix;
-        // with the additive correction below the pass returns the synthesis profile unchanged).
+        // No early return for gain = tilt = 0: one pass with scale 1 keeps gain = 0 the exact limit of gain -> 0+ (plan 9.9 K4 fix).
+        // That pass leaves the synthesis profile unchanged unless its end radius lies outside the admissible band
+        // [MinChannelRadius, min(start radius, 1.35 x nominal)], which is then enforced for every gain alike.
         bool passive = gain <= 1e-5f && MathF.Abs(tilt) <= 1e-5f;
 
         VascularHardLimits limits = problem.Limits ?? VascularHardLimits.Default;

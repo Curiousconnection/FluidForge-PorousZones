@@ -16,9 +16,12 @@ src/projects/
 ├── _Template3D/          3D external-flow template (PicoGK -> Gmsh 3D -> SU2; see _Template3D/README.md)
 ├── _Template2D/          2D external-flow template (Planar2D -> Gmsh 2D -> SU2; see _Template2D/README.md)
 ├── _TemplateInternal3D/  3D internal-flow template (PicoGK + ShapeKernel -> OpenFOAM; see _TemplateInternal3D/README.md)
+├── _TemplateVascular3D/  vascular branched-channel template (Kernels.Vascular -> OpenFOAM; see docs/vascular-routing.md)
 ├── MantaAuv/             Manta-ray shaped AUV hull (3D external, SU2)
 ├── Naca2D/               2D CFD NACA airfoil with NASA TMR validation (2D external, SU2)
-└── PipeBend90/           Parametric 90-degree pipe bend (3D internal, ShapeKernel + OpenFOAM)
+├── PipeBend90/           Parametric 90-degree pipe bend (3D internal, ShapeKernel + OpenFOAM)
+├── PlateSpreader1to16/   1-to-16 spreader plate, created from _TemplateVascular3D (vascular, OpenFOAM)
+└── StatorCoolingRing/    1-to-12 stator end-winding cooling ring (vascular showcase, OpenFOAM)
 ```
 
 **The folder name is the project name.** Not a field in a JSON file, not an entry in a list — the folder itself. If the folder is named `Propeller`, you run it with:
@@ -46,9 +49,10 @@ dotnet run --project src\FluidForge -- --list-projects   # locally
 .\scripts\new-project.ps1 Propeller                      # External 3D (PicoGK -> Gmsh 3D -> SU2, default)
 .\scripts\new-project.ps1 MyAirfoil -Template 2D         # External 2D (Planar2D -> Gmsh 2D -> SU2)
 .\scripts\new-project.ps1 MyPipe -Template Internal3D    # Internal 3D (PicoGK + ShapeKernel -> OpenFOAM)
+.\scripts\new-project.ps1 MyManifold -Template Vascular3D # Vascular branched channels (Kernels.Vascular -> OpenFOAM)
 ```
 
-This copies `_Template3D/`, `_Template2D/`, or `_TemplateInternal3D/` to `<Name>/` and replaces the placeholder (`MyProject`, `MyProject2D`, or `MyInternalProject`) everywhere — in filenames, class names, namespaces, and JSON comment headers. The name must be a valid C# identifier because it also becomes the class and namespace name.
+This copies `_Template3D/`, `_Template2D/`, `_TemplateInternal3D/`, or `_TemplateVascular3D/` to `<Name>/` and replaces the placeholder (`MyProject`, `MyProject2D`, `MyInternalProject`, or `MyVascularProject`) everywhere — in filenames, class names, namespaces, and JSON comment headers. The name must be a valid C# identifier because it also becomes the class and namespace name.
 
 The generated folder contains:
 

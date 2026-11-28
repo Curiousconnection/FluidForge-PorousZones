@@ -2,14 +2,15 @@
 
 > **Stand: 28.11.2026 abends.** Phasen 1–3.5 sind abgeschlossen (`.old/`). Phase 4 läuft.
 > **Sprachregel:** Pläne in `.plans/` auf **Deutsch**; Produktcode, Logs, CSVs, Tests und Nutzer-Doku auf **Englisch**.
+> **Arbeitsweise:** Seit 28.11.2026 spätabends wird nur noch auf **`main`** gearbeitet (Vascular-v5 und AP 6 gemergt, keine offenen Feature-Branches/Worktrees).
 > **Messdaten:** `results/` und `docs/report/` sind per `.gitignore` lokal (nicht im Repo); Pläne nennen die Ordner als Beleg.
 
 ## 1. Was ist gerade aktiv?
 
 | Plan | Thema | Status | Nächster Schritt | Branch / Server |
 | :--- | :--- | :--- | :--- | :--- |
-| [`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md) | Allgemeine 3D-Gefäßnetz-Engine `v5` (Weg A) inkl. Template `_TemplateVascular3D` (V.14) | **Abgeschlossen, wartet auf Merge-Freigabe** (Abschlussreview §9.10.5, offene Nutzerentscheidungen §9.10.6) | Nutzer: Review §9.10.6 → Merge `feat/vascular-v5-general-3d` → `main` (nicht gepusht, enthält den lokalen ap6-Merge) | `feat/vascular-v5-general-3d` · Vascular-Rechnungen auf **`BIC_10`** |
-| [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md) | OpenFOAM-/SU2-Preset-Reife, Physik-Benchmarks B1–B3 (AP 6) | **Aktiv** (B1 akzeptiert, B2 vorläufiges PASS mit Vorbehalten, B3 SUBOFF in Überarbeitung) | §10 des Plans (B2 absichern, B3-Diagnose 2D-axialsymmetrisch) | `feat/phase4-ap6-preset-robustness` (Worktree `.worktrees/ap6`) · **`BIC_12`** |
+| [`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md) | Allgemeine 3D-Gefäßnetz-Engine `v5` (Weg A) inkl. Template `_TemplateVascular3D` (V.14) | **Abgeschlossen und nach `main` gemergt** (28.11., §9.10.7; enthält den ap6-Stand) | Showcase neu planen (siehe unten) | `main` · Vascular-Rechnungen auf **`BIC_10`** |
+| [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md) | OpenFOAM-/SU2-Preset-Reife, Physik-Benchmarks B1–B3 (AP 6) | **Aktiv** (B1 akzeptiert, B2 vorläufiges PASS mit Vorbehalten, B3 SUBOFF in Überarbeitung) | §10 des Plans (B2 absichern, B3-Diagnose 2D-axialsymmetrisch) | `main` (ap6-Branch am 28.11. vollständig gemergt, Worktree entfernt) · **`BIC_12`** |
 | [`phase4_validierung_benchmarks_und_release.md`](phase4_validierung_benchmarks_und_release.md) | Masterplan Phase 4 (4.1–4.6) | Aktiv (Steuerung) | nach Merge: Showcase neu planen (siehe unten), dann 4.5 Auswertung/Release | — |
 | [`ROADMAP.md`](ROADMAP.md) | Gesamt-Roadmap v2 (Phasen 0–5, Grundsatzentscheidungen E1–E7) | Aktiv (Überblick) | — | — |
 

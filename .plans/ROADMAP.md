@@ -1,6 +1,6 @@
 # Gesamt-Roadmap v2: FluidForge (Plan A)
 
-> **Stand: 28.11.2026 abends** — **Schritt 0 sowie Phasen 1, 2, 3 und 3.5 vollständig abgeschlossen.** In **Phase 4** ist die allgemeine Vascular-Engine `v5` inklusive Projektvorlage fertig (**4.3a + 4.4 ✔**, wartet auf Merge-Freigabe); aktiv sind die Physik-Benchmarks (4.2b/AP 6); der Showcase (4.3b) wird neu geplant.  
+> **Stand: 28.11.2026 abends** — **Schritt 0 sowie Phasen 1, 2, 3 und 3.5 vollständig abgeschlossen.** In **Phase 4** ist die allgemeine Vascular-Engine `v5` inklusive Projektvorlage fertig (**4.3a + 4.4 ✔**, nach `main` gemergt); aktiv sind die Physik-Benchmarks (4.2b/AP 6); der Showcase (4.3b) wird neu geplant.  
 > **Sprache:** Pläne und Diskussionen in `.plans/` bleiben bewusst **auf Deutsch**. Produktcode, Logs, Fehlermeldungen, CSVs, Tests und Nutzer-Doku sind konsequent auf **Englisch**.  
 > **Archiv:** Alle abgeschlossenen Phasen (`1`–`3.5`) sowie ältere Zwischenpläne und v1-Dokumente liegen unter [`.plans/.old/`](.old/).
 
@@ -47,7 +47,7 @@
   │           • Naca0012 0°-Diagnose, OpenFOAM-Konvergenz auf SU2-Niveau       │
   │           • MaxCells3D = 15M, skaleninvariantes Auto-Meshing + y+-Layer    │
   │           • Re-Run aller 4 Physik-Benchmarks auf BIC_12 & Literatur-Check  │
-  │  [✔] 4.3a Allgemeine 3D-Gefäßnetz-Engine v5 (wartet auf Merge-Freigabe)    │
+  │  [✔] 4.3a Allgemeine 3D-Gefäßnetz-Engine v5 (nach main gemergt)            │
   │           → Plan: phase4_3a_vascular_v5_general_3d_engine.md               │
   │           • Direkt allgemein unter FluidForge.Kernels.Vascular/            │
   │           • 3D-Geodäten-BOT + variationelle Elastic-Splines (L-BFGS+ALM)   │
@@ -79,8 +79,8 @@
 | **Schritt 0 & Phasen 1–3.5** | *(archiviert in [`.old/`](.old/))* | **✔ komplett erledigt** (`21.–23.11.2026`) |
 | **Phase 4.1 — Audit & `BIC_09`** | [`phase4_validierung_benchmarks_und_release.md`](phase4_validierung_benchmarks_und_release.md) | **✔ erledigt** (`25.11.2026`) |
 | **Phase 4.2a — `Naca2D` 3-Seed** | *(archiviert in [`.old/phase4_b1_2d_fix_und_naca2d_benchmark.md`](.old/phase4_b1_2d_fix_und_naca2d_benchmark.md))* | **✔ erledigt** (`9/9` Läufe in `results/Naca2D_Benchmark/summary.md`) |
-| **Phase 4.2b — Physik-Benchmarks B1–B3 & Solver-Reife** | **[`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md)** | **▶ AKTIV (AP 6, Branch `feat/phase4-ap6-preset-robustness`):** B1 akzeptiert, B2 vorläufiges PASS, B3 in Überarbeitung |
-| **Phase 4.3a — Allgemeine 3D-Engine (`v5`)** | [`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md) | **✔ abgeschlossen** (Abschlussreview §9.10.5; K1–K10 erfüllt mit dokumentierten Ausnahmen) → **wartet auf Merge-Freigabe** nach `main` (Branch `feat/vascular-v5-general-3d`, enthält lokalen ap6-Merge) |
+| **Phase 4.2b — Physik-Benchmarks B1–B3 & Solver-Reife** | **[`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md)** | **▶ AKTIV (AP 6, seit 28.11. auf `main`):** B1 akzeptiert, B2 vorläufiges PASS, B3 in Überarbeitung |
+| **Phase 4.3a — Allgemeine 3D-Engine (`v5`)** | [`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md) | **✔ abgeschlossen** (Abschlussreview §9.10.5; K1–K10 erfüllt mit dokumentierten Ausnahmen) → **nach `main` gemergt** (28.11., inklusive ap6-Stand) |
 | **Phase 4.3b — Showcase** | *(v3-Plan archiviert: [`.old/phase4_stator_cooling_ring_v3_emergent_vascular.md`](.old/phase4_stator_cooling_ring_v3_emergent_vascular.md))* | **Neu zu planen** (Nutzer-Notiz: realistisches Bauteil mit räumlich verteilten Auslässen + einfaches Vergleichsbauteil) |
 | **Phase 4.4 — Projekt-Preset `_TemplateVascular3D` & Nutzer-Doku** | *(archiviert: [`.old/phase4_5_vascular_routing_core_engine.md`](.old/phase4_5_vascular_routing_core_engine.md))* | **✔ erledigt** in `4.3a` §9.10.3 (Template, `new-project.ps1 -Template Vascular3D`, `docs/vascular-routing.md`, `PlateSpreader1to16` ohne Kernänderung) |
 | **Phase 4.5 — Auswertung, LaTeX-Bericht & Release** | [`phase4_validierung_benchmarks_und_release.md`](phase4_validierung_benchmarks_und_release.md) | **Geplant** (nach Abschluss 4.2–4.4) |

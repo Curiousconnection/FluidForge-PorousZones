@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using FluidForge.Core;
+using FluidForge.Projects.MyVascularProject;
+using FluidForge.Projects.PlateSpreader1to16;
+using Xunit;
+using Xunit.Abstractions;
+using KV = FluidForge.Kernels.Vascular;
+
+namespace FluidForge.Tests
+{
+    /// <summary>
+    /// V.14 / K10 (plan 9.10): the vascular project template <c>_TemplateVascular3D</c> (box 1-to-6 = kernel reference
+    /// domain 2) and the project <c>PlateSpreader1to16</c> created only through <c>new-project.ps1 -Template Vascular3D</c>
+    /// (reference domain 3) run through exactly the same kernel as the test fixtures (bit-identical designs).
+    /// </summary>
+    public sealed class VascularTemplateProjectTests
+    {
+        private const string TemplateFolder = "_TemplateVascular3D";
+        private readonly ITestOutputHelper _output;
+        public VascularTemplateProjectTests(ITestOutputHelper output) => _output = output;
+
+        internal static ProjectConfig LoadProject(string folder, IProjectDefinition definition)
+        {
+            string root = ProjectPaths.ResolveProjectsRoot()!;
+            return JsonConfigLoader.Load(
+                ProjectConfigDto.FromProjectConfig(definition.CreateDefaults()),
+                Path.Combine(root, folder, ProjectPaths.ManifestFileName)).ToProjectConfig();
+        }
+
+        [Theory]
+        [InlineData("project.json")]
+        [InlineData("simulation.json")]
+        [InlineData("solvers/openfoam.json")]
+        [InlineData("MyVascularProjectProject.cs")]
+        [InlineData("MyVascularProjectProblem.cs")]
+        [InlineData("MyVascularProjectGeometryGenerator.cs")]
+        [InlineData("MyVascularProjectGeometryConstraints.cs")]
+        [InlineData("MyVascularProjectFitnessCalculator.cs")]
+        [InlineData("README.md")]
+        public void The_Vascular3D_Template_Is_Complete(string relativeName)
+        {
+            string root = ProjectPaths.ResolveProjectsRoot()!;
+            Assert.True(File.Exists(Path.Combine(root, TemplateFolder, relativeName.Replace('/', Path.DirectorySeparatorChar))));
+        }
+
+        [Fact]
+        public void The_Vascular3D_Template_Is_Commented_Isolated_And_Not_A_Project()
+        {
+            string templateDir = Path.Combine(ProjectPaths.ResolveProjectsRoot()!, TemplateFolder);
+            foreach (string rel in new[] { "project.json", "simulation.json", "solvers/openfoam.json" })
+            {
+                string filePath = Path.Combine(templateDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                string text = File.ReadAllText(filePath);
+                Assert.Contains("//", text);
+                var obj = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
+                string? schemaRel = obj!["$schema"]?.GetValue<string>();
+                Assert.True(File.Exists(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(filePath)!, schemaRel!))), $"{rel}: $schema target missing");
+            }
+            Assert.DoesNotContain(TemplateFolder, ProjectPaths.ListProjectNames(), StringComparer.OrdinalIgnoreCase);
+            Assembly program = typeof(PlateSpreader1to16Project).Assembly;
+            Assert.NotEqual(program, typeof(MyVascularProjectProject).Assembly);
+            Assert.DoesNotContain("MyVascularProject", ProjectRegistry.Discover(program).Names, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("PlateSpreader1to16", ProjectRegistry.Discover(program).Names, StringComparer.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void Template_And_PlateSpreader_Reproduce_The_Kernel_Reference_Domains_Bit_Identically()
+        {
+            ProjectConfig tpl = LoadProject(TemplateFolder, new MyVascularProjectProject());
+            ProjectConfig plate = LoadProject("PlateSpreader1to16", new PlateSpreader1to16Project());
+            var cases = new (string Name, KV.VascularProblemSpec Project, KV.VascularProblemSpec Fixture, IReadOnlyDictionary<string, float> Base, KV.VascularSynthesisOptions Options)[]
+            {
+                ("Box1to6", MyVascularProjectProblem.BuildSpec(tpl), VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), tpl.BaseParameters, MyVascularProjectProblem.ToOptions(tpl.BaseParameters)),
+                ("Plate1to16", PlateSpreader1to16Problem.BuildSpec(plate), VascularGalleryAtlas.CreatePlateSpreader1to16Spec(), plate.BaseParameters, PlateSpreader1to16Problem.ToOptions(plate.BaseParameters))
+            };
+            foreach (var c in cases)
+            {
+                Assert.Equal(VascularGalleryAtlas.ToOptions(c.Base.ToDictionary(kv => kv.Key, kv => kv.Value)), c.Options);
+                KV.VascularNetwork a = KV.VascularEngine.Build(c.Project, c.Options);
+                KV.VascularNetwork b = KV.VascularEngine.Build(c.Fixture, c.Options);
+                Assert.True(a.Quality.IsFeasible, $"{c.Name}: Base design of the project must be feasible");
+                Assert.Equal(b.PredictedPressureDropPa, a.PredictedPressureDropPa);
+                Assert.Equal(b.PredictedFlowImbalanceCv, a.PredictedFlowImbalanceCv);
+                Assert.Equal(b.Graph.Edges.Count, a.Graph.Edges.Count);
+                for (int e = 0; e < a.Graph.Edges.Count; e++)
+                    Assert.True(a.Graph.Edges[e].Points.SequenceEqual(b.Graph.Edges[e].Points), $"{c.Name}: edge {e} differs");
+                _output.WriteLine($"{c.Name}: project == fixture, dP {a.PredictedPressureDropPa:0.0} Pa, Cv {a.PredictedFlowImbalanceCv:0.000}");
+            }
+        }
+
+        [Fact]
+        public void Gate_Margins_Become_PreSolve_Constraints_And_Missing_Metrics_Fail()
+        {
+            ProjectConfig plate = LoadProject("PlateSpreader1to16", new PlateSpreader1to16Project());
+            KV.VascularNetwork net = KV.VascularEngine.Build(PlateSpreader1to16Problem.BuildSpec(plate), PlateSpreader1to16Problem.ToOptions(plate.BaseParameters));
+            var record = new ModelRecord();
+            foreach (KV.VascularGateResult g in net.Quality.Gates)
+                record.PassiveParameters[PlateSpreader1to16GeometryGenerator.GateMetricName(g.Name)] = g.NormalizedMargin;
+            var constraints = new PlateSpreader1to16GeometryConstraints().EvaluateGeometryConstraints(record, plate);
+            Assert.Equal(KV.VascularQualityEvaluator.HardGateNames.Count, constraints.Count);
+            Assert.All(constraints, c => Assert.True(c.IsPreSolve && c.IsSatisfied, c.Name));
+            record.PassiveParameters.Remove(PlateSpreader1to16GeometryGenerator.GateMetricName("SliverGap"));
+            Assert.Contains(new PlateSpreader1to16GeometryConstraints().EvaluateGeometryConstraints(record, plate), c => !c.IsSatisfied);
+        }
+
+        /// <summary>Opt-in (<c>RUN_VASCULAR_PROJECT_ATLAS=1</c>, <c>VASCULAR_PROJECT_ATLAS_N</c>): Halton feasibility atlas through
+        /// the real project adapters and their own <c>project.json</c> bounds.</summary>
+        [Fact]
+        [Trait("Category", "AtlasV5")]
+        public void RunProjectAtlas()
+        {
+            if (Environment.GetEnvironmentVariable("RUN_VASCULAR_PROJECT_ATLAS") != "1")
+            {
+                _output.WriteLine("Skipped: set RUN_VASCULAR_PROJECT_ATLAS=1.");
+                return;
+            }
+            int n = int.TryParse(Environment.GetEnvironmentVariable("VASCULAR_PROJECT_ATLAS_N"), out int nv) ? nv : 200;
+            ProjectConfig tpl = LoadProject(TemplateFolder, new MyVascularProjectProject());
+            ProjectConfig plate = LoadProject("PlateSpreader1to16", new PlateSpreader1to16Project());
+            var projects = new (string Name, ProjectConfig Config, Func<ProjectConfig, KV.VascularProblemSpec> Spec, Func<IReadOnlyDictionary<string, float>, KV.VascularSynthesisOptions> Opt)[]
+            {
+                ("_TemplateVascular3D", tpl, MyVascularProjectProblem.BuildSpec, MyVascularProjectProblem.ToOptions),
+                ("PlateSpreader1to16", plate, PlateSpreader1to16Problem.BuildSpec, PlateSpreader1to16Problem.ToOptions)
+            };
+            foreach (var p in projects)
+            {
+                var axes = p.Config.ParameterBounds.Select(kv => (kv.Key, kv.Value.Min, kv.Value.Max, p.Config.BaseParameters[kv.Key])).ToArray();
+                var samples = VascularGalleryAtlas.BuildSamples(axes, n).Where(s => s.Set == "Halton").ToList();
+                KV.VascularProblemSpec spec = p.Spec(p.Config);
+                var feasible = new bool[samples.Count]; var dp = new float[samples.Count]; var cv = new float[samples.Count];
+                System.Threading.Tasks.Parallel.For(0, samples.Count, i =>
+                {
+                    KV.VascularNetwork net = KV.VascularEngine.Build(spec, p.Opt(samples[i].Params));
+                    feasible[i] = net.Quality.IsFeasible; dp[i] = net.PredictedPressureDropPa; cv[i] = net.PredictedFlowImbalanceCv;
+                });
+                int ok = feasible.Count(f => f);
+                _output.WriteLine($"PROJECT_ATLAS {p.Name}: N={samples.Count} feasible {100.0 * ok / samples.Count:0.00} % " +
+                    $"mean dP {Enumerable.Range(0, dp.Length).Where(i => feasible[i]).Average(i => dp[i]):0} Pa mean Cv {Enumerable.Range(0, cv.Length).Where(i => feasible[i]).Average(i => cv[i]):0.000}");
+            }
+        }
+    }
+}

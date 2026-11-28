@@ -198,8 +198,46 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
             }
         }
 
+        /// <summary>
+        /// Adds the localized smooth-blend fillet at junction <paramref name="node"/>. For the shell the local blend is
+        /// additionally united with the local FLUID blend dilated by the minimum incident wall thickness, so the shell always
+        /// contains fluid + wall at junctions: the two closings use different fillet radii and the same capped mask radius
+        /// (0.45 x distance to non-incident edges), and near such a cap the fluid fillet could reach the mask surface where the
+        /// shell has no fillet (one-voxel wall breach, legacy fuzz seed 18 after the plan 9.10 pre-balancing change).
+        /// </summary>
         private static void ApplySmoothJunctionBlend(
             Voxels voxTotal,
+            VascularGraphNode node,
+            IReadOnlyList<VascularGraphEdge> incidentEdges,
+            IReadOnlyList<VascularGraphEdge> allEdges,
+            IReadOnlyDictionary<int, VascularGraphNode> nodesById,
+            VascularProblemSpec problem,
+            VascularVoxelBuildOptions options)
+        {
+            using Voxels? local = BuildLocalJunctionBlend(node, incidentEdges, allEdges, nodesById, problem, options);
+            if (options.IncludeWallOffset)
+            {
+                float rFluidMin = float.PositiveInfinity;
+                foreach (VascularGraphEdge edge in incidentEdges)
+                {
+                    float r = GetEndpointRadius(edge, edge.StartNodeId == node.Id);
+                    if (r > 0f && float.IsFinite(r)) rFluidMin = MathF.Min(rFluidMin, r);
+                }
+                using Voxels? fluidLocal = float.IsFinite(rFluidMin)
+                    ? BuildLocalJunctionBlend(node, incidentEdges, allEdges, nodesById, problem, options with { IncludeWallOffset = false })
+                    : null;
+                if (fluidLocal != null)
+                {
+                    float wallMin = problem.EvaluateWallThickness(rFluidMin);
+                    if (wallMin > 0f) fluidLocal.Offset(wallMin);
+                    voxTotal.BoolAdd(fluidLocal);
+                }
+            }
+            if (local != null)
+                voxTotal.BoolAdd(local);
+        }
+
+        private static Voxels? BuildLocalJunctionBlend(
             VascularGraphNode node,
             IReadOnlyList<VascularGraphEdge> incidentEdges,
             IReadOnlyList<VascularGraphEdge> allEdges,
@@ -231,7 +269,7 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
             }
 
             if (!float.IsFinite(rMin) || rMin <= 0f || rMax <= 0f || outgoingDirs.Count < 2)
-                return;
+                return null;
 
             float minAngleDeg = 180f;
             for (int i = 0; i < outgoingDirs.Count; i++)
@@ -254,7 +292,7 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
             float rFillet = rFilletBase * angleScale;
 
             if (rFillet <= 0.1f)
-                return;
+                return null;
 
             float rMask = MathF.Max(2.0f * rMax + 0.5f * rFillet, VascularQualityEvaluator.JunctionBlendRadiusMm(rFluidMax, rFluidMin, (problem.Limits ?? VascularHardLimits.Default).MinUnbundledGapMm));
 
@@ -263,11 +301,11 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
                 rMask = MathF.Min(rMask, 0.45f * minDistNonIncident);
 
             if (rMask <= rMin * 0.5f)
-                return;
+                return null;
 
             float stubLen = rMask + rFillet + 1.5f;
 
-            using Voxels voxLocal = new();
+            Voxels voxLocal = new();
 
             // Sweep only the local stubs up to stubLen from node v
             foreach (VascularGraphEdge edge in incidentEdges)
@@ -319,7 +357,7 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
             using Voxels voxMask = new(maskLattice);
             voxLocal.BoolIntersect(voxMask);
 
-            voxTotal.BoolAdd(voxLocal);
+            return voxLocal;
         }
 
         private static float ComputeInscribedSeamCoreRadius(

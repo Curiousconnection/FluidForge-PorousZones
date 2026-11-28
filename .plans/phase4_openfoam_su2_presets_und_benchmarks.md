@@ -306,3 +306,32 @@ Ein vollständiger Pipeline-Neulauf (≈ 1,7 h bei 18 Kernen) passte nicht mehr 
 
 **Server-Artefakte (BIC_12):** `~/Documents/FluidForge_ap6_diag/{b1,b1m,b3b}` (SU2-Diagnose, Historien), `~/Documents/FluidForge_ap6/{b2matrix,results}`, `~/Documents/FluidForge_ap6b/results/BenchmarkSuboffOpenFoam`. Lokale Skripte/Daten: `docs/report/scripts/ab_naca/{run_diag_b1*.py,eval_diag_b1.py}`, `docs/report/data/diag_b1/`.
 
+
+### 10.9 B2/B3-Überarbeitung — Standortbestimmung 28.11.2026 ~22:15 (nur Minuten-Diagnosen, `BIC_12:~/Documents/FluidForge_b3`; Skripte `docs/report/scripts/b3_axi/`)
+
+**B3-Sollwert jetzt an der Primärquelle verifiziert.** Liu & Huang 1998 (CRDKNSWC/HD-1298-11, DTIC ADA359226, Scan auf archive.org), Table 14: nackter Rumpf **87,40 N bei 5,92 kn**, Restwiderstand **C_R = 0,00030**, Stolperdrähte bei 5 % Länge. Mit S = 5,988 m², ρ = 998,2 → **C_T = 0,00315** (Wassertemperatur/Re nicht angegeben; Re = 1,2–1,32·10⁷ je nach ν). Gegenprobe C_F + C_R: Schoenherr 0,00285 + 0,00030 = 0,00315; ITTC-57 0,00321. Hülle (Groves-Polynome), Normierung (S_Netz = 0,05988 m²) und STL (Frontfläche −0,07 %) geprüft: in Ordnung. Cf-Messunsicherheit im Windkanal ±0,0002.
+
+**B3a-Ursache gefunden (Code-Fehler, allgemein):** `OpenFoamCaseGenerator` berechnet die Anströmturbulenz auch für `External3D` mit der Innenströmungsformel (Tu = 5 %, l = 0,07·L). Für SUBOFF: k = 0,0349, ω = 11,2 → **ν_t/ν ≈ 28.000** in der Anströmung. Gegentest auf dem **identischen 1,39-Mio.-Netz**, nur Freistrom Tu = 0,2 %, ν_t/ν = 1:
+
+| B3a (3D, y+ ≈ 32) | C_T | C_D,p | C_D,v |
+| :--- | ---: | ---: | ---: |
+| R3 (Tu 5 %, ν_t/ν 28.000) | 0,00410 (+30 %) | 0,00084 | 0,00326 |
+| **Freistrom korrigiert** (It. 327, eingefroren; manuell gestoppt) | **0,00320 (+1,5 %)** | 0,00032 | 0,00288 |
+
+**2D-achsensymmetrisch, SST, y+ < 2, RO = 10 L** (SU2 `AXISYMMETRIC` bis rms[P] = −11; OpenFOAM-Wedge, Solver-Toleranz 1e-13):
+
+| Fall | 13k | 51k | 193k | Befund |
+| :--- | ---: | ---: | ---: | :--- |
+| SU2 `VAN_ALBADA_EDGE` | 0,00306 | 0,00303 | 0,00306 | netzunabhängig (±0,5 %), C_D,p 0,00021 / C_D,v 0,00285 |
+| SU2 `VENKAT 0.05` | 0,00300 | 0,00276 | – | C_D,p 0,00026 → **−0,00004** (unphysikalisch, gleicher Effekt wie B1) |
+| SU2 `VENKAT 0.5` | – | 0,00282 | – | C_D,p 0,00002 |
+| SU2 VA + `MUSCL_TURB = YES` / + Freistrom 5 %, ν_t/ν 10 | – | 0,00303 / 0,00303 | – | kein Einfluss |
+| OpenFOAM-Wedge | 0,00303 | 0,00300 (It. 2012, läuft noch) | – | unabhängiger Code bestätigt |
+
+→ **SST-Grenzwert C_T ≈ 0,00300–0,00306, d. h. −3 bis −5 % zu 0,00315** (Modell + Stolperdraht + Re-Unsicherheit). Die +1,5 % von B3a-3D sind daher teilweise **Fehlerkompensation** (Wandfunktions-Reibung +1 bis +6 %, Netz).
+
+**B3b-Ursache eingegrenzt:** Reibung 3D (0,00280) = 2D (0,00281). Der Druckwiderstand 3D liegt mit 0,00064 (aus Cp(x)) um 0,00036 über 2D: ⅓ entsteht am Bug (x/L 0,04–0,2), ⅔ am Heck (0,78–0,93; Cp 0,007–0,008 zu niedrig). Keine Ablösung. Verdächtige (noch nicht getestet): Prismen-Wachstum 1,28 (2D-Preset: 1,15), Abdeckung nur 1,0·δ, Tet-Außenzone, `VENKAT 0.05`. Hinweis: die frühere Aussage „kein Limiter-Effekt" (§10.6) beruhte auf 150–250 It. ohne Konvergenz und ist nicht belastbar.
+
+**B2a (Definition geklärt, sekundär belegt):** Crawford et al. 2007 (QUB) beschreiben Itos Methode: K enthält die Reibung auf der Bogenmittellinie (Δp_BT = Δp_B + Δp_BE). Ito-Formel (R/r = 3, Re = 10⁵): K = 0,227 **inkl.** Reibung → zur Differenzmethode gehört 0,227 − 0,042 = **0,185**; CFD 0,181 = **−2 %**. Idelchik: ζ = ζ_loc + ζ_fr, ζ_loc **ohne** Reibung, aber **mit k_Re** (11,5/Re^0,19 ≈ 1,29 nach Modelica-Wiedergabe) → ζ_loc ≈ **0,22**, nicht 0,171; CFD −18 %. **Das alte Band „0,171–0,185" war am unteren Ende falsch** (k_Re vergessen); korrekt 0,185–0,22. 0,181 liegt knapp darunter: PASS nur gegen Ito (Messkorrelation, ±2 %), **nicht** gegen Idelchik. Originale (Ito, Idelchik) nicht eingesehen.
+
+**Kalibrierungsmodus (Vorbefund, kein Umbau jetzt):** `MeshCalibration` nutzt feste Stufen 2,00 … 0,50 (÷√2 weiter) und die Numerik des *gewählten* Presets (StandardRans). Die Stufen sind nicht an den Faktor von `VerificationFine` (0,5 / 0,8 / 1,0 je Domäne) gekoppelt. Für „feinste Stufe = VerificationFine" wird ein kleiner Umbau nötig (Referenzstufe aus dem Preset inkl. Numerik, Leiter nach oben gröber, pro Domäne); Detailplan nach Abschluss der Presets.

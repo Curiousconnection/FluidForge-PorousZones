@@ -33,18 +33,8 @@ namespace FluidForge.Tests
 
         private static readonly int[] Primes = { 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41 };
 
-        private static readonly (string Name, float Min, float Max, float Base)[] BoxAxesCircular =
-        {
-            ("BranchingAlpha",       0.22f, 0.95f, 0.68f),
-            ("TargetBranchAngleDeg", 20.0f, 110.0f, 75.0f),
-            ("MinBendRadiusRatio",   1.35f, 2.60f, 1.70f),
-            ("PathBalanceWeight",    0.00f, 1.00f, 0.25f),
-            ("MurrayExponent",       2.00f, 3.20f, 2.35f),
-            ("BaseChannelScale",     0.85f, 1.22f, 1.00f),
-            ("ObstacleOverpassBias", -0.40f, 1.00f, 0.60f),
-            ("HydraulicBalanceGain", 0.00f, 1.00f, 0.55f),
-            ("ResidualThroatTilt",   -0.30f, 0.30f, 0.00f)
-        };
+        // Box1to6 search box: single definition shared with the gallery atlas (see VascularGalleryAtlas.BoxAxes).
+        private static readonly (string Name, float Min, float Max, float Base)[] BoxAxesCircular = VascularGalleryAtlas.BoxAxes;
 
         private static readonly (string Name, float Min, float Max, float Base)[] BoxAxesTeardrop =
             BoxAxesCircular.Concat(new[] { ("CrossSectionAspect", 0.80f, 1.25f, 1.00f) }).ToArray();

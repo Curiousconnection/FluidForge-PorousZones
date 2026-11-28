@@ -1,7 +1,9 @@
 # Phase 4.4 (ehem. 4.5): Generalisierte Emergente Gefäßnetz-Engine (`FluidForge.Kernels.Vascular`) & `_TemplateVascular3D`
 
-> **Status (aktualisiert 27.11.2026):** **Aktualisiert nach `v5`-Architekturentscheidung!** Der allgemeine Kern (`src/FluidForge/Kernels/Vascular/` + `VascularVoxelBuilder.cs`) und das `StatorCoolingRing`-Dogfooding entstehen jetzt **direkt von Tag 1 an** in [`AP 4.3a-v5` (`phase4_3a_vascular_v5_general_3d_engine.md`)](phase4_3a_vascular_v5_general_3d_engine.md) (Compiler-erzwungene Problemunabhängigkeit!). **`AP 4.4` konzentriert sich danach schlank auf die Projekt-Vorlage `_TemplateVascular3D` (auf Basis von `BoxCoolingManifold1to6`), `scripts/new-project.ps1 -Template Vascular3D`, `docs/vascular-routing.md` und optionales `vascular.json`.**  
-> **Folgepaket Weg B:** Das biologische Physarum-Flussnetzwerk (umschaltbar per `IVascularTopologySynthesizer`) folgt in [`phase4_6_vascular_physarum_weg_b.md`](phase4_6_vascular_physarum_weg_b.md).  
+> **ARCHIVIERT (28.11.2026) — erledigt:** Kern und Stator-Dogfooding entstanden direkt in `v5`; `_TemplateVascular3D`, `new-project.ps1 -Template Vascular3D`, `docs/vascular-routing.md` und das zweite Bauteil `PlateSpreader1to16` ohne Kernänderung wurden in V.14 umgesetzt ([`../phase4_3a_vascular_v5_general_3d_engine.md`](../phase4_3a_vascular_v5_general_3d_engine.md) §9.10.3). Verworfen: optionales `vascular.json` (Zero-Code-JSON) und Rippen-/Stützen-Builder (`EnableInterTubeRibs = false` ist Default, stützenfrei druckbar).
+
+> **Status (aktualisiert 27.11.2026):** **Aktualisiert nach `v5`-Architekturentscheidung!** Der allgemeine Kern (`src/FluidForge/Kernels/Vascular/` + `VascularVoxelBuilder.cs`) und das `StatorCoolingRing`-Dogfooding entstehen jetzt **direkt von Tag 1 an** in [`AP 4.3a-v5` (`phase4_3a_vascular_v5_general_3d_engine.md`)](../phase4_3a_vascular_v5_general_3d_engine.md) (Compiler-erzwungene Problemunabhängigkeit!). **`AP 4.4` konzentriert sich danach schlank auf die Projekt-Vorlage `_TemplateVascular3D` (auf Basis von `BoxCoolingManifold1to6`), `scripts/new-project.ps1 -Template Vascular3D`, `docs/vascular-routing.md` und optionales `vascular.json`.**  
+> **Folgepaket Weg B:** Das biologische Physarum-Flussnetzwerk (umschaltbar per `IVascularTopologySynthesizer`) folgt in [`phase4_6_vascular_physarum_weg_b.md`](../phase4_6_vascular_physarum_weg_b.md).  
 > **Architektur-Leitplanke:** **`src/FluidForge/Core/` bleibt strikt physik- und geometrieneutral!** Die generalisierte Engine lebt sauber schichtgetrennt unter `src/FluidForge/Kernels/Vascular/` (reines C#, 0 native Abhängigkeiten) und `src/FluidForge/Kernels/PicoGk/InternalFlow/` (PicoGK-/ShapeKernel-Voxel-Brücke), flankiert von einer neuen Projektvorlage `src/projects/_TemplateVascular3D/` inkl. `new-project.ps1`-Option.
 
 ---
@@ -54,7 +56,7 @@ Aktuell steckt die gesamte vaskuläre Routing-Logik projektspezifisch in `Stator
 
 ## 3. Kernfunktionen & Generalisierungen (von gekürter `StatorCoolingRing`-Showcase-Version → universell)
 
-> **Hinweis:** Die allgemeine 3D-Solver-Implementierung (`v5`: 3D-Geodäten-BOT + variationelle Elastic-Splines aus [`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md)) entsteht bereits direkt unter `src/FluidForge/Kernels/Vascular/` (inkl. `StatorCoolingRing`-Dogfooding und `BoxCoolingManifold1to6`-Referenz). In `AP 4.4` wird darauf aufbauend das fertige Template `_TemplateVascular3D`, `new-project.ps1 -Template Vascular3D` und die englische Nutzer-Doku verpackt.
+> **Hinweis:** Die allgemeine 3D-Solver-Implementierung (`v5`: 3D-Geodäten-BOT + variationelle Elastic-Splines aus [`phase4_3a_vascular_v5_general_3d_engine.md`](../phase4_3a_vascular_v5_general_3d_engine.md)) entsteht bereits direkt unter `src/FluidForge/Kernels/Vascular/` (inkl. `StatorCoolingRing`-Dogfooding und `BoxCoolingManifold1to6`-Referenz). In `AP 4.4` wird darauf aufbauend das fertige Template `_TemplateVascular3D`, `new-project.ps1 -Template Vascular3D` und die englische Nutzer-Doku verpackt.
 
 | Baustein aus `StatorCoolingRing` (Showcase-Gewinner) | Generalisierung in `FluidForge.Kernels.Vascular` |
 |---|---|

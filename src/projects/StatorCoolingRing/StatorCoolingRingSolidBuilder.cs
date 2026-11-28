@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using FluidForge.Core;
 using FluidForge.Kernels.PicoGk;
+using FluidForge.Kernels.PicoGk.InternalFlow;
 using Leap71.ShapeKernel;
 using PicoGK;
 
@@ -368,9 +369,11 @@ namespace FluidForge.Projects.StatorCoolingRing
         {
             using Mesh mesh = new(vox);
             IReadOnlyList<StlTriangle> rawTris = PicoGkMeshMetrics.ToTriangles(mesh);
-            List<StlTriangle> cleanTris = rawTris
-                .Where(t => t.A != t.B && t.B != t.C && t.C != t.A)
-                .ToList();
+            // Degenerate needle triangles and closed marching-cubes dust (< 1 mm³, plan 9.8 item 4) are dropped.
+            List<StlTriangle> cleanTris = StlComponentFilter.RemoveDust(
+                rawTris.Where(t => t.A != t.B && t.B != t.C && t.C != t.A).ToList(),
+                StlComponentFilter.DefaultMinComponentVolumeMm3,
+                out _);
 
             if (cleanTris.Count == 0)
                 return 0f;

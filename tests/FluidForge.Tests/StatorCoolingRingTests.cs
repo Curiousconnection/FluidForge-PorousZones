@@ -901,6 +901,26 @@ namespace FluidForge.Tests
         }
 
         [Fact]
+        public void SplitRay_Never_Rests_On_An_Outlet_And_Is_Identity_Between_Outlets()
+        {
+            IReadOnlyList<float> outlets = StatorCoolingRingVascularEngine.GetOutletAnglesDeg();
+            const float pitch = 65.0f, halfWidth = 6.5f;
+            float w = MathF.Asin((halfWidth + 1.5f) / pitch) * 180.0f / MathF.PI;
+            static float Wrap(float a) => ((a + 540.0f) % 360.0f + 360.0f) % 360.0f - 180.0f;
+            int identityCount = 0;
+            for (float u = -90.0f; u <= 90.0f; u += 0.05f)
+            {
+                float r = StatorCoolingRingVascularEngine.ResolveSplitRayAngleDeg(u, outlets, pitch, halfWidth);
+                foreach (float phi in outlets)
+                    Assert.True(MathF.Abs(Wrap(r - phi)) >= w - 1e-3f, $"requested {u:F2} deg resolved to {r:F2} deg, inside the window of outlet {phi} deg");
+                bool nearOutlet = outlets.Any(phi => MathF.Abs(Wrap(u - phi)) < w);
+                if (!nearOutlet) { Assert.Equal(u, r, 3); identityCount++; }
+                else Assert.True(MathF.Abs(Wrap(r - u)) <= w + 1e-3f, "the ray is only pushed to the window edge, never further");
+            }
+            Assert.True(identityCount > 1000, "most of the range must stay a plain identity mapping");
+        }
+
+        [Fact]
         public void DirectShortPaths_Has_No_Detours_Or_ZSpikes()
         {
             ProjectConfig project = LoadProjectConfig();

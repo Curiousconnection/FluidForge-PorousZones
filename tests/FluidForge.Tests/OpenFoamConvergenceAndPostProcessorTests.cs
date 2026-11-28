@@ -77,6 +77,76 @@ namespace FluidForge.Tests
             Assert.False(intVerdictBad.Converged);
         }
 
+        private static OpenFoamPostProcessResult ExternalPostWithDriftingPressureDrop() => new(
+            Metrics: new Dictionary<string, float> { ["Drag"] = 0.25f, ["Lift"] = 0.1f, ["PressureDrop"] = 300f },
+            MonitoredSeries: new Dictionary<string, IReadOnlyList<float>>
+            {
+                ["Drag"] = Enumerable.Repeat(0.25f, 30).ToArray(),
+                ["Lift"] = Enumerable.Repeat(0.1f, 30).ToArray(),
+                ["PressureDrop"] = Enumerable.Range(1, 30).Select(i => (float)i * 10f).ToArray()
+            },
+            YPlusMed: 4f,
+            YPlusP95: 5f,
+            YPlusMax: 6f,
+            MassBalanceErrorPercent: null,
+            FlowImbalancePercent: null,
+            InletSpeedMs: 1.5f,
+            HasNonFiniteValues: false);
+
+        [Fact]
+        public void ConvergenceJudge_Ignores_PressureDrop_In_External3D_Even_When_Listed_In_ResultMetrics()
+        {
+            var opts = new OpenFoamOptions
+            {
+                DomainMode = "External3D",
+                ResultMetrics = new Dictionary<string, string>
+                {
+                    ["Drag"] = "Drag",
+                    ["Lift"] = "Lift",
+                    ["PressureDrop"] = "PressureDrop" // leftover default merged into a project's {Drag, Lift}
+                }
+            };
+
+            OpenFoamConvergenceVerdict verdict = OpenFoamConvergenceJudge.Judge(
+                "Time = 300\nSIMPLE solution converged in 300 iterations\n", ExternalPostWithDriftingPressureDrop(), opts);
+
+            Assert.True(verdict.Converged, verdict.Summary);
+            Assert.False(verdict.HasMonotonicDrift);
+            Assert.DoesNotContain("PressureDrop", verdict.DriftingMetrics ?? Array.Empty<string>());
+        }
+
+        [Fact]
+        public void ConvergenceJudge_PressureDrop_Only_ResultMetrics_In_External3D_Falls_Back_Without_PressureDrop()
+        {
+            var opts = new OpenFoamOptions
+            {
+                DomainMode = "External3D",
+                ResultMetrics = new Dictionary<string, string> { ["PressureDrop"] = "PressureDrop" }
+            };
+
+            OpenFoamConvergenceVerdict verdict = OpenFoamConvergenceJudge.Judge(
+                "Time = 300\nSIMPLE solution converged in 300 iterations\n", ExternalPostWithDriftingPressureDrop(), opts);
+
+            Assert.True(verdict.Converged, verdict.Summary);
+            Assert.False(verdict.HasMonotonicDrift);
+        }
+
+        [Fact]
+        public void ConvergenceJudge_Still_Judges_PressureDrop_Drift_In_Internal3D()
+        {
+            var opts = new OpenFoamOptions
+            {
+                DomainMode = "Internal3D",
+                ResultMetrics = new Dictionary<string, string> { ["PressureDrop"] = "PressureDrop" }
+            };
+
+            OpenFoamConvergenceVerdict verdict = OpenFoamConvergenceJudge.Judge(
+                "Time = 300\nSIMPLE solution converged in 300 iterations\n", ExternalPostWithDriftingPressureDrop(), opts);
+
+            Assert.False(verdict.Converged);
+            Assert.Contains("PressureDrop", verdict.DriftingMetrics ?? Array.Empty<string>());
+        }
+
         [Fact]
         public void ConvergenceJudge_Fails_When_Configured_ResultMetrics_Series_Is_Missing()
         {

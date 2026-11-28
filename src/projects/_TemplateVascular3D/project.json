@@ -1,0 +1,38 @@
+{
+  // MyVascularProject -- Project Settings (Single Source of Truth). See docs/vascular-routing.md and docs/creating-a-project.md
+  "$schema": "../../../schemas/project.schema.json",
+  // Vascular DNA (all continuous, read by MyVascularProjectProblem.ToOptions). Narrow a bound only where the build space
+  // cannot route it (here: thick trunks next to the 7 mm pillars, MurrayExponent >= 2.3 and BaseChannelScale <= 1.12).
+  "BaseParameters": {
+    "BranchingAlpha": 0.68,
+    "TargetBranchAngleDeg": 75.0,
+    "MinBendRadiusRatio": 1.70,
+    "PathBalanceWeight": 0.25,
+    "MurrayExponent": 2.35,
+    "BaseChannelScale": 1.00,
+    "ObstacleOverpassBias": 0.60,
+    "HydraulicBalanceGain": 0.55,
+    "ResidualThroatTilt": 0.00
+  },
+  "ParameterBounds": {
+    "BranchingAlpha":       { "Min": 0.22,  "Max": 0.95 },
+    "TargetBranchAngleDeg": { "Min": 20.0,  "Max": 110.0 },
+    "MinBendRadiusRatio":   { "Min": 1.35,  "Max": 2.60 },
+    "PathBalanceWeight":    { "Min": 0.00,  "Max": 1.00 },
+    "MurrayExponent":       { "Min": 2.30,  "Max": 3.20 },
+    "BaseChannelScale":     { "Min": 0.85,  "Max": 1.12 },
+    "ObstacleOverpassBias": { "Min": -0.40, "Max": 1.00 },
+    "HydraulicBalanceGain": { "Min": 0.00,  "Max": 1.00 },
+    "ResidualThroatTilt":   { "Min": -0.30, "Max": 0.30 }
+  },
+  // CrossSectionProfile: 1 = circular (FDM default), 0 = 45 deg teardrop (self-supporting, metal LPBF)
+  // AdditivePreBalancing: 1 = additive radius pre-balancing (default), 0 = former rebuild of the terminal radius profiles
+  "OptimizationTargets": {
+    "CrossSectionProfile": 1.0,
+    "CrossSectionAspect": 1.0,
+    "WallThicknessMm": 2.0,
+    "ExportPrintableSolid": 1.0,
+    "AdditivePreBalancing": 1.0
+  },
+  "DimensionalParameters": []
+}

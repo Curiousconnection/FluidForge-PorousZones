@@ -251,7 +251,7 @@ namespace FluidForge.Core
                 name: "External2D:VerificationFine",
                 domain: "External2D",
                 accuracy: "VerificationFine",
-                description: "High-accuracy 2D RANS (NASA-TMR aligned) with manual fine 0.5x mesh, calibration & verification off, y+ ~ 0.8, BL growth 1.15, SlopeLimiterFlow VENKATAKRISHNAN (VenkatLimiterCoeff 0.5), SA nu_tilde/nu=3, 10k iters (Cauchy 5e-6 / floor 2e-6), AutoStop off.",
+                description: "High-accuracy 2D RANS (NASA-TMR aligned) with manual fine 0.5x mesh, calibration & verification off, y+ ~ 0.8, BL growth 1.15, SlopeLimiterFlow VAN_ALBADA_EDGE (parameter-free; VenkatLimiterCoeff 0.5), SA nu_tilde/nu=3, 10k iters (Cauchy 5e-6 / floor 2e-6), AutoStop off.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -282,8 +282,9 @@ namespace FluidForge.Core
                     {
                         ["Dimensions"] = 2,
                         ["AutoRestartOnDrift"] = true,
+                        ["PlateauChunkIterations"] = 1000,
                         ["TargetYPlus"] = 0.8f,
-                        ["SlopeLimiterFlow"] = "VENKATAKRISHNAN",
+                        ["SlopeLimiterFlow"] = "VAN_ALBADA_EDGE",
                         ["VenkatLimiterCoeff"] = 0.5f,
                         ["FreestreamNuFactor"] = 3.0f
                     },
@@ -464,6 +465,7 @@ namespace FluidForge.Core
                     {
                         ["Dimensions"] = 3,
                         ["AutoRestartOnDrift"] = true,
+                        ["PlateauChunkIterations"] = 1000,
                         ["TargetYPlus"] = 1.0f
                     },
                     ["solvers/gmsh.json"] = new JsonObject

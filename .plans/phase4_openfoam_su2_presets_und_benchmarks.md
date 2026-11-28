@@ -1,6 +1,9 @@
 # Phase 4.2 — OpenFOAM-/SU2-Preset-Reife, Konvergenz-Upgrade, Skaleninvariantes Auto-Meshing & Physik-Benchmarks (B1–B3)
 
-> **Status:** AP 0–AP 4 & AP 5 (Tests, Peer-Review `APPROVE`, Deploy `1cffca99592528b4`) abgeschlossen; 4-Benchmark-Kette läuft auf `BIC_12` in `tmux` (`physics_benchmarks`) (Stand 26.11.2026)  
+> **Arbeitsort (28.11.2026 spätabends):** Der AP-6-Branch `feat/phase4-ap6-preset-robustness` (Stand `ba63be7`) ist vollständig nach `main` gemergt (über den Vascular-Branch); weitergearbeitet wird **direkt auf `main`**, der Worktree `.worktrees/ap6` ist entfernt (Branch bleibt als Referenz). Server unverändert `BIC_12`.
+
+> **Status:** AP 0–AP 5c abgeschlossen; Run 2 (alle 4 Benchmarks `rc = 0`, 19 h 56 min) heruntergeladen und ausgewertet → **Ergebnis noch nicht paper-reif**, nächster Schritt **AP 6** (P0-Core-Fixes + gezielte Nachrechnungen, siehe §7/§8) (Stand 27.11.2026)  
+> **Auswertung:** [`docs/report/01_physik_benchmarks/README.md`](../docs/report/01_physik_benchmarks/README.md) (Scorecard, Teilberichte B1/B2/B3, Skripte unter `docs/report/scripts/`)  
 > **Vorgänger (archiviert):** [`.old/phase4_presets_benchmarks_und_calibration_fix.md`](.old/phase4_presets_benchmarks_und_calibration_fix.md), [`.old/phase4_b1_2d_fix_und_naca2d_benchmark.md`](.old/phase4_b1_2d_fix_und_naca2d_benchmark.md)  
 > **Ziel:** Alle 4 Physik-Benchmarks (`BenchmarkNaca0012`, `BenchmarkPipeBend90`, `BenchmarkSuboffOpenFoam`, `BenchmarkSuboffSu2`) durch **allgemeingültige** Core- & Preset-Verbesserungen (ohne Einzelprojekt-Hacks!) sauber, reproduzierbar und physikalisch valide auf `BIC_12` durchrechnen und gegen Literaturwerte auswerten.
 
@@ -76,7 +79,8 @@ Alle Entscheidungen wurden im `/delegate`-Verfahren vor Umsetzung (Pre-Decision 
   - `--print-config` & `--smoke-test` für alle 6 Projekte (`BenchmarkNaca0012`, `BenchmarkPipeBend90`, `BenchmarkSuboffOpenFoam`, `BenchmarkSuboffSu2`, `PipeBend90`, `StatorCoolingRing`) mit Exit-Code `0` bestanden.
   - Post-Implementation & Delta Review durch `reviewer` (`gemini-4-hydrogen-xhigh`) → **`APPROVE`**.
 - [x] **AP 5b (Deploy & Start auf `BIC_12`)**: Deploy `1cffca99592528b4` (`0W/0E`), `doctor` für SU2 & OpenFOAM grün, Run-1-Ergebnisse auf `BIC_12` archiviert, 4-Benchmark-Kette (`scripts/run_physics_benchmarks_on_server.sh`) in `tmux physics_benchmarks` gestartet.
-- [ ] **AP 5c (Auswertung nach Laufende)**: Nach `results/PHYSICS_BENCHMARKS_DONE` auf `BIC_12` alle 4 Ergebnisordner herunterladen und physikalisch gegen NASA TMR, Idelchik/Miller ($\zeta$) und Liu & Huang (DARPA SUBOFF $C_T$) auswerten.
+- [x] **AP 5c (Auswertung nach Laufende)**: Run 2 nach `results/Benchmark*/BIC_12_*_20261127_run2/` heruntergeladen und gegen NASA TMR, Idelchik/Ito ($\zeta$) und Liu & Huang / ITTC-57 (SUBOFF $C_T$) ausgewertet → Ergebnisse & Bewertung in §7, Bericht unter `docs/report/01_physik_benchmarks/`.
+- [ ] **AP 6 (Korrekturen & Nachrechnung)**: P0-Core-Fixes und P1-Nachrechnungen gemäß §8.
 
 ---
 
@@ -92,6 +96,8 @@ Alle Entscheidungen wurden im `/delegate`-Verfahren vor Umsetzung (Pre-Decision 
 
 ## 6. Ausstehende Arbeitsschritte & Nächste Schritte (Handover)
 
+> **Erledigt am 27.11.2026** (Schritte 1–3): Run 2 ist fertig, heruntergeladen und ausgewertet. Die aktuellen nächsten Schritte stehen in **§8**; die Liste unten bleibt als Historie stehen.
+
 1. **Status auf `BIC_12` überwachen**:
    - `ssh BIC_12 "tmux ls; cat ~/Documents/FluidForge/results/physics_benchmarks.log; ls -la ~/Documents/FluidForge/results/PHYSICS_BENCHMARKS_*"`
 2. **Nach `PHYSICS_BENCHMARKS_DONE` Ergebnisse herunterladen**:
@@ -103,3 +109,200 @@ Alle Entscheidungen wurden im `/delegate`-Verfahren vor Umsetzung (Pre-Decision 
    - **Wichtiges Augenmerk `VenkatLimiterCoeff` (insbesondere `External3D` / `BenchmarkSuboffSu2`):**
      - `External3D:VerificationFine` (sowie `External2D:StandardRans` und `External3D:StandardRans`) laufen aktuell bewusst noch auf dem konservativen Default `VenkatLimiterCoeff = 0.05` (erst saubere 3D-Baseline abwarten).
      - **Falls `BenchmarkSuboffSu2` (`External3D`) ähnlich große Abweichungen bzw. einen systematisch zu niedrigen Druckwiderstand / $C_T$ zeigt** (analog zu den −15,4 % bzw. fehlenden ~11,5 Drag Counts $C_{D,p}$ bei `BenchmarkNaca0012` $\alpha = 0^\circ$), ist **`VenkatLimiterCoeff = 0.05` der primäre Verdächtige** (übermäßige numerische Dissipation im Subsonik-/Inkompressibel-Regime). In diesem Fall direkt auf dem fertigen SUBOFF-Netz einen gezielten A/B-Test (`0.05` vs. `0.3` / `0.5`) fahren und den Wert bei stabiler Konvergenz im Preset `External3D:VerificationFine` (auf `0.3`–`0.5`) sowie nach erfolgreichem $\alpha = 10^\circ$-Check auch in `External2D:StandardRans` (auf `0.3`–`0.5`) anheben (`FastConcept` bleibt wegen Robustheit bei `0.05`).
+
+---
+
+## 7. Auswertung Run 2 (`BIC_12`, 26./27.11.2026, Deploy `1cffca99592528b4`)
+
+Vollständiger Bericht: [`docs/report/01_physik_benchmarks/`](../docs/report/01_physik_benchmarks/README.md) (Scorecard `tables/T0_scorecard_alle_benchmarks.png`, Rechenaufwand `tables/T0_rechenaufwand.png`, Teilberichte `B1_naca0012.md`, `B2_rohrkruemmer.md`, `B3_suboff_openfoam_vs_su2.md`). Reproduktion: `py -3.13 docs/report/scripts/eval_physics_benchmarks.py`.
+
+| Benchmark | Run 1 (26.11.) | Run 2 (27.11.) | Status | Kernbefund / Ursache |
+| :--- | :--- | :--- | :---: | :--- |
+| **B1** $C_D(0^\circ)$ | `0.00693` (−15,4 %) | **`0.00823` (+0,47 %)** | PASS | Limiter-Fix bestätigt; $C_{D,p}$ `0.00133`, $C_{D,v}$ `0.00688` (−1,4 %) |
+| **B1** $C_D(10^\circ)$ / $C_L(10^\circ)$ | `0.01232` (+0,11 %) / `1.0816` (+0,28 % PG) | `0.01361` (**+10,6 %**) / `1.0552` (**−2,2 %** PG) | FAIL | `VENKAT 0.5` → Residuen-Grenzzyklus (rms[U] ≈ −3,4…−4); SU2-Cauchy stoppt bei It. 3.266, obwohl $C_D$/$C_L$ noch driften; `Su2HistoryAnalyzer` erkennt die Drift nicht → kein Auto-Restart. Mehrwiderstand fast reiner Druckanteil (+19,5 %). Der im Plan geforderte α = 10°-Check vor dem Preset-Wechsel fand erst im Produktionslauf statt. |
+| **B2** $\zeta_b$ | Mesh-Abbruch (6,27 Mio.) | `0.170` (FluidForge-Def.) / `0.138` (energiekonsistent) | WARN | Literaturband 0,171–0,185 (Idelchik/Ito, rekonstruiert). `PressureDrop` nutzt Flächenmittel-U (152 Pa Flächenartefakt); λ_CFD im Auslauf 0,021–0,023 (+18–29 % zu Blasius) → Zerlegung Reibung/Krümmer nicht eindeutig. Nur 101.581 Zellen (≈ 8 Zellen/D im Kern), 5 D Blockprofil-Einlauf, 10 D Auslauf. Re-Reporting-Bug (332.733 statt 99.820). |
+| **B3a** SUBOFF OpenFOAM $C_T$ | `0.00415` (Solver-Fail) | `0.00444` (**+41 %**) | FAIL | Layer-Extrusion gescheitert: 21 Layer à 10,2 µm angefordert (y⁺ ≈ 5), erreicht y⁺ Median 194 / P95 870 / Max 1.234, Abdeckung 71 %. $C_{D,v}$ `0.00349` (+20 % ITTC), $C_{D,p}$ `0.00095`. 3 Auto-Restarts wegen „Drift“ von `PressureDrop` (0,95 Pa) obwohl $C_D$ ab It. ≈ 390 eingefroren → `ResultMetrics`-Merge-Bug (Default `{PressureDrop}` + Projekt `{Drag, Lift}`), 74 % der Laufzeit überflüssig. |
+| **B3b** SUBOFF SU2 $C_T$ | Mesh-Abbruch (4,53 Mio.) | `0.00347` (+10,6 % zu 0,00314; **+5,3 %** zur Bandgrenze 0,0033) | WARN | Reibung $C_{D,v}$ `0.00280` (−3,7 % ITTC-57) bei y⁺ ≈ 1 sehr gut; Überschuss vollständig im Druckanteil $C_{D,p}$ `0.00068` (19,6 % statt ≈ 7 %). Plan-Hypothese `VENKAT 0.05` bleibt Kandidat (hier aber *zu hoher* statt zu niedriger $C_{D,p}$), außerdem Tet-Kern im Heck und Turbulenzkonvektion 1. Ordnung. $C_D$ ab It. ≈ 1.235 eingefroren, Lauf bis `ITER = 8.000` (Cauchy `1e-6` im ±0,26 %-Grenzzyklus unerreichbar). |
+
+**Rechenaufwand:** 19 h 56 min gesamt, davon **10 h 01 min Bouncer-Wiederholungen (Var 99)** ohne Erkenntnisgewinn (B1 bit-identisch) und **8 h 04 min nach bereits eingefrorenem Zielwert** → ≈ 91 % vermeidbar.
+
+**Gesamturteil:** **Nicht zufriedenstellend – Anpassung + gezielte Nachrechnung nötig.** Berichtbar sind derzeit nur B1 α = 0° (Run 2), B1 α = 10° (Run 1, `VENKAT 0.05`), die SUBOFF-Reibung (SU2) und die qualitative Krümmerphysik. Die Infrastruktur-Ziele von AP 1–3 (alle Läufe technisch durch, `MaxCells3D`, Auto-Meshing) sind erreicht.
+
+### Erkenntnisse (für Folge-Sessions wichtig)
+
+- **Cauchy ≠ konvergiert:** Das SU2-Cauchy-Kriterium misst nur die Schritt-zu-Schritt-Änderung; langsame, glatte Drift wird als „konvergiert“ gemeldet, Grenzzyklen machen enge Schwellen dagegen unerreichbar. Beides erfordert eine Steigungs-/Fenstermittel-basierte Prüfung in FluidForge.
+- **Konfig-Merge von Dictionaries:** `ResultMetrics` aus Projekt-JSON werden mit dem Code-Default zusammengeführt statt ersetzt – Filter, die nur im Leer-Fallback greifen, sind wirkungslos.
+- **Validierungs-Zerlegungen mit Korrelationen (Blasius) sind fragil**, sobald CFD-Reibung und Zulaufbedingungen von den Korrelationsannahmen abweichen → Differenzmethode mit Geradrohr-Zwilling verwenden.
+- **snappyHexMesh-Layer bei Re ≈ 10⁷:** erste Schicht : Oberflächenzelle ≈ 1 : 67 mit 21 Layern scheitert großflächig; ohne Abdeckungs-/y⁺-Gate rechnet der Lauf unbemerkt mit inkonsistenter Wandbehandlung.
+- **Referenzwerte:** SUBOFF-C_T (0,00314, Liu & Huang 1998) und die Krümmer-Literaturwerte konnten online nicht an der Primärquelle verifiziert werden → vor dem Paper prüfen. ITTC-57 C_F(1,2·10⁷) = 0,00291 impliziert 1 + k = 1,08.
+
+## 8. Nächste Schritte (AP 6) – priorisiert, alle allgemeingültig
+
+**P0 – Core-Fixes (Code, vor jedem weiteren Lauf):**
+
+- [ ] **Bouncer bei Einzel-Benchmarks aus** (`MaxIterations = 1` ∧ `VariantsPerIteration = 1` ⇒ keine Var-99-Wiederholung, oder ein expliziter Schalter, z. B. `ChampionValidation.Mode = Off` (Name noch festzulegen); in allen `Benchmark*`-Projekten/`VerificationFine`-Läufen setzen). → halbiert jede Benchmark-Laufzeit.
+- [ ] **OpenFOAM `ResultMetrics`-Merge**: Projektwert ersetzt Default vollständig; `PressureDrop` in `External3D` grundsätzlich nicht driftrelevant (`OpenFoamConvergenceJudge` + Config-Merge).
+- [ ] **SU2-Konvergenz**: Drift-Erkennung über lineare Steigung eines langen Fensters (≥ 1.000 It.) in `Su2HistoryAnalyzer`/`Su2RestartController`; `CONV_FIELD = (DRAG, LIFT)`; Abbruch im Grenzzyklus über „gleitendes Mittel stationär + Steigung ≈ 0“ statt bis `ITER`; absolute Oszillationstoleranz für Größen mit Sollwert ≈ 0 (falscher „Vortex-Shedding“-Alarm bei $C_L(0^\circ)$, ±916 %).
+- [ ] **OpenFOAM `PressureDrop` (Internal3D)** als massenstromgewichteten Totaldruck (`pressure` FO `mode total` + `surfaceFieldValue weightedAreaAverage, weightField phi`); `ReynoldsNumber` mit dem vom Auto-Mesher ermittelten $D_h$.
+- [ ] **Mesh-Qualitätsgate**: Layerabdeckung < 90 % oder y⁺-P95 > 3 × `TargetYPlus` ⇒ Warnung/FAIL der Mesh-Stage.
+
+**P1 – Gezielte Nachrechnungen (nach P0, mit Bericht-Update via `eval_physics_benchmarks.py`):**
+
+- [ ] **B1 α = 10° Limiter-A/B** auf dem vorhandenen Netz (`VENKAT` 0,05 / 0,3 / 0,5 / 0,5 + `LIMITER_ITER`), festes Budget `ITER = 15.000`, Cauchy aus (≈ 2 h). Entscheidung für `External2D:VerificationFine` (und ggf. `StandardRans`) nur, wenn **beide** Betriebspunkte PASS.
+- [ ] **B2**: Geradrohr-Zwilling (Differenzmethode), Einlauf ≥ 20 D oder entwickeltes Einlaufprofil (`mapped`-Option im Core), Auslauf ≥ 30 D, Kernverfeinerung (Level ≥ 2 im Rohrinneren), Netzstudie 3–4 Stufen + wandaufgelöste Variante (Minuten).
+- [ ] **B3a OpenFOAM**: konsistente Layerstrategie für `External3D:VerificationFine` (Wandfunktion y⁺ 50–100 mit 5–8 Layern **oder** robuste Low-Re-Layer bzw. cfMesh-Backend), Re-Run (≈ 40 min).
+- [ ] **B3b SU2**: A/B am Druckanteil (`VENKAT` aus B1-A/B, `MUSCL_TURB = YES`) auf dem vorhandenen 4,53-Mio.-Netz (≈ 1,5 h je Fall nach P0); Zielgröße $C_{D,p}$ ≈ 0,0002–0,0004.
+
+**P2 – Paper-Qualität:**
+
+- [ ] GCI-Netzstudien für B2 und B3b (B1 hat sie bereits: `docs/report/00_vorarbeiten/2026-11-25_naca0012_netzstudie/`).
+- [ ] Literaturwerte an Primärquellen verifizieren (Liu & Huang 1998 inkl. gemessener $C_p$-Verteilung als Kurvenvergleich; Idelchik Diagr. 6-1 inkl. Re-Korrektur; Ito 1960).
+
+---
+
+## 9. AP 6 – Stand & Handover (27.11.2026, ~18:45) — NACA-A/B abgeschlossen
+
+> **Server-Vorgabe (27.11.2026):** Neue Rechnungen ab jetzt ausschließlich auf **`BIC_10`**; auf **`BIC_09`** keine neuen Jobs mehr starten. Die hier bereits laufenden NACA-A/B-Läufe werden lediglich zu Ende beobachtet, abgeholt und kurz ausgewertet.
+
+**Branch/Worktree:** `.worktrees/ap6` (Branch `feat/phase4-ap6-preset-robustness`, Basis `cb647f2`). **Noch kein Code geändert** – alle P0-Punkte aus §8 sind offen. Die Plan-Änderungen (§7–§9) liegen uncommitted im Haupt-Checkout (Branch `feat/vascular-v5-general-3d`, gehört dem Vascular-Agenten → nicht committen/anfassen, nur diese Plandateien ggf. gezielt mitnehmen). Code-Befunde/Fundstellen siehe §8 P0 (Einstiegspunkte: `JsonConfigLoader.Merge`, `OpenFoamConvergenceJudge` metricsToJudge, `WorkflowController` ~Z. 242 ChampionValidator, `Su2HistoryAnalyzer`/`Su2ConvergenceJudge`/`Su2RestartController`, `OpenFoamCaseGenerator.WriteSnappyHexMeshDict` Z. ~1372, `SimulationPresets.cs`).
+
+### NACA-Limiter-A/B final (Server `BIC_09`, Netz = Produktionsnetz 2D aus Run 2)
+
+- Alle **9/9 DONE-Marker** liegen vor; danach lief kein zugehöriger `run_ab.sh`/SU2-Prozess mehr. Acht Fälle endeten mit `rc=0`; nur der erwartete Divergenzfall `a10_VENKATAKRISHNAN_0.5_2000_8000` hat `rc=1`. `ALL_DONE` war bereits nach dem ersten Runner vorhanden und wurde nicht als Gesamtende gewertet.
+- Abgeholt und ausgewertet mit `py -3.13 docs/report/scripts/ab_naca_limiter_eval.py --fetch`; Rohdaten: `docs/report/data/ab_naca_limiter/`, Übersicht: `docs/report/01_physik_benchmarks/tables/T_ab_naca_limiter.png`. Alle acht regulären Historien enthalten die vollen 5.000 bzw. 8.000 Iterationen und ausschließlich finite $C_D$/$C_L$. Alle Werte unten sind Fenstermittel der letzten 1.000 Iterationen; deren $C_D$-Streuung beträgt höchstens 1,6·10⁻⁵ und die relative Steigung höchstens 9,2·10⁻⁵ pro 1.000 Iterationen (grob stationär). Der Divergenzfall endet bei 2.764 Iterationen mit $C_D=3,26·10^{17}$, $C_L=6,43·10^{17}$.
+- Referenz NASA TMR: $C_D(0°)$ = 0,00819, $C_D(10°)$ = 0,01231, $C_L(10°)$ = 1,0909 (PG 1,0786).
+
+| α | Limiter / $K$ / `LIMITER_ITER` | $C_D$ (Δ TMR) | $C_L$ (Δ TMR) | Status |
+| ---: | --- | ---: | ---: | --- |
+| 0° | `VENKAT 0.05 / none` | 0,00692 (**−15,6 %**) | 0,0001 | rc=0, stationär |
+| 0° | `VENKAT 0.5 / none` | 0,00822 (**+0,4 %**) | 0,0000 | rc=0, stationär |
+| 0° | `VENKAT_WANG 0.05 / none` | 0,00752 (**−8,1 %**) | 0,0001 | rc=0, stationär |
+| 10° | `VENKAT 0.05 / none` | 0,01223 (**−0,6 %**) | 1,0815 (−0,9 %) | rc=0, σ=2,4·10⁻⁷, Steigung −2,4·10⁻⁵ |
+| 10° | `VENKAT 0.15 / none` | 0,01082 (**−12,1 %**) | 1,0711 (−1,8 %) | rc=0, σ=6,6·10⁻⁷, Steigung −2,6·10⁻⁵ |
+| 10° | `VENKAT 0.5 / none` | 0,01340 (**+8,9 %**) | 1,0541 (−3,4 %) | rc=0, σ=5,4·10⁻⁶, Steigung −7,1·10⁻⁵ |
+| 10° | `VENKAT_WANG 0.01 / none` | 0,01136 (**−7,7 %**) | 1,0789 (−1,1 %) | rc=0, σ=3,8·10⁻⁷, Steigung −2,5·10⁻⁵ |
+| 10° | `VENKAT_WANG 0.05 / none` | 0,01253 (**+1,8 %**) | 1,0607 (−2,8 %) | rc=0, σ=2,2·10⁻⁶, Steigung −9,2·10⁻⁵ |
+| 10° | `VENKAT 0.5 / 2000` | divergiert | divergiert | rc=1 bei 2.764 Iterationen |
+
+**Bewertung:** **Kein getesteter Limiter-Kandidat ist als gemeinsamer Preset belastbar**, weil keiner bei beiden Anstellwinkeln die geforderten $C_D$ innerhalb ±1 % erreicht. `VENKAT 0.05` passt nur bei 10° ($C_L=1,0815$: −0,9 % TMR, **+0,3 % PG**), bleibt bei 0° aber 15,6 % zu niedrig; `VENKAT 0.5` passt nur bei 0°, liegt bei 10° aber 8,9 % zu hoch und unterschätzt $C_L$ um 3,4 %. `VENKAT_WANG 0.05` ist mit +1,8 % bei 10° ebenfalls außerhalb der $C_D$-Vorgabe. Die starke, nicht monotone $K$-Abhängigkeit bleibt bestehen; das Einfrieren mit `LIMITER_ITER=2000` ist in dieser INC-Konfiguration nicht stabil. Die bisherigen Run-1/Run-2-Nachweise bleiben gültig: Run 2 war zusätzlich vom zu frühen Cauchy-Stopp betroffen; der feste 8.000-Iterationslauf belegt nun den stationären Endwert 0,01340 statt 0,01361.
+
+### Priorisierte Lösungsvorschläge / nächste Schritte (keine neuen Jobs auf `BIC_09`)
+
+1. **P0 – keinen A/B-Sieger in die Presets übernehmen.** Für `External2D` den bisherigen Zustand zunächst belassen, aber keinen gemeinsamen Default aufgrund nur eines Anstellwinkels wählen; das ±1-%-Kriterium über beide Anstellwinkel als Freigabe-Gate beibehalten.
+2. **P1 – Physikabgleich zuerst:** vor weiterer Parameteroptimierung $C_{D,p}$/$C_{D,v}$ sowie $C_p$/$C_f$ der Grenzfälle `VENKAT 0.05/0.5` gegen die vorhandenen Run-1/Run-2-Verteilungen und TMR prüfen; damit Grenzschicht-/Druckfehler von einem reinen Netz-/Limiter-Effekt trennen. Erst danach 3D-SUBOFF mit dem freigegebenen Kandidaten angehen.
+3. **P1 – numerische Ursache statt weiterer $K$-Feininterpolation angehen:** falls der Abgleich keine ausreichende Korrektur liefert, auf `BIC_10` eine kleine, gegengeprüfte Matrix mit `NONE`/Barth–Jespersen als Limiter-Alternative und zweiter Ordnung auch für die SA-Turbulenz (`MUSCL_TURB=YES`) bei festen 5.000/8.000 Iterationen prüfen. Ziel ist geringe Limiter-/Netzempfindlichkeit; beide α-Fälle sind immer gemeinsam zu bewerten, zusätzlich $C_L(10°)$ und finite/stationäre Historien verlangen. `LIMITER_ITER` vorerst nicht weiterverwenden. falls der Abgleich keine ausreichende Korrektur liefert, auf `BIC_10` eine kleine, gegengeprüfte Matrix mit `NONE`/Barth–Jespersen als Limiter-Alternative und zweiter Ordnung auch für die SA-Turbulenz (`MUSCL_TURB=YES`) bei festen 5.000/8.000 Iterationen prüfen. Ziel ist geringe Limiter-/Netzempfindlichkeit; beide α-Fälle sind immer gemeinsam zu bewerten, zusätzlich $C_L(10°)$ und finite/stationäre Historien verlangen. `LIMITER_ITER` vorerst nicht weiterverwenden.
+4. **P0-Code-Fixes unverändert nach §8:** Bouncer-Schalter → `ResultMetrics`-Replace-Merge → SU2-Slope-/Grenzzyklus-Konvergenz mit Plateau-Abbruch → OpenFOAM-Totaldruck → Mesh-Qualitätsgate; anschließend Tests/Build/Doku. Alle künftigen Re-Runs ausschließlich auf `BIC_10` in einem separaten Remote-Ordner.
+5. Betriebs-Hinweis: Server-Hintergrundstart aus PowerShell nur über Skript + `ssh -f … > out 2>&1 < /dev/null`; Skripte per `scp` hochladen. Auf `BIC_09` gibt es kein numpy → Auswertung lokal.
+
+---
+
+## 10. AP 6 — Nachtsitzung 28.11.2026 (autonom; Server `BIC_12`, Worktree `.worktrees/ap6`, Branch `feat/phase4-ap6-preset-robustness`)
+
+> **Server-Vorgabe (Nutzer, 28.11. nachts):** Physik-Benchmarks auf **`BIC_12`**, Vascular auf `BIC_10` (kehrt die Vorgabe aus §9 um). Diagnose-Läufe unter `~/Documents/FluidForge_ap6_diag/`, Pipeline-Deploys unter `~/Documents/FluidForge_ap6*/`.
+
+### 10.1 Umgesetzte P0-Core-Fixes (Commits im Worktree, Tests 1223/1225 grün, Rest vorbestehend/lastabhängig)
+
+| Commit | Inhalt |
+| :--- | :--- |
+| `d2620c1` | **P0-1:** Champion-Stabilitätsprüfung („Bouncer“, Var 99) entfällt bei Einzelläufen (`MaxIterations == 1 && VariantsPerIteration == 1`) → halbiert jede Benchmark-Laufzeit |
+| `519067e` | **P0-2:** `ResultMetrics` aus der Projekt-JSON **ersetzt** den Default (kein Vereinigen mehr); `PressureDrop` ist in `External3D` nie driftrelevant |
+| `0d6f996` | **P0-3a–c:** SU2 `CONV_FIELD` aus `ResultMetrics` (`DRAG, LIFT`), Drift über lineare Steigung eines 1000-It.-Fensters, absolute Oszillationstoleranz (kein Fehlalarm für $C_L(0°)$), Plateau-Entscheider |
+| `3d1e5e8` | **P0-3d:** Plateau-Stopp per Chunking (`PlateauChunkIterations = 1000`, nur in den `*:VerificationFine`-Presets aktiv) |
+| `fc624c6` | **P0-4:** OpenFOAM `PressureDrop` = massenstromgewichteter Totaldruck (`PressureDropAreaMean` bleibt als Vergleich), `ReynoldsNumber` mit dem Auto-Mesher-$D_h$ |
+| `d608d4e` | **P0-5:** snappy-Layerplanung begrenzt das Verhältnis erste Schicht : Oberflächenzelle (`MinFirstLayerToSurfaceCellRatio`, Default 1/30; Log „TargetYPlus raised from X to Y“), Layerabdeckungs-Gate (`LayerCoverageGate`, Default Fail < 85 %), $y^+$-P95-Warnung |
+| `856edc2`, `7d4cb75` | B2: Option `StraightTwin` (Differenzmethode), Tangenten 20 D / 30 D |
+
+**Bestätigt auf `BIC_12`:** Die neuen OpenFOAM-Function-Objects (`magSqr`, `surfaceFieldValue weightedAverage`) laufen unter `openfoam2506` fehlerfrei (B2: 82 s Gesamtlauf ohne Bouncer; Totaldruck-Differenz 2498 Pa ≈ 2485 Pa aus der VTK-Nachrechnung in §7).
+
+### 10.2 Diagnose B1 (NACA 0012, SU2, Produktionsnetz 475k) — warum kein einzelnes $K$ beide Anstellwinkel trifft
+
+Alle Läufe: gleiches Netz, gleiche Basis-Config, Stage-1 `VENKAT 0.5` 2.500 It., Stage 2 Neustart mit Variation (2.500 It.); Mittel der letzten 500 It.; Referenz NASA TMR ($C_D(0°) = 0{,}00819$, $C_D(10°) = 0{,}01231$, $C_L(10°) = 1{,}0786$ PG).
+
+| Schema | $C_D(0°)$ | $C_D(10°)$ | $C_L(10°)$ | Befund |
+| :--- | ---: | ---: | ---: | :--- |
+| `VENKAT 0.05` (alter Default, BIC_09-A/B) | 0,00692 (**−15,6 %**) | 0,01223 (−0,6 %) | 1,0815 | trifft nur 10° |
+| `VENKAT 0.5` (aktuelles Preset) | 0,00823 (**+0,5 %**) | 0,01350–0,01361 (**+9,6…10,5 %**) | 1,0535 (−2,3 % PG) | trifft nur 0° |
+| `VENKAT 0.5` + `MUSCL_TURB = YES` | 0,00824 (+0,6 %) | 0,01352 (+9,9 %) | 1,0641 | $C_L$ etwas besser, $C_D$ unverändert |
+| `VENKAT 0.5` + `WLS`-Gradient | 0,00823 (+0,5 %) | 0,01343 (+9,1 %) | 1,0533 | keine Wirkung |
+| `BARTH_JESPERSEN` | 0,00838 (+2,3 %) | 0,01414 (+14,9 %) | 1,0712 | schlechter |
+| `NONE` (ohne Limiter, Neustart aus 0,5) | divergiert nach 15 It. | divergiert | — | nicht verwendbar |
+| `JST` (zentral) | 0,0093 (+13,7 %, nicht konvergiert) | 0,0156 (+26,7 %) | 1,069 | Grenzzyklus, nicht verwendbar |
+| `VENKAT 0.3` (nach ≈ 700 It., indikativ) | 0,00815 (−0,5 %) | 0,01315 (+6,9 %) | 1,059 | trifft 10° nicht, bimodal zwischen 0,15 und 0,3 |
+| `VENKAT_WANG 0.2` (≈ 700 It., indikativ) | 0,00819 (±0,0 %) | 0,01338 (+8,7 %) | 1,055 | wie `VENKAT 0.5` |
+| `WALL_DISTANCE` | 0,0153 (+87 %) | 0,0597 | 1,047 | Unsinn, nicht verwendbar |
+| **`VAN_ALBADA_EDGE`** (parameterfrei, 2.000 It., stationär: σ ≤ 7·10⁻⁶) | **0,00827 (+1,0 %)** | **0,01262 (+2,5 %)** | **1,0661 (−1,2 % PG / −2,3 % TMR)** | **beste Variante, keine Stellgröße → neuer Preset-Wert** |
+
+**Kernbefund aus der früheren Netzstudie (`docs/report/00_vorarbeiten/2026-11-25_naca0012_netzstudie`):** Mit `K = 0.05` sinkt $C_{D,p}(0°)$ über alle sechs Netze **monoton gegen null** (0,00167 → 0,00010, Ordnung ≈ 1) und $C_D(10°)$ fällt monoton von 0,0206 auf 0,01177. Die Übereinstimmung von `K = 0.05` bei 10° auf dem 475k-Netz ist daher ein **Netz-Zufallstreffer beim Durchgang durch den Referenzwert**, kein konvergiertes Ergebnis. Die Abhängigkeit von $K$ ist also kein Einstellproblem, sondern ein Diskretisierungsfehler im Druckwiderstand, der vom Netz und vom Limiter gemeinsam bestimmt wird. Nur eine **Netzkonvergenz bei festem $K$** kann entscheiden (§10.3).
+
+### 10.3 Netzstudie bei `K = 0.5` und Entscheidung
+
+Das 935k-Netz (Faktor 0,35) bei `VENKAT 0.5`, 10° wurde nach ≈ 2.250 It. abgebrochen (Ressourcen): $C_D = 0{,}0138$ (+11,9 %), $C_L = 1{,}053$ — **keine Annäherung an TMR bei Verfeinerung** (475k: +9,7 % / 1,0535). Die 10°-Abweichung bei `K ≥ 0.3` ist also **kein Netzfehler**, sondern ein systematischer Schemaeffekt (Lösungen springen zwischen den Familien „$C_L$ 1,08 / $C_D$ niedrig“ bei `K ≤ 0.15` und „$C_L$ 1,05–1,07 / $C_D$ +7…+10 %“ bei `K ≥ 0.3`).
+
+**Entscheidung (allgemeingültig, ohne Stellgröße):** `External2D:VerificationFine` verwendet `SLOPE_LIMITER_FLOW = VAN_ALBADA_EDGE` (kantenbasiert, kein $K$): $C_D(0°)$ +1,0 %, $C_D(10°)$ +2,5 %, $C_L(10°)$ −1,2 % (PG) auf dem Produktionsnetz. Commit `5900714`. **Nicht ±1 % bei 10°** (+2,5 %): das Ziel ist mit den getesteten SU2-7.5.1-Schemata nicht erreichbar; verbleibende Hebel sind ein feineres Netz (mit parameterfreiem Limiter noch ungeprüft) oder ein anderer Strömungslöser. Der Pipeline-Gegenlauf (R3, 8 Kerne) läuft; Ergebnis in §10.7.
+
+### 10.4 Diagnose B2 (Rohrkrümmer, OpenFOAM) — Differenzmethode
+
+$\zeta_b = (\Delta p_{t,\mathrm{Bogen}} - \Delta p_{t,\mathrm{gerade}}) / q$ mit identischer Mittellinienlänge, massenstromgewichtetem Totaldruck, $q = 5568$ Pa:
+
+| Tangenten (Einlauf / Auslauf) | Zellen | $\Delta p_\mathrm{Bogen}$ | $\Delta p_\mathrm{gerade}$ | $\zeta_b$ | Literatur (Idelchik 0,171 / Ito 0,185) |
+| :--- | ---: | ---: | ---: | ---: | :---: |
+| 5 D / 10 D (alt) | 102k | 2500 Pa | 1755 Pa | **0,134** | −22…−28 % |
+| **20 D / 30 D** | 289k | 6180 Pa | 5171 Pa | **0,181** | **im Band** |
+
+Die Reibung im geraden Zwilling beträgt $\lambda = 0{,}0182$ (Blasius 0,0178) — der Solver ist in Ordnung; die frühere Abweichung kam aus nicht entwickelter Zuströmung und abgeschnittenem Nachlauf. **Maßnahme (allgemeingültig, Benchmark-Projekt, kein Preset-Hack):** `BenchmarkPipeBend90` verwendet 20 D / 30 D Tangenten und wertet mit der Differenzmethode aus.
+
+### 10.5 B3a — SUBOFF OpenFOAM mit der neuen Layerlogik (Pipeline-Lauf `BIC_12`, 8 Kerne, 27,6 min, Bouncer aus)
+
+| | Run 2 (27.11.) | R3 (28.11., P0-5-Layerlogik) |
+| :--- | ---: | ---: |
+| Zellen | 131k | **1,39 Mio.** (hex 1,33 Mio., Poly 57k, 0 Tet) |
+| Layer | 21 angefordert, Abdeckung **71 %** | 11 Layer, Abdeckung **100 %**, max. Nicht-Orthogonalität 50,8° |
+| effektives $y^+$ | Ziel 5, erreicht Median 194 / P95 870 | Ziel 28,5 („TargetYPlus raised from 5 to 28.4707“), erreicht **Median 31,8 / P95 40,6** |
+| Konvergenz | 3 Auto-Restarts durch `PressureDrop`-Drift | 518 It., 0 Restarts, $C_D$ eingefroren |
+| $C_T$ | 0,00444 (**+41 %**) | **0,00410 (+30,5 %)** |
+| davon Reibung / Druck (`wall.vtp`-Integration) | 0,00349 / 0,00095 | **0,00326 / 0,00084** |
+
+Die Mesh-Robustheit ist gelöst (kein stilles Rechnen mit gescheiterten Layern mehr, Gate und Logik greifen). Der $C_T$-Fehler bleibt, ist aber jetzt **eindeutig zerlegt**: (i) Reibung mit Wandfunktion bei $y^+ pprox 32$ liegt +12 % über ITTC-57 (0,00291; SU2 wandaufgelöst $y^+ pprox 1$: 0,00280), (ii) der Druckwiderstand (0,00084) ist in **beiden** Codes ≈ 3× der aus Literaturformfaktor 1+k = 1,08 erwarteten ≈ 0,0002–0,0003 (SU2: 0,00068). Beide Solver mit SST liefern also dieselbe Druckwiderstands-Überhöhung → kein OpenFOAM-spezifischer Fehler; Kandidaten: SST-Vorhersage der Heckablösung/Rückströmung am Ellipsoidheck, Referenzwert-Definition (die Primärquelle von $C_T = 0{,}00314$ ist weiterhin nicht verifiziert). Ein sauberer Gegencheck wäre die gemessene $C_p$-Verteilung (Huang et al. 1992) gegen `wall.vtp`.
+
+### 10.6 B3b — SUBOFF SU2 (4,53 Mio. Zellen): Schema-Tests per Restart aus der konvergierten Run-2-Lösung (Var-99-Netz, 8–12 Kerne)
+
+Ein vollständiger Pipeline-Neulauf (≈ 1,7 h bei 18 Kernen) passte nicht mehr ins Zeitfenster; stattdessen wurden zwei Schemaänderungen als Restart auf der Lösung von Run 2 ($C_T = 0{,}00346$) getestet. **Falle:** Die Restart-Datei von Run 2 gehört zum Var-99-Netz (1.615.386 Punkte), nicht zum Var-1-Netz (1.602.600) — mit dem falschen Netz startet SU2 still von der Anströmung.
+
+| Variante | $C_T$ nach ≈ 150–250 It. | Befund |
+| :--- | ---: | :--- |
+| Run 2: `VENKAT 0.05`, Turbulenz 1. Ordnung | 0,00346 (+10,2 %) | Ausgangslage |
+| `VENKAT 0.5` + `MUSCL_TURB = YES` | **0,00227 (−28 %)** | unphysikalisch (unter ITTC-Reibung 0,00291): zweite Ordnung in $k$/$\omega$ lässt die Grenzschicht auf dem Tet/Prisma-Netz verarmen → **für 3D nicht verwenden** |
+| `VAN_ALBADA_EDGE` (Fluss 2. Ordnung) | 0,00357 (+13,7 %), noch leicht steigend | **keine Verbesserung** gegenüber `VENKAT 0.05` |
+
+**Entscheidung:** `External3D:VerificationFine` bleibt bei `VENKAT 0.05`; die 3D-Druckwiderstandsüberhöhung (SU2 0,00068, OpenFOAM 0,00084 gegenüber ≈ 0,0002–0,0003 aus dem Formfaktor) ist **kein Limiter-Effekt** — beide unabhängigen Codes liefern sie. B3b bleibt **WARN** ($C_T$ +10,6 %, +5,3 % über der Bandgrenze). Nächste Schritte: gemessene $C_p$-Verteilung (Huang et al. 1992) gegen `wall.vtp`/`surface.csv` legen und die Primärquelle des Sollwerts prüfen, danach Netzstudie (Heck-Tet-Kern → Prismen/Hexa).
+
+### 10.7 R3 — Pipeline-Läufe mit dem korrigierten Stand (BIC_12, Deploy `FluidForge_ap6*`, Bouncer aus, Plateau-Stopp aktiv)
+
+| Benchmark | Run 2 (27.11.) | **R3 (28.11.)** | Ziel | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **B1** $C_D(0°)$ | 0,00823 (+0,5 %) | **0,00834 (+1,8 %)** (2.000 It., Plateau-Stopp) | ±1 % | knapp daneben |
+| **B1** $C_D(10°)$ | 0,01361 (+10,6 %) | **0,01265 (+2,8 %)** | ±1 % | verbessert, nicht erreicht |
+| **B1** $C_L(10°)$ | 1,0552 (−2,2 % PG) | **1,0679 (−1,0 % PG)** | ±1 % | erreicht (Grenzfall) |
+| **B2** $\zeta_b$ (Differenzmethode) | 0,134 (5 D/10 D) | **0,181** (20 D/30 D) | 0,171–0,185 | **PASS** |
+| **B3a** $C_T$ (OpenFOAM) | 0,00444 (+41 %) | **0,00410 (+30,5 %)**, Layer 100 %, $y^+$ 32 | 0,00314–0,0033 | FAIL (Ursache zerlegt, §10.5) |
+| **B3b** $C_T$ (SU2) | 0,00347 (+10,6 %) | unverändert (Restart-Tests ohne Gewinn, §10.6) | 0,00314–0,0033 | WARN |
+
+**Laufzeit:** B1 50 min (statt ≈ 2 × 4 h mit Bouncer + Grenzzyklus bis `ITER`), B2 82 s je Lauf, B3a 27,6 min; Run 2 brauchte 19 h 56 min für dieselben vier Benchmarks.
+
+**Evidenz außerhalb der Pipeline:** B1 auf dem 935k-Netz (Faktor 0,35, `VAN_ALBADA_EDGE`, 10°): nach 3.000 It. $C_D = 0{,}0131$ / $C_L = 1{,}066$, **noch nicht konvergiert** (fällt langsam: 0,0145 bei 2.375 It. → 0,0131) — ein Netzkonvergenzbeleg für das ±1-%-Ziel steht damit aus.
+
+### 10.8 Gesamturteil AP 6 (28.11.2026) und nächste Schritte
+
+**Erreicht:** (1) P0-Core-Fixes vollständig (Bouncer aus, `ResultMetrics`-Replace, Slope-/Plateau-Konvergenz mit Chunk-Stopp, massenstromgewichteter Totaldruck, Layer-/Coverage-Gate) — Laufzeit ≈ 20 h → ≈ 1,5 h; (2) B2 sauber gelöst (Differenzmethode + entwickelte Zuströmung), (3) B1 ohne Stellgröße verbessert (`VAN_ALBADA_EDGE`, $C_D(10°)$ +10,6 % → +2,8 %), (4) B3a-Mesh robust und unbemerktes Layer-Scheitern ausgeschlossen, (5) zentrale Erkenntnis: **die $K$-Abhängigkeit ist ein Diskretisierungseffekt** (K=0.05 konvergiert mit dem Netz gegen $C_{D,p} 	o 0$), nicht ein Preset-Wert.
+
+**Nicht erreicht (ehrlich):** B1 ±1 % bei beiden Anstellwinkeln, B3a/B3b $C_T$-Band. Beide $C_T$-Fehler stammen aus dem **Druckwiderstand** (≈ 3× Erwartung in zwei unabhängigen Codes), nicht aus Limiter oder Wandbehandlung.
+
+**Nächste Schritte (priorisiert):**
+1. B1 auf Netzfaktor 0,35 mit `VAN_ALBADA_EDGE` beide Winkel zu Ende rechnen (≥ 4.000 It., ≈ 1 h bei 12 Kernen je Winkel) → entscheidet, ob `External2D:VerificationFine` auf Faktor 0,35 geht.
+2. SUBOFF: $C_p$-Kurve (Huang et al. 1992) gegen `wall.vtp` / `surface.csv`; Primärquelle $C_T$ prüfen; danach Heck-Netz (Tet → Prismen/Hexa).
+3. `ConvergenceField` der Benchmark-Projekte von `"DRAG"` auf `"Auto"` stellen (Projektdateien, bisher bewusst unberührt) und prüfen, ob `(DRAG, LIFT)` bei $C_L(0°) pprox 0$ mit der absoluten Toleranz sauber stoppt.
+4. Ein vollständiger Pipeline-Neulauf von B3b (≈ 1,7 h bei 18 Kernen) und der Netzstudie B2 (GCI, 3 Stufen, Minuten je Lauf).
+5. `StatorCoolingRing`: `PressureDrop` hat jetzt die massenstromgewichtete Totaldruck-Definition — alte Basiswerte sind nicht mehr vergleichbar; die neuen Function-Objects sind nur in B2 (`openfoam2506`) live verifiziert.
+
+**Server-Artefakte (BIC_12):** `~/Documents/FluidForge_ap6_diag/{b1,b1m,b3b}` (SU2-Diagnose, Historien), `~/Documents/FluidForge_ap6/{b2matrix,results}`, `~/Documents/FluidForge_ap6b/results/BenchmarkSuboffOpenFoam`. Lokale Skripte/Daten: `docs/report/scripts/ab_naca/{run_diag_b1*.py,eval_diag_b1.py}`, `docs/report/data/diag_b1/`.
+

@@ -10,9 +10,9 @@ using PicoGK;
 namespace FluidForge.Projects.StatorCoolingRing
 {
     /// <summary>
-    /// Parametric emergent 12-path vascular stator end-winding cooling manifold generator built with
-    /// LEAP 71 ShapeKernel and PicoGK, exporting multi-patch CFD fluid domains, 3D-printable solid shells,
-    /// and stator/HV-harness context environments.
+    /// Parametric emergent 12-path vascular stator end-winding cooling manifold generator built on
+    /// <c>FluidForge.Kernels.Vascular</c> (v5) and <see cref="VascularVoxelBuilder"/>, exporting
+    /// multi-patch CFD fluid domains, 3D-printable solid shells, and stator/HV-harness context environments.
     /// </summary>
     public sealed class StatorCoolingRingGeometryGenerator : IGeometryGenerator
     {
@@ -76,9 +76,9 @@ namespace FluidForge.Projects.StatorCoolingRing
 
             Directory.CreateDirectory(outputDirectory);
             StatorCoolingRingParams p = StatorCoolingRingParams.Read(parameters);
-            VascularNetwork network = StatorCoolingRingVascularEngine.BuildVascularNetwork(p, _targets);
-            StatorCoolingRingPackagingReport packaging =
-                StatorCoolingRingVascularEngine.EvaluateAnalyticalPackaging(network, p, _targets);
+            VascularBuildResult build = StatorCoolingRingVascularEngine.BuildValidatedNetwork(p, _targets);
+            VascularNetwork network = build.Network;
+            StatorCoolingRingPackagingReport packaging = build.Report;
 
             string baseName = $"Model_Gen{iteration}_Var{variant}";
 
@@ -86,14 +86,24 @@ namespace FluidForge.Projects.StatorCoolingRing
             using Voxels trimmedFluid = TrimPortOverhangsCompact(rawFluidVoxels);
             IReadOnlyList<FlowPort> ports = StatorCoolingRingTopologyBuilder.BuildFlowPorts(_targets);
 
-            InternalFlowExportResult exported = MultiPatchFluidExporter.Export(
-                trimmedFluid,
-                ports,
-                StatorCoolingRingConstants.FixedFluidSeedPoint,
-                outputDirectory,
-                baseName,
-                trimPorts: false,
-                applySmoothing: false);
+            InternalFlowExportResult? exported;
+            try
+            {
+                exported = MultiPatchFluidExporter.Export(
+                    trimmedFluid,
+                    ports,
+                    StatorCoolingRingConstants.FixedFluidSeedPoint,
+                    outputDirectory,
+                    baseName,
+                    trimPorts: false,
+                    applySmoothing: false);
+            }
+            catch (InvalidOperationException) when (!packaging.IsFeasible)
+            {
+                // An infeasible design never reaches meshing (hard gates are pre-solve constraints); a degenerate fluid
+                // (not watertight, seed outside) must not abort the optimization run, so it is reported without STL.
+                exported = null;
+            }
 
             float printableSolidVolume = 0f;
             bool exportPrintable = iteration > 0 || variant == 1;
@@ -126,7 +136,14 @@ namespace FluidForge.Projects.StatorCoolingRing
                 }
             }
 
-            GeometryResult result = exported.ToGeometryResult();
+            GeometryResult result = exported?.ToGeometryResult() ?? new GeometryResult();
+
+            // 9 hard v5 gates (Single Source of Truth)
+            VascularGateResult[] hardGates = VascularGateEvaluator.Evaluate(packaging, _targets);
+            foreach (VascularGateResult gate in hardGates)
+                result.AddMetric(gate.Name, gate.Value, MetricScaling.None);
+
+            // Soft flow, packaging & 1D-hydraulic diagnostics
             result.AddMetric("InnerRadiusMm", packaging.InnerRadiusMm, MetricScaling.Linear);
             result.AddMetric("OuterRadiusMm", packaging.OuterRadiusMm, MetricScaling.Linear);
             result.AddMetric("TotalHeightMm", packaging.TotalHeightMm, MetricScaling.Linear);
@@ -137,10 +154,16 @@ namespace FluidForge.Projects.StatorCoolingRing
             result.AddMetric("SliverGapCount", packaging.SliverGapCount, MetricScaling.None);
             result.AddMetric("SelfIntersectionCount", packaging.SelfIntersectionCount, MetricScaling.None);
             result.AddMetric("UnintendedCrossOrMergeCount", packaging.UnintendedCrossOrMergeCount, MetricScaling.None);
-            result.AddMetric("MinBendRadiusRatio", packaging.MinBendRadiusRatio, MetricScaling.None);
             result.AddMetric("MinBifurcationAngleDeg", packaging.MinBifurcationAngleDeg, MetricScaling.None);
             result.AddMetric("MaxBifurcationAngleDeg", packaging.MaxBifurcationAngleDeg, MetricScaling.None);
+            result.AddMetric("MaxJunctionTurnAngleDeg", packaging.MaxJunctionTurnAngleDeg, MetricScaling.None);
+            result.AddMetric("NormalizedTortuosity", packaging.MaxNormalizedTortuosity, MetricScaling.None);
+            result.AddMetric("MaxNormalizedTortuosity", packaging.MaxNormalizedTortuosity, MetricScaling.None);
+            result.AddMetric("MaxExcessTurnAngleDeg", packaging.MaxExcessTurnAngleDeg, MetricScaling.None);
+            result.AddMetric("PredictedPressureDropPa", packaging.PredictedPressureDropPa, MetricScaling.None);
+            result.AddMetric("PredictedFlowImbalanceCv", packaging.PredictedFlowImbalanceCv, MetricScaling.None);
             result.AddMetric("PrintableSolidVolume", printableSolidVolume, MetricScaling.Volume);
+            result.AddMetric("ReasonCode", VascularReasonCodes.ToNumeric(packaging.IsFeasible ? "" : build.WorstGate), MetricScaling.None);
             return result;
         }
 

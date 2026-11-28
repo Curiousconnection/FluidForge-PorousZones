@@ -95,10 +95,14 @@ namespace FluidForge.Solvers.OpenFoam
                 (report, gate) = RunAndValidateCheckMesh(caseDir, string.Empty);
             }
 
+            foreach (string warning in gate.Warnings ?? Array.Empty<string>())
+                SimulationLog.Warning(warning);
+
             if (!gate.Passed)
             {
-                throw new MeshGenerationException(
-                    $"OpenFOAM mesh failed quality checks: {string.Join(" ", gate.Violations)}");
+                string? reasonCode = gate.ReasonCodes is { Count: > 0 } ? gate.ReasonCodes[0] : null;
+                string failure = $"OpenFOAM mesh failed quality checks: {string.Join(" ", gate.Violations)}";
+                throw reasonCode != null ? new MeshGenerationException(failure, reasonCode) : new MeshGenerationException(failure);
             }
 
             PopulateMetrics(report, usedFallback, caseInfo.MeshPlan);
@@ -235,6 +239,11 @@ namespace FluidForge.Solvers.OpenFoam
             if (float.IsFinite(report.MaxSkewness))
                 _lastMetrics["MeshSkewnessMax"] = report.MaxSkewness;
 
+            // y+ the layer planning actually aims for (raised above TargetYPlus when the first layer would be too thin).
+            _lastMetrics[EffectiveTargetYPlusKey] = meshPlan is { EffectiveTargetYPlus: > 0f }
+                ? meshPlan.EffectiveTargetYPlus
+                : _options.TargetYPlus;
+
             if (_options.AddLayers)
             {
                 _lastMetrics["BoundaryLayerLayers"] = meshPlan?.EffectiveLayers ?? _options.BoundaryLayerLayers;
@@ -244,8 +253,20 @@ namespace FluidForge.Solvers.OpenFoam
                     _lastMetrics["BoundaryLayerThicknessMm"] = report.AvgLayerThicknessM * 1000f;
             }
 
+            // Hydraulic diameter the auto-mesher derived from the inlet (internal flow): lets the solver compute Re
+            // with the same length instead of the ReferenceLength fallback.
+            bool isExternal = string.Equals(_options.DomainMode?.Trim(), "External3D", StringComparison.OrdinalIgnoreCase);
+            if (!isExternal && meshPlan != null && float.IsFinite(meshPlan.CharacteristicLengthM) && meshPlan.CharacteristicLengthM > 0f)
+                _lastMetrics[HydraulicDiameterKey] = meshPlan.CharacteristicLengthM;
+
             _lastMetrics[ModelRecord.MeshFallbackKey] = usedFallback ? 1f : 0f;
         }
+
+        /// <summary>Record key (meters) under which the mesher publishes the hydraulic diameter of internal flows.</summary>
+        public const string HydraulicDiameterKey = "HydraulicDiameterM";
+
+        /// <summary>Record key under which the mesher publishes the y+ the layer planning aimed for.</summary>
+        public const string EffectiveTargetYPlusKey = "EffectiveTargetYPlus";
 
         private static void CleanPreviousMeshArtifacts(string caseDir)
         {

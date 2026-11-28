@@ -77,6 +77,22 @@ namespace FluidForge.Tests
                     _output.WriteLine($"{d.Name}: {rows.Count} feasible designs voxelized (skipped {infeasible} infeasible), defects={bad}" +
                         (bad > 0 ? " -> " + string.Join("; ", rows.Where(r => r.Defects.Length > 0).Take(8).Select(r => $"{r.Set}#{r.Index}:{r.Defects}")) : ""));
                 }
+
+                // Random problems (not a hand-built fixture): feasible, non-degenerate designs of the fuzz generator.
+                int fuzzN = int.TryParse(Environment.GetEnvironmentVariable("VASCULAR_SWEEP_FUZZ"), out int fz) ? fz : 20;
+                int fuzzDone = 0;
+                for (int seed = 0; seed < 20 * Math.Max(1, fuzzN) && fuzzDone < fuzzN; seed++)
+                {
+                    var (spec, opt, degenerate) = VascularRobustnessFuzzTests.BuildRandomProblem(seed);
+                    if (degenerate) continue;
+                    KV.VascularNetwork net = KV.VascularEngine.Build(spec, opt);
+                    if (!net.Quality.IsFeasible) continue;
+                    fuzzDone++;
+                    all.Add(CheckDesign("Fuzz", "Seed", seed, net, spec, voxel));
+                }
+                var fuzzRows = all.Where(r => r.Domain == "Fuzz").ToList();
+                _output.WriteLine($"Fuzz: {fuzzRows.Count} feasible random designs voxelized, defects={fuzzRows.Count(r => r.Defects.Length > 0)}" +
+                    string.Join("; ", fuzzRows.Where(r => r.Defects.Length > 0).Take(8).Select(r => $" Seed#{r.Index}:{r.Defects}")));
             });
 
             var sb = new StringBuilder("Domain,Set,Index,Defects,FluidVolMm3,EstVolMm3,FluidComps,ShellComps,LeakMm3,MinObstacleMarginMm,MinKeepInMarginMm,Seconds\n");

@@ -18,15 +18,21 @@ namespace FluidForge.Projects.BenchmarkPipeBend90
         private readonly float _pipeRadiusMm;
         private readonly float _inletStraightRatio;
         private readonly float _outletStraightRatio;
+        private readonly bool _straightTwin;
 
         /// <summary>
         /// Initializes the generator from <c>OptimizationTargets</c> in <paramref name="project"/>.
+        /// <c>StraightTwin &gt; 0.5</c> builds a straight pipe of identical total centerline length instead of the bend
+        /// (difference method: zeta_bend = (dp_bend - dp_straight) / q removes inlet development, wall-function and
+        /// mesh bias of the friction part without any correlation).
         /// </summary>
         public BenchmarkPipeBend90GeometryGenerator(ProjectConfig? project = null)
         {
             _pipeRadiusMm = ReadPositiveTarget(project, "PipeRadiusMm", DefaultPipeRadiusMm);
             _inletStraightRatio = ReadPositiveTarget(project, "InletStraightRatio", DefaultInletStraightRatio);
             _outletStraightRatio = ReadPositiveTarget(project, "OutletStraightRatio", DefaultOutletStraightRatio);
+            _straightTwin = project?.OptimizationTargets != null &&
+                            project.OptimizationTargets.TryGetValue("StraightTwin", out float twin) && twin > 0.5f;
         }
 
         /// <inheritdoc />
@@ -47,12 +53,15 @@ namespace FluidForge.Projects.BenchmarkPipeBend90
             float inletStraightMm = _pipeRadiusMm * _inletStraightRatio;
             float outletStraightMm = _pipeRadiusMm * _outletStraightRatio;
 
-            BuiltFluidVolume built = ShapeKernelPipeBuilder.BuildPipeBend90(
-                _pipeRadiusMm,
-                bendRadiusMm,
-                inletStraightMm,
-                outletStraightMm,
-                radiusModulationMid);
+            float centerlineLengthMm = inletStraightMm + 0.5f * MathF.PI * bendRadiusMm + outletStraightMm;
+            BuiltFluidVolume built = _straightTwin
+                ? ShapeKernelPipeBuilder.BuildStraightPipe(centerlineLengthMm, _pipeRadiusMm)
+                : ShapeKernelPipeBuilder.BuildPipeBend90(
+                    _pipeRadiusMm,
+                    bendRadiusMm,
+                    inletStraightMm,
+                    outletStraightMm,
+                    radiusModulationMid);
 
             try
             {
@@ -67,8 +76,8 @@ namespace FluidForge.Projects.BenchmarkPipeBend90
                 result.AddMetric("BendRadiusRatio", bendRadiusRatio, MetricScaling.None);
                 result.AddMetric("BendRadiusToDiameter", bendRadiusRatio * 0.5f, MetricScaling.None);
 
-                float totalCenterlineLengthMm = inletStraightMm + 0.5f * MathF.PI * bendRadiusMm + outletStraightMm;
-                result.AddMetric("TotalCenterlineLengthMm", totalCenterlineLengthMm, MetricScaling.Linear);
+                result.AddMetric("TotalCenterlineLengthMm", centerlineLengthMm, MetricScaling.Linear);
+                result.AddMetric("StraightTwin", _straightTwin ? 1.0f : 0.0f, MetricScaling.None);
 
                 return result;
             }

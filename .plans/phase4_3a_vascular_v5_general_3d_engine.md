@@ -534,3 +534,65 @@ Der Algorithmus arbeitet in zwei Schritten: Zuerst entscheidet er **wo** sich di
 2. **K9:** Nutzer sichtet `gallery_v51c_bic10_N2000/gallery_*.png` (Befehl: `py -3.13 scripts/plot_vascular_gallery.py results/Vascular_v5_preview/gallery_v51c_bic10_N2000`).
 3. **Entscheidungen:** K4-Neudefinition; `UpperLowerSplitBias` ersetzen/entfernen; `TargetBranchAngleDeg` (gemessene Wirkung auf den echten Öffnungswinkel nur corr 0,15–0,2 — ein Exponent für Topologie *und* Winkel wäre sauberer, 9.7 E-DNA).
 4. Exporter: Hüllen-Staub (< 1 mm³) entfernen.
+
+### 9.9 Finaler Stresstest 28.11.2026 — Allgemeingültigkeit in echter 3D-Umgebung, K4 neu, Split-Bias-Effizienz, K8
+
+> **Kurzurteil (für den Nutzer):** Der Kern ist jetzt auch abseits von „Einlass an +X, Auslässe am Boden“ allgemein: Ports auf allen Flächen, schräge Ports bis 45°, gekrümmte und nicht-konvexe Bauräume (Kugelschale, Zylinder, L-Prisma, gekippte Platte), mehrere Einlässe und wandberührende, beliebig orientierte Hindernisse. Der Stresstest hat **fünf echte Kernfehler** gefunden (alle allgemein behoben, je mit Regressionstest) — vorher waren schräge Ports und Zylinder-Bauräume zu 0 % machbar, Mehrfach-Einlässe konnten einen toten Einlass erzeugen. Danach: **Fuzz3D 95,5 % (Kreis 96,5 %, Teardrop 93,4 %)**, Handszenarien 98,4 %, kein Absturz, kein NaN, deterministisch. Die bisherigen Domänen (Stator, Box, Plate) sind **bitgleich** geblieben.
+
+**Nutzerentscheidungen (final, 28.11.2026):**
+
+- Weiche Wandabstoßung in `VascularGeodesicField.GetCachedCellCost` bleibt unverändert und wird kein Parameter. Dokumentation der Konstanten: Zellkosten-Faktor `1 + 2,5·n²` mit `n = max(0, 1 − (φ − c_req)/(3·c_req))`, d. h. die Abstoßung wirkt bis zum **3-fachen** des geforderten Freiabstands `c_req` (Röhrenradius + Wand) über dem Mindestabstand und erreicht an der Grenze den Faktor 3,5; unterhalb des Mindestabstands kommt die quadratische Strafe `+25·(Defizit/c_req)²` dazu. Der Geodätenweg meidet damit Wände weich, harte Grenzen bleiben die Gates.
+- `UpperLowerSplitBias` bleibt, wenn BoTorch damit zurechtkommt (Aufgabe 3).
+- K4 neu (siehe §7 K4).
+- Vascular-Rechnungen auf `BIC_10` (PowerShell-ssh; `~/Documents/FluidForge_g3d`, `…_g3d2`).
+
+#### 9.9.1 Aufgabe 1 — 3D-Allgemeinheit
+
+**a) SDF-Prüfung (Kern `Kernels/Vascular/`):**
+
+| Primitiv | Abstandsfeld | Befund / Maßnahme |
+| :--- | :--- | :--- |
+| `AxisAlignedBoxKeepIn`, `CylinderObstacleSdf`, `CapsuleObstacleSdf`, `HalfSpaceObstacleSdf` | exakt euklidisch, Einheitsgradient | in Ordnung (Halbraum mit Ausnahmeprädikat liefert dort bewusst eine Konstante) |
+| `AnnularRingKeepIn` (nicht-konvex durch Innenloch) | exakt | **Fehler:** Innenradius 0 machte die Achse zur Wand (Abstand = r zur Achse) → Einlass auf der Zylinderachse KeepIn −8,85 mm. Behoben: Innenradius 0 = Vollzylinder (Stator mit Innenradius > 0 unverändert). |
+| `CompositeKeepInSdf` (Schnittmenge) | innen exakt (min der Kinder), außen Näherung | in Ordnung (nur Vorzeichen außen relevant) |
+| **neu** `OrientedBoxKeepIn`, `SphereKeepIn` (auch hohl), `OrientedBoxObstacleSdf`, `SphereObstacleSdf` | exakt | FD-Test des Gradienten |
+| **neu** `ExtrudedPolygonKeepIn` (beliebiger Grundriss, z. B. L/T/U) | exakt, auch an einspringenden Kanten und **auf** der Wand (Kantennormale statt normierter Rundungsrest) | erste Fassung lieferte auf der Wand eine Zufallsrichtung (Port-Normale) → L-Form 13 %; behoben |
+| **neu** `UnionKeepInSdf` | außen exakt, innen nur **untere Schranke** (am einspringenden Eck bis Faktor √2 zu klein) | dokumentierte Grenze: konservativ, kostet messbar Machbarkeit (L-Form Union 91,2/90,1 % vs. exaktes Prisma 93,7/91,4 %) → für nicht-konvexe Grundrisse `ExtrudedPolygonKeepIn` verwenden |
+
+**b) Handszenarien** (deterministisch, `VascularGenerality3DTests.Scenarios`; Base-DNA in Kreis **und** Teardrop machbar = Regressionstest): Würfel mit je 2 Auslässen auf allen 6 Flächen (inkl. Einlassfläche → 180°-Umkehr), hohle Kugelschale (R 70/Kern 22) mit radial einwärts zeigenden Auslässen, Platte 30° gekippt mit Normalen-Ports und Routing-Up = Welt-Z, 2 gegenüberliegende Einlässe, liegender Zylinder mit Stirn- und Mantel-Ports, Feld aus 6 gekippten Stäben durch Boden und Decke + Wandblock + 30°-schräge Bodenauslässe, L-Bauraum (Box-Union).
+
+**c) `Fuzz3D`** (`BuildRandomProblem3D`; Regressionsklasse `BuildRandomProblem` unverändert): Keep-in zufällig Box/Zylinder/Kugel (30 % hohl)/L-Prisma in zufälliger Orientierung, 1–3 Einlässe, 3–24 Auslässe auf der Oberfläche (Tangente = Innennormale ± bis 45°), 0–6 Hindernisse (Stab, Zylinder, gedrehter Quader, Kugel; 30 % wandmontiert), zufällige `RoutingUpAxis`, Kreis/Teardrop (Baurichtung = Up), Wand 1,5–3 mm. Port-Abstände so, dass sich Stutzen nicht schneiden; degeneriert markiert: Hindernis auf Port-Stutzen (15 % behalten), Auslass topologisch unerreichbar (trat nicht auf).
+
+**d)+e) Messung und Befunde.** Baseline vor den Fixes (lokal, N=120): **Fuzz3D 0 % machbar**, Kugelschale/Zylinder/Stabfeld 0 %, 7 tote Einlässe. Ursachen und Fixes (je Commit + Regressionstest in `VascularGenerality3DUnitTests`):
+
+| # | Befund | Ursache | Fix (allgemein im Kern) | Wirkung |
+| :--- | :--- | :--- | :--- | :--- |
+| F1 | Schräge Ports scheitern immer an KeepIn (−R·sinθ) | Die Bohrung des Ports durchstößt bei Neigung θ die Wand selbst; Evaluator prüft den Stutzen wie einen normalen Kanal | `VascularPortOpening`: in der Port-Zone wird genau das Defizit der idealen geraden Bohrung gutgeschrieben (mit dem SDF am Bohrungspunkt ausgewertet, also exakt auch auf gekrümmten Wänden); ein zur Wand gebogener Kanal scheitert weiter; 0,05 mm Positionstoleranz; Port außerhalb der Fläche bekommt nichts | Stabfeld 0 → 100 % (Base) |
+| F2 | Ports auf gedrehten/gekrümmten Flächen: KeepIn −0,000 mm | Float-Rauschen der Port-Position, Gate mit Toleranz 0 | wie F1 (Toleranz nur an der Öffnung) | Kugelschale 0 → 100 % |
+| F3 | Restverletzung 0,01–0,5 mm an schrägen Ports | Spline hält den „geraden Stutzen“ nur näherungsweise gerade; unerreichbarer 0,65-mm-Puffer biegt die Bohrung zur Wand (S-Kurve); auf gekrümmten Wänden dreht die Normale entlang der Bohrung | Schräge Ports bekommen eine **exakt gerade Bohrung** bis zum vollständigen Eintritt (`FullEntryDepth`, abgetastet), Spline beginnt am Bohrungsende; Puffer dort gutgeschrieben, Verletzungen in der Zone eskaliert (0,005 mm) | Fuzz3D 35 → 97 % (lokal) |
+| F4 | Zylinder-Keep-in: KeepIn −8,85 mm am Einlass | `AnnularRingKeepIn` mit Innenradius 0 (siehe a) | Vollzylinder | Zylinder 0 → 100 % |
+| F5 | Toter Einlass (3/30 Mehrfach-Einlass-Probleme) | Nächste-Quelle-Zuordnung kann einem Einlass keinen Auslass geben | Leerer Einlass übernimmt geodätisch nächsten Auslass aus einer Gruppe mit ≥ 2 Auslässen (deterministisch) | 0 tote Einlässe (neuer Validator `Validate3D`) |
+
+**Regressionsbeweis:** 168/168 Stator-Kreis/Teardrop-, Box- und Plate-Designs (je 42) vor/nach den Fixes **bitgleich** (SHA-256 über Geometrie, Radien; ΔP identisch) — die Fixes greifen nur bei schrägen Ports, Zylinder-Innenradius 0 und Mehrfach-Einlass. Einzige sichtbare Änderung: gemeldeter KeepIn-Wert am Port 0,05 statt 0,00 mm. Halton-2000 `BIC_10` (`gallery_g3d1_regression_N2000`): Stator 97,85 %, Box 96,75 %, Plate 93,15 % (identisch zu 9.8), Stator-Teardrop 97,05 %.
+
+**Endmessung `BIC_10`** (`results/Vascular_v5_preview/generality3d_g3d2/`, N=2000 Fuzz3D, 200 Halton je Szenario und Profil, 1000 Legacy):
+
+| Klasse | gültig | machbar | häufigste scheiternde Gates | Laufzeit (seq.) |
+| :--- | :--- | :--- | :--- | :--- |
+| Fuzz3D Kreis | 1101 | **96,5 %** | MinBendRadius (Gabelung), KeepIn | Mittel 79 ms, p95 164 ms, max 1,3 s |
+| Fuzz3D Teardrop | 531 | **93,4 %** | MinBendRadius, KeepIn, Obstacle | — |
+| Fuzz3D nach Form | Box 96,3/95,2 · Zylinder 96,4/94,1 · Kugel 99,0/93,2 · L-Prisma 93,7/91,4 % (Kreis/Teardrop) | | 58 von 74 Ausfällen an Gabelungen | |
+| Fuzz3D nach Auslasszahl | 3–7: 98,8 % · 8–13: 98,2 % · 14–24: 92,1 % | | | |
+| Fuzz3D nach max. Port-Neigung | < 30°: 100 % · 30–40°: 97,6 % · 40–45°: 94,7 % | | | |
+| Handszenarien (7 × 2 Profile × 202) | 2828 | **98,4 %** (Base 14/14) | MinBendRadius, KeepIn am Port (L, gekippte Platte) | — |
+| Legacy-Fuzz (unverändert) | 805 | 79,4 % | KeepIn an Gabelung (dicker Stamm in 26–60 mm flachen Quadern), MinBend | — |
+
+- **Robustheit:** 0 Exceptions, 0 NaN/Inf, 0 verlorene/tote Ports in 5828 Läufen; max. Einzellaufzeit unter Volllast 7,3 s (kein Hänger); **Determinismus 80/80** (sequentiell vs. parallel bitgleich). Degeneriert markiert: 18 % (Hindernis auf Stutzen).
+- **Einordnung:** Die verbleibenden ~4 % sind dieselbe Fehlerklasse wie in den Referenzdomänen (Gabel-Krümmungsradius bei vielen Auslässen; Plate 6,85 % Ausfall) — keine 3D-spezifische Schwäche mehr. Legacy-Fuzz 79,4 % ist eine Eigenschaft des alten Generators (9 mm Auslassabstand bei bis zu 5,6 mm Außenradius, Stamm bis 12 mm Außenradius in 26 mm hohen Quadern), der Kern ist dort bitgleich zum Stand 9.8.
+- **Hinweis Plattformen:** Ergebnisse sind je Maschine bitgleich, zwischen Rechnern (lokal vs. `BIC_10`) aber nicht (z. B. Box Kreis 96,67 vs. 96,30 %): .NET-SIMD/FMA hängt von der CPU ab. Für BoTorch irrelevant, für Reproduktion „gleiche Maschine“ angeben.
+
+**Einsatzgrenzen (dokumentiert, nicht behoben):** (1) Port-Neigung bis 45° getestet; der Port-Zonen-Test des Evaluators greift bis 60°, darüber gilt ein schräger Port als normaler Kanal und scheitert. (2) `UnionKeepInSdf` ist innen konservativ (siehe a). (3) Viele Auslässe (≥ 17) in kleinen Bauräumen: 88–93 %. (4) Der Einseiten-Hüllentest des Evaluators (Röhrenquerschnitt in Richtung −∇d) ist außerhalb der Port-Zone konservativ (voller Radius); innerhalb der Port-Zone ragt die Hülle an gekrümmten Wänden seitlich etwas heraus — das ist Teil der Port-Öffnung (Voxel-Sweep-Portregion = Bohrungszylinder).
+
+**f) Visualisierung (K9):** `scripts/plot_vascular_3d_gallery.py <ordner>` erzeugt je Design Isometrie + XY/XZ/YZ (`views/<id>.png`) und Übersichtsseiten (`overview_NN.png`, 12 Designs je Seite, nicht ausgesucht: Base/Mid/erste Halton-Punkte je Szenario, erste nicht-degenerierte Fuzz3D-Seeds). Galerie: `results/Vascular_v5_preview/generality3d_g3d2/`. STL-Export über den Voxel-Sweep (`VASCULAR_SWEEP_STL=8`) nach `voxel_sweep_g3d2/stl/`.
+
+**Voxel-G2-Sweep (`BIC_10`, `voxel_sweep_g3d2`, Voxel 0,5 mm):** 214 Designs — Stator/Teardrop/Box/Plate je 30: **0 Defekte**; 14 Handszenarien (Base, beide Profile): **0**; 60 Fuzz3D-Designs (schräge Ports, gekrümmte/nicht-konvexe Bauräume, Mehrfach-Einlass): **0**; Legacy-Fuzz 20: 1 (der bekannte Randfall aus 9.8, eingeschlossener Hohlraum 0,8 × 0,4 × 4,6 mm in der Hülle). Zwei Messfehler im Sweep selbst behoben: (1) Mehrfach-Einlass-Netze sind ein Wald (ein Baum je Einlass) — erwartet wird eine Fluid-Komponente **je Graph-Komponente** (vorher fälschlich immer 1 → 36 Schein-Defekte); (2) Port-Region = Bohrungszylinder mit dem **größten** Radius entlang der Bohrung (der Kanal darf sich im Stutzen schon aufweiten, Taper ≤ 0,35; vorher Schein-Defekt „Hülle verlässt Keep-in −0,72 mm“ genau auf der Bohrungs-Außenhaut). Die alte Kugelregel (r + Wand + Stutzen + 3 mm um den Portpunkt) bleibt als Vergleichsspalte; sie nahm auch Hüllenbereiche neben der Bohrung aus.

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using FluidForge.Core;
 using FluidForge.Kernels.Vascular;
 using PicoGK;
 
@@ -90,6 +91,54 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
             finally
             {
                 trimmed.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Exports the printable wall shell (outer envelope with <see cref="VascularProblemSpec.WallThicknessEvaluator"/>
+        /// minus the fluid, cut flush at every port plane, ports open) as one binary STL; mesh dust below
+        /// <see cref="StlComponentFilter.DefaultMinComponentVolumeMm3"/> is dropped. Returns the solid volume in mm³
+        /// (0 if nothing remains).
+        /// </summary>
+        public static float ExportShell(
+            VascularTopologyGraph graph,
+            VascularProblemSpec problem,
+            string outputStlPath,
+            VascularVoxelBuildOptions? options = null)
+        {
+            ArgumentNullException.ThrowIfNull(graph);
+            ArgumentNullException.ThrowIfNull(problem);
+            ArgumentException.ThrowIfNullOrWhiteSpace(outputStlPath);
+            VascularVoxelBuildOptions opts = options ?? CfdFluidDefault;
+            IReadOnlyList<FlowPort> ports = BuildFlowPorts(problem);
+
+            using Voxels shell = VascularVoxelBuilder.BuildShellVoxels(graph, problem, opts with { FinalSmoothMm = 0.0f });
+            using Voxels fluid = VascularVoxelBuilder.BuildFluidVoxels(graph, problem, opts);
+            Voxels solid = shell.voxBoolSubtract(fluid);
+            try
+            {
+                float depth = opts.PortOverhangMm + opts.FinalSmoothMm + 2.0f;
+                foreach (FlowPort port in ports)
+                {
+                    float wall = problem.EvaluateWallThickness(port.RadiusMm);
+                    Voxels next = MultiPatchFluidExporter.TrimWithPortPlanes(
+                        solid, new[] { port }, cutterThicknessMm: depth, cutterHalfWidthMm: port.RadiusMm + wall + 3.0f);
+                    solid.Dispose();
+                    solid = next;
+                }
+
+                using Mesh mesh = new(solid);
+                var clean = new List<StlTriangle>();
+                foreach (StlTriangle t in PicoGkMeshMetrics.ToTriangles(mesh))
+                    if (t.A != t.B && t.B != t.C && t.C != t.A) clean.Add(t);
+                List<StlTriangle> kept = StlComponentFilter.RemoveDust(clean, StlComponentFilter.DefaultMinComponentVolumeMm3, out _);
+                if (kept.Count == 0) return 0f;
+                StlWriter.WriteBinary(outputStlPath, kept);
+                return MeshMetrics.Measure(kept).Volume;
+            }
+            finally
+            {
+                solid.Dispose();
             }
         }
     }

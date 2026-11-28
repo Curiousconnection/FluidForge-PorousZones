@@ -98,7 +98,7 @@ list_project_folders() {
     [ -d "$PROJECTS_DIR" ] || return 0
 
     find "$PROJECTS_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null \
-        | grep -Ev '^(_Template3D|_Template2D|_TemplateInternal3D|bin|obj|\..*)$' | sort || true
+        | grep -Ev '^(_Template3D|_Template2D|_TemplateInternal3D|_TemplateVascular3D|bin|obj|\..*)$' | sort || true
 }
 
 # Abort if no project was specified, then derive project-specific paths.

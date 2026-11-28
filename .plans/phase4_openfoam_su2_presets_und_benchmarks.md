@@ -274,3 +274,33 @@ Ein vollständiger Pipeline-Neulauf (≈ 1,7 h bei 18 Kernen) passte nicht mehr 
 
 **Entscheidung:** `External3D:VerificationFine` bleibt bei `VENKAT 0.05`; die 3D-Druckwiderstandsüberhöhung (SU2 0,00068, OpenFOAM 0,00084 gegenüber ≈ 0,0002–0,0003 aus dem Formfaktor) ist **kein Limiter-Effekt** — beide unabhängigen Codes liefern sie. B3b bleibt **WARN** ($C_T$ +10,6 %, +5,3 % über der Bandgrenze). Nächste Schritte: gemessene $C_p$-Verteilung (Huang et al. 1992) gegen `wall.vtp`/`surface.csv` legen und die Primärquelle des Sollwerts prüfen, danach Netzstudie (Heck-Tet-Kern → Prismen/Hexa).
 
+### 10.7 R3 — Pipeline-Läufe mit dem korrigierten Stand (BIC_12, Deploy `FluidForge_ap6*`, Bouncer aus, Plateau-Stopp aktiv)
+
+| Benchmark | Run 2 (27.11.) | **R3 (28.11.)** | Ziel | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **B1** $C_D(0°)$ | 0,00823 (+0,5 %) | **0,00834 (+1,8 %)** (2.000 It., Plateau-Stopp) | ±1 % | knapp daneben |
+| **B1** $C_D(10°)$ | 0,01361 (+10,6 %) | **0,01265 (+2,8 %)** | ±1 % | verbessert, nicht erreicht |
+| **B1** $C_L(10°)$ | 1,0552 (−2,2 % PG) | **1,0679 (−1,0 % PG)** | ±1 % | erreicht (Grenzfall) |
+| **B2** $\zeta_b$ (Differenzmethode) | 0,134 (5 D/10 D) | **0,181** (20 D/30 D) | 0,171–0,185 | **PASS** |
+| **B3a** $C_T$ (OpenFOAM) | 0,00444 (+41 %) | **0,00410 (+30,5 %)**, Layer 100 %, $y^+$ 32 | 0,00314–0,0033 | FAIL (Ursache zerlegt, §10.5) |
+| **B3b** $C_T$ (SU2) | 0,00347 (+10,6 %) | unverändert (Restart-Tests ohne Gewinn, §10.6) | 0,00314–0,0033 | WARN |
+
+**Laufzeit:** B1 50 min (statt ≈ 2 × 4 h mit Bouncer + Grenzzyklus bis `ITER`), B2 82 s je Lauf, B3a 27,6 min; Run 2 brauchte 19 h 56 min für dieselben vier Benchmarks.
+
+**Evidenz außerhalb der Pipeline:** B1 auf dem 935k-Netz (Faktor 0,35, `VAN_ALBADA_EDGE`, 10°): nach 3.000 It. $C_D = 0{,}0131$ / $C_L = 1{,}066$, **noch nicht konvergiert** (fällt langsam: 0,0145 bei 2.375 It. → 0,0131) — ein Netzkonvergenzbeleg für das ±1-%-Ziel steht damit aus.
+
+### 10.8 Gesamturteil AP 6 (28.11.2026) und nächste Schritte
+
+**Erreicht:** (1) P0-Core-Fixes vollständig (Bouncer aus, `ResultMetrics`-Replace, Slope-/Plateau-Konvergenz mit Chunk-Stopp, massenstromgewichteter Totaldruck, Layer-/Coverage-Gate) — Laufzeit ≈ 20 h → ≈ 1,5 h; (2) B2 sauber gelöst (Differenzmethode + entwickelte Zuströmung), (3) B1 ohne Stellgröße verbessert (`VAN_ALBADA_EDGE`, $C_D(10°)$ +10,6 % → +2,8 %), (4) B3a-Mesh robust und unbemerktes Layer-Scheitern ausgeschlossen, (5) zentrale Erkenntnis: **die $K$-Abhängigkeit ist ein Diskretisierungseffekt** (K=0.05 konvergiert mit dem Netz gegen $C_{D,p} 	o 0$), nicht ein Preset-Wert.
+
+**Nicht erreicht (ehrlich):** B1 ±1 % bei beiden Anstellwinkeln, B3a/B3b $C_T$-Band. Beide $C_T$-Fehler stammen aus dem **Druckwiderstand** (≈ 3× Erwartung in zwei unabhängigen Codes), nicht aus Limiter oder Wandbehandlung.
+
+**Nächste Schritte (priorisiert):**
+1. B1 auf Netzfaktor 0,35 mit `VAN_ALBADA_EDGE` beide Winkel zu Ende rechnen (≥ 4.000 It., ≈ 1 h bei 12 Kernen je Winkel) → entscheidet, ob `External2D:VerificationFine` auf Faktor 0,35 geht.
+2. SUBOFF: $C_p$-Kurve (Huang et al. 1992) gegen `wall.vtp` / `surface.csv`; Primärquelle $C_T$ prüfen; danach Heck-Netz (Tet → Prismen/Hexa).
+3. `ConvergenceField` der Benchmark-Projekte von `"DRAG"` auf `"Auto"` stellen (Projektdateien, bisher bewusst unberührt) und prüfen, ob `(DRAG, LIFT)` bei $C_L(0°) pprox 0$ mit der absoluten Toleranz sauber stoppt.
+4. Ein vollständiger Pipeline-Neulauf von B3b (≈ 1,7 h bei 18 Kernen) und der Netzstudie B2 (GCI, 3 Stufen, Minuten je Lauf).
+5. `StatorCoolingRing`: `PressureDrop` hat jetzt die massenstromgewichtete Totaldruck-Definition — alte Basiswerte sind nicht mehr vergleichbar; die neuen Function-Objects sind nur in B2 (`openfoam2506`) live verifiziert.
+
+**Server-Artefakte (BIC_12):** `~/Documents/FluidForge_ap6_diag/{b1,b1m,b3b}` (SU2-Diagnose, Historien), `~/Documents/FluidForge_ap6/{b2matrix,results}`, `~/Documents/FluidForge_ap6b/results/BenchmarkSuboffOpenFoam`. Lokale Skripte/Daten: `docs/report/scripts/ab_naca/{run_diag_b1*.py,eval_diag_b1.py}`, `docs/report/data/diag_b1/`.
+

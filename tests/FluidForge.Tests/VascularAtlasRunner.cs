@@ -259,7 +259,8 @@ namespace FluidForge.Tests
             _output.WriteLine($"Box Circular     | Halton-500 : {bcRate:F2}% ({bcHalton.Count(r => r.IsFeasible)}/500)  | Contrasts: {bcContrasts.Count(r => r.IsFeasible)}/{bcContrasts.Length}");
             _output.WriteLine($"Box Teardrop45   | Halton-500 : {btRate:F2}% ({btHalton.Count(r => r.IsFeasible)}/500)  | Contrasts: {btContrasts.Count(r => r.IsFeasible)}/{btContrasts.Length}");
             _output.WriteLine($"K3 K_DIV (H200)  | std(Len)={kDiv.StdTotalLengthMm:F2} mm (>=80), std(Bif)={kDiv.StdMeanBifDistMm:F2} mm (>=4), std(Spread)={kDiv.StdMeanSpreadMm:F2} mm (>=1.2), Topos={kDiv.UniqueTopologies}");
-            _output.WriteLine($"K4 Sweeps        | MaxJumps={sweepSummary.MaxJumpsPerSweep} (<=3), MeanJumps={sweepSummary.MeanJumpsPerSweep:F2}, SweepFeasible={sweepSummary.FeasibleRatePct:F2}%");
+            _output.WriteLine($"K4 Sweeps        | Pass={sweepSummary.K4Pass} MaxJumps={sweepSummary.MaxJumpsPerSweep} (<=10), MaxMeanJump={sweepSummary.MaxMeanJumpPct:F1}% (<=20), Spikes={sweepSummary.TotalSpikes} (0), " +
+                $"TopoJumps max={sweepSummary.MaxTopologyJumpsPerSweep}, SweepFeasible={sweepSummary.FeasibleRatePct:F2}%");
             _output.WriteLine($"K6 Runtime (seq) | Mean={seqMeanMs:F2} ms (<100), p95={seqP95Ms:F2} ms (<250), Max={seqTimesMs.Max():F2} ms");
             foreach (var cs in crossSectionProofs)
                 _output.WriteLine($"K5 VoxelSlice    | {cs.Profile,-16} {cs.Probe,-20} RMS={cs.RmsMm:F4} mm ({cs.RmsVoxelRatio:F3}*vx), rays={cs.MatchedRays}/72");
@@ -417,101 +418,177 @@ namespace FluidForge.Tests
             return times;
         }
 
-        private sealed record SweepAxisResult(string Anchor, string Axis, int Points, int FeasibleCount, int TopologyJumps, float MinLengthMm, float MaxLengthMm);
+        // ------------------------------------------------------------------
+        // K4 (plan section 7, redefined 28.11.2026): what BoTorch actually feels along a 41-point axis sweep.
+        //   Jump  = relative pressure-drop step > 15 % between neighbouring feasible grid points
+        //           (|dP_k - dP_k-1| / min(dP_k, dP_k-1)).
+        //   Pass  = per sweep at most 10 jumps, mean jump height <= 20 %, no spike (a jump whose value returns to
+        //           within 15 % of the pre-jump level within 2 grid points).
+        //   Ordinal parameters (piecewise-constant response, >= 60 % identical neighbour values) are reported
+        //   separately: they pass when every state change is at most one jump (jumps <= states - 1) and no spike.
+        //   Topology-signature changes (old K4 metric) are still written as information.
+        // ------------------------------------------------------------------
+        internal const int K4SweepPoints = 41;
+        internal const double K4JumpThreshold = 0.15, K4MaxMeanJump = 0.20;
+        internal const int K4MaxJumps = 10, K4SpikeWindow = 2;
 
-        private sealed record SweepSummary(int TotalSweeps, int MaxJumpsPerSweep, double MeanJumpsPerSweep, double FeasibleRatePct, SweepAxisResult[] Axes);
+        internal sealed record K4Point(int Step, float Value, bool Feasible, float PressureDropPa, float Cv, string Signature, string WorstGate);
 
-        private static SweepSummary RunStatorParameterSweeps(ProjectConfig project, StatorCoolingRingTargets targets, string csvPath)
+        internal sealed record K4SweepResult(string Domain, string Anchor, string Axis, int Points, int FeasibleCount, int FeasibilityFlips,
+            int Jumps, double MeanJumpPct, double MaxJumpPct, int Spikes, int TopologyJumps, bool Ordinal, int States, bool Pass);
+
+        private sealed record SweepSummary(string Domain, int TotalSweeps, bool K4Pass, int MaxJumpsPerSweep, double MaxMeanJumpPct, int TotalSpikes,
+            int MaxTopologyJumpsPerSweep, double MeanTopologyJumpsPerSweep, double FeasibleRatePct, string[] OrdinalAxes, string[] FailingSweeps, K4SweepResult[] Axes);
+
+        private static double RelStep(float a, float b) => Math.Abs(a - b) / Math.Max(1e-6, Math.Min(a, b));
+
+        internal static K4SweepResult AnalyzeK4(string domain, string anchor, string axis, IReadOnlyList<K4Point> p, out bool[] isJump, out bool[] isSpike)
         {
-            const int N = 41;
-            string[] names = project.ParameterBounds.Keys.ToArray();
-            var baseP = new Dictionary<string, float>(project.BaseParameters, StringComparer.Ordinal);
-            var midP = new Dictionary<string, float>(project.BaseParameters, StringComparer.Ordinal);
-            foreach (var (name, b) in project.ParameterBounds)
-                midP[name] = 0.5f * (b.Min + b.Max);
-
-            var anchors = new (string Name, Dictionary<string, float> Params)[] { ("Base", baseP), ("Mid", midP) };
-            var jobs = new List<(string Anchor, string Axis, int Step, float Value, Dictionary<string, float> Params)>(anchors.Length * names.Length * N);
-
-            foreach (var (anchorName, anchorP) in anchors)
+            int n = p.Count;
+            isJump = new bool[n]; isSpike = new bool[n];
+            bool Ok(int k) => p[k].Feasible && float.IsFinite(p[k].PressureDropPa) && p[k].PressureDropPa > 0f;
+            int feas = 0, flips = 0, topo = 0, validPairs = 0, identical = 0, changes = 0;
+            var steps = new List<double>();
+            for (int k = 0; k < n; k++)
             {
-                foreach (string axis in names)
+                if (p[k].Feasible) feas++;
+                if (k == 0) continue;
+                if (p[k].Feasible != p[k - 1].Feasible) flips++;
+                if (!string.Equals(p[k].Signature, p[k - 1].Signature, StringComparison.Ordinal)) topo++;
+                if (!Ok(k) || !Ok(k - 1)) continue;
+                validPairs++;
+                if (p[k].PressureDropPa == p[k - 1].PressureDropPa) identical++; else changes++;
+                double rel = RelStep(p[k].PressureDropPa, p[k - 1].PressureDropPa);
+                if (rel > K4JumpThreshold) { isJump[k] = true; steps.Add(100.0 * rel); }
+            }
+            // Spike = jump AND return: within 2 grid points a jump of > 15 % in the opposite direction brings the value back to
+            // within 15 % of the pre-jump level (a step that merely stays within 15 % of the old level is not a return).
+            int spikes = 0;
+            for (int k = 1; k < n; k++)
+            {
+                if (!isJump[k]) continue;
+                float before = p[k - 1].PressureDropPa, peak = p[k].PressureDropPa;
+                for (int m = 1; m <= K4SpikeWindow && k + m < n; m++)
                 {
-                    var (min, max) = project.ParameterBounds[axis];
-                    for (int k = 0; k < N; k++)
-                    {
-                        float t = k / (float)(N - 1);
-                        float val = min + t * (max - min);
-                        var prms = new Dictionary<string, float>(anchorP, StringComparer.Ordinal) { [axis] = val };
-                        jobs.Add((anchorName, axis, k, val, prms));
-                    }
+                    if (!Ok(k + m)) continue;
+                    float after = p[k + m].PressureDropPa;
+                    bool reverse = Math.Sign(after - peak) == -Math.Sign(peak - before) && RelStep(after, peak) > K4JumpThreshold;
+                    if (reverse && RelStep(after, before) <= K4JumpThreshold) { isSpike[k] = true; spikes++; break; }
                 }
             }
+            bool ordinal = validPairs >= 10 && identical >= 0.6 * validPairs;
+            int states = 1 + changes;
+            double mean = steps.Count > 0 ? steps.Average() : 0.0, max = steps.Count > 0 ? steps.Max() : 0.0;
+            bool pass = ordinal
+                ? spikes == 0 && steps.Count <= Math.Max(0, states - 1)
+                : spikes == 0 && steps.Count <= K4MaxJumps && mean <= 100.0 * K4MaxMeanJump;
+            return new K4SweepResult(domain, anchor, axis, n, feas, flips, steps.Count, Math.Round(mean, 2), Math.Round(max, 2), spikes, topo, ordinal, states, pass);
+        }
 
-            var results = new StatorCoolingRingAtlas.AtlasRow[jobs.Count];
-            Parallel.For(0, jobs.Count, i =>
-            {
-                var j = jobs[i];
-                results[i] = StatorCoolingRingAtlas.EvaluateOne($"{j.Anchor}_{j.Axis}", j.Step, j.Params, targets);
-            });
+        /// <summary>Runs the 41-point axis sweeps through Base and Mid and evaluates K4 (new definition) per sweep.</summary>
+        private static SweepSummary RunK4Sweeps(string domain, IReadOnlyList<(string Name, float Min, float Max)> axes,
+            Dictionary<string, float> baseP, Func<Dictionary<string, float>, K4Point> evaluate, string csvPath)
+        {
+            const int N = K4SweepPoints;
+            var midP = new Dictionary<string, float>(baseP, StringComparer.Ordinal);
+            foreach (var a in axes) midP[a.Name] = 0.5f * (a.Min + a.Max);
+            var anchors = new (string Name, Dictionary<string, float> Params)[] { ("Base", baseP), ("Mid", midP) };
+            var jobs = new List<(string Anchor, string Axis, int Step, float Value, Dictionary<string, float> Params)>(anchors.Length * axes.Count * N);
+            foreach (var (anchorName, anchorP) in anchors)
+                foreach (var a in axes)
+                    for (int k = 0; k < N; k++)
+                    {
+                        float val = a.Min + k / (float)(N - 1) * (a.Max - a.Min);
+                        jobs.Add((anchorName, a.Name, k, val, new Dictionary<string, float>(anchorP, StringComparer.Ordinal) { [a.Name] = val }));
+                    }
+
+            var results = new K4Point[jobs.Count];
+            Parallel.For(0, jobs.Count, i => results[i] = evaluate(jobs[i].Params) with { Step = jobs[i].Step, Value = jobs[i].Value });
 
             var ci = CultureInfo.InvariantCulture;
-            var sb = new StringBuilder();
-            sb.Append("Anchor,Axis,Step,Value,IsFeasible,WorstGate,WorstMargin,TotalLengthMm,PressureDropPa,FlowImbalanceCv,TopoJump,TopologySignature\n");
-
-            var axisResults = new List<SweepAxisResult>();
-            int totalFeasible = 0;
-
-            int idx = 0;
-            foreach (var (anchorName, _) in anchors)
+            var sb = new StringBuilder("Domain,Anchor,Axis,Step,Value,IsFeasible,WorstGate,PressureDropPa,FlowImbalanceCv,RelStepPct,K4Jump,K4Spike,TopoJump,TopologySignature\n");
+            var axisResults = new List<K4SweepResult>();
+            for (int s = 0; s < jobs.Count; s += N)
             {
-                foreach (string axis in names)
+                var pts = results.Skip(s).Take(N).ToArray();
+                K4SweepResult r = AnalyzeK4(domain, jobs[s].Anchor, jobs[s].Axis, pts, out bool[] jump, out bool[] spike);
+                axisResults.Add(r);
+                for (int k = 0; k < N; k++)
                 {
-                    int jumps = 0;
-                    int feas = 0;
-                    float minLen = float.PositiveInfinity;
-                    float maxLen = float.NegativeInfinity;
-                    string? prevSig = null;
-
-                    for (int k = 0; k < N; k++)
-                    {
-                        var j = jobs[idx];
-                        var r = results[idx];
-                        idx++;
-
-                        bool isJump = prevSig != null && !string.Equals(prevSig, r.TopologySignature, StringComparison.Ordinal);
-                        if (isJump) jumps++;
-                        prevSig = r.TopologySignature;
-
-                        if (r.IsFeasible) { feas++; totalFeasible++; }
-                        if (r.TotalLengthMm < minLen) minLen = r.TotalLengthMm;
-                        if (r.TotalLengthMm > maxLen) maxLen = r.TotalLengthMm;
-
-                        sb.Append(anchorName).Append(',')
-                          .Append(axis).Append(',')
-                          .Append(k).Append(',')
-                          .Append(j.Value.ToString("G6", ci)).Append(',')
-                          .Append(r.IsFeasible ? 1 : 0).Append(',')
-                          .Append(r.WorstGate).Append(',')
-                          .Append(r.WorstMargin.ToString("G6", ci)).Append(',')
-                          .Append(r.TotalLengthMm.ToString("F2", ci)).Append(',')
-                          .Append(r.Report.PredictedPressureDropPa.ToString("F2", ci)).Append(',')
-                          .Append(r.Report.PredictedFlowImbalanceCv.ToString("F4", ci)).Append(',')
-                          .Append(isJump ? 1 : 0).Append(',')
-                          .Append('"').Append(r.TopologySignature).Append('"').Append('\n');
-                    }
-
-                    axisResults.Add(new SweepAxisResult(anchorName, axis, N, feas, jumps, minLen, maxLen));
+                    double rel = k > 0 && pts[k].Feasible && pts[k - 1].Feasible ? 100.0 * RelStep(pts[k].PressureDropPa, pts[k - 1].PressureDropPa) : double.NaN;
+                    sb.Append(domain).Append(',').Append(jobs[s].Anchor).Append(',').Append(jobs[s].Axis).Append(',').Append(k).Append(',')
+                      .Append(pts[k].Value.ToString("G6", ci)).Append(',').Append(pts[k].Feasible ? 1 : 0).Append(',').Append(pts[k].WorstGate).Append(',')
+                      .Append(pts[k].PressureDropPa.ToString("F2", ci)).Append(',').Append(pts[k].Cv.ToString("F4", ci)).Append(',')
+                      .Append(rel.ToString("F2", ci)).Append(',').Append(jump[k] ? 1 : 0).Append(',').Append(spike[k] ? 1 : 0).Append(',')
+                      .Append(k > 0 && pts[k].Signature != pts[k - 1].Signature ? 1 : 0).Append(",\"").Append(pts[k].Signature).Append("\"\n");
                 }
             }
-
             File.WriteAllText(csvPath, sb.ToString());
+            var cont = axisResults.Where(a => !a.Ordinal).ToArray();
             return new SweepSummary(
+                Domain: domain,
                 TotalSweeps: axisResults.Count,
-                MaxJumpsPerSweep: axisResults.Max(a => a.TopologyJumps),
-                MeanJumpsPerSweep: axisResults.Average(a => a.TopologyJumps),
-                FeasibleRatePct: 100.0 * totalFeasible / jobs.Count,
+                K4Pass: axisResults.All(a => a.Pass),
+                MaxJumpsPerSweep: cont.Length > 0 ? cont.Max(a => a.Jumps) : 0,
+                MaxMeanJumpPct: cont.Length > 0 ? cont.Max(a => a.MeanJumpPct) : 0.0,
+                TotalSpikes: axisResults.Sum(a => a.Spikes),
+                MaxTopologyJumpsPerSweep: axisResults.Max(a => a.TopologyJumps),
+                MeanTopologyJumpsPerSweep: Math.Round(axisResults.Average(a => a.TopologyJumps), 2),
+                FeasibleRatePct: Math.Round(100.0 * results.Count(r => r.Feasible) / results.Length, 2),
+                OrdinalAxes: axisResults.Where(a => a.Ordinal).Select(a => $"{a.Anchor}:{a.Axis}(states={a.States},jumps={a.Jumps})").ToArray(),
+                FailingSweeps: axisResults.Where(a => !a.Pass).Select(a => $"{a.Anchor}:{a.Axis}(jumps={a.Jumps},mean={a.MeanJumpPct}%,spikes={a.Spikes})").ToArray(),
                 Axes: axisResults.ToArray());
+        }
+
+        private static SweepSummary RunStatorParameterSweeps(ProjectConfig project, StatorCoolingRingTargets targets, string csvPath, string domain = "Stator")
+        {
+            var axes = project.ParameterBounds.Select(kv => (kv.Key, kv.Value.Min, kv.Value.Max)).ToArray();
+            return RunK4Sweeps(domain, axes, new Dictionary<string, float>(project.BaseParameters, StringComparer.Ordinal), prms =>
+            {
+                var r = StatorCoolingRingAtlas.EvaluateOne("K4", 0, prms, targets);
+                return new K4Point(0, 0f, r.IsFeasible, r.Report.PredictedPressureDropPa, r.Report.PredictedFlowImbalanceCv, r.TopologySignature, r.WorstGate);
+            }, csvPath);
+        }
+
+        /// <summary>
+        /// K4 measurement only (opt-in <c>RUN_VASCULAR_K4=1</c>, <c>VASCULAR_K4_TAG</c>): 41-point sweeps through Base and Mid
+        /// for Stator circular (the K4 gate) plus Stator teardrop and Plate1to16 as information.
+        /// </summary>
+        [Fact]
+        public void RunK4SweepMeasurement()
+        {
+            if (Environment.GetEnvironmentVariable("RUN_VASCULAR_K4") != "1")
+            {
+                _output.WriteLine("Skipped: set RUN_VASCULAR_K4=1 to run the K4 sweep measurement.");
+                return;
+            }
+            string tag = Environment.GetEnvironmentVariable("VASCULAR_K4_TAG") is { Length: > 0 } t ? t : "dev";
+            string outDir = Path.Combine(VascularGalleryAtlas.ResolveResultsDirectory(), $"k4_{tag}");
+            Directory.CreateDirectory(outDir);
+
+            var summaries = new List<SweepSummary>();
+            ProjectConfig circ = LoadStatorProject(CrossSectionProfile.Circular);
+            summaries.Add(RunStatorParameterSweeps(circ, StatorCoolingRingTargets.FromProject(circ), Path.Combine(outDir, "stator_circular_sweeps.csv"), "StatorCircular"));
+            ProjectConfig tear = LoadStatorProject(CrossSectionProfile.SmoothTeardrop45);
+            summaries.Add(RunStatorParameterSweeps(tear, StatorCoolingRingTargets.FromProject(tear), Path.Combine(outDir, "stator_teardrop_sweeps.csv"), "StatorTeardrop"));
+            summaries.Add(RunK4Sweeps("Plate1to16", VascularGalleryAtlas.GenericAxes.Select(a => (a.Name, a.Min, a.Max)).ToArray(),
+                VascularGalleryAtlas.GenericAxes.ToDictionary(a => a.Name, a => a.Base, StringComparer.Ordinal), prms =>
+                {
+                    var spec = VascularGalleryAtlas.CreatePlateSpreader1to16Spec();
+                    var net = KV.VascularEngine.Build(spec, VascularGalleryAtlas.ToOptions(prms));
+                    string worst = net.Quality.IsFeasible ? "" : net.Quality.Gates.OrderBy(g => g.NormalizedMargin).First().Name;
+                    return new K4Point(0, 0f, net.Quality.IsFeasible, net.PredictedPressureDropPa, net.PredictedFlowImbalanceCv, VascularGalleryAtlas.ComputeMetrics(net.Graph).Signature, worst);
+                }, Path.Combine(outDir, "plate_sweeps.csv")));
+
+            File.WriteAllText(Path.Combine(outDir, "k4_summary.json"), JsonSerializer.Serialize(summaries, new JsonSerializerOptions { WriteIndented = true }));
+            foreach (SweepSummary s in summaries)
+            {
+                _output.WriteLine($"K4 {s.Domain,-15} pass={s.K4Pass} maxJumps={s.MaxJumpsPerSweep} (<=10) maxMeanJump={s.MaxMeanJumpPct:F1}% (<=20) spikes={s.TotalSpikes} (0) " +
+                    $"| topoJumps max={s.MaxTopologyJumpsPerSweep} mean={s.MeanTopologyJumpsPerSweep} | feasible={s.FeasibleRatePct}%");
+                _output.WriteLine($"   ordinal: {string.Join(", ", s.OrdinalAxes)}");
+                _output.WriteLine($"   failing: {string.Join(", ", s.FailingSweeps)}");
+            }
+            _output.WriteLine($"Output: {outDir}");
         }
 
         private static void WriteStatorAtlasCsv(string path, IReadOnlyList<StatorCoolingRingAtlas.AtlasRow> rows, IReadOnlyList<string> paramNames)

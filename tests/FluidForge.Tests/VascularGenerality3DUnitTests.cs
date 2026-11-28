@@ -188,6 +188,25 @@ namespace FluidForge.Tests
             Assert.True(open.FullEntryDepth(r) > planarEntry, "curved wall needs a longer straight bore than the planar R·tanθ");
         }
 
+        // ---------------------------------------------------------------- K4: continuity of HydraulicBalanceGain at 0 (9.9, task 2)
+
+        [Fact]
+        public void PreBalancing_At_Gain_Zero_Equals_The_Gain_To_Zero_Limit()
+        {
+            // Bug: gain = 0 returned the synthesised graph untouched while every gain > 0 rebuilt the terminal radius profiles,
+            // so dP jumped 16-23 % (Cv +0.18) between gain 0 and 0.0001 in the 41-point K4 sweep.
+            var spec = VascularKernelTests.CreateBoxCoolingManifold1to6Spec();
+            var graph = new KV.GeodesicBotTopologySynthesizer().Synthesize(spec, KV.VascularSynthesisOptions.Default, new KV.VascularGeodesicField(spec));
+            var zero = KV.VascularHydraulics1D.ApplyPreBalancing(graph, spec, KV.VascularSynthesisOptions.Default with { HydraulicBalanceGain = 0f, ResidualThroatTilt = 0f });
+            var tiny = KV.VascularHydraulics1D.ApplyPreBalancing(graph, spec, KV.VascularSynthesisOptions.Default with { HydraulicBalanceGain = 2e-5f, ResidualThroatTilt = 0f });
+            for (int i = 0; i < graph.Edges.Count; i++)
+                for (int k = 0; k < zero.Edges[i].RadiiMm.Count; k++)
+                    Assert.True(MathF.Abs(zero.Edges[i].RadiiMm[k] - tiny.Edges[i].RadiiMm[k]) < 1e-3f, $"edge {i} sample {k}: {zero.Edges[i].RadiiMm[k]} vs {tiny.Edges[i].RadiiMm[k]}");
+            var n0 = KV.VascularEngine.Build(spec, KV.VascularSynthesisOptions.Default with { HydraulicBalanceGain = 0f, ResidualThroatTilt = 0f });
+            var n1 = KV.VascularEngine.Build(spec, KV.VascularSynthesisOptions.Default with { HydraulicBalanceGain = 1e-4f, ResidualThroatTilt = 0f });
+            Assert.True(MathF.Abs(n0.PredictedPressureDropPa - n1.PredictedPressureDropPa) < 0.02f * n1.PredictedPressureDropPa, $"dP {n0.PredictedPressureDropPa} vs {n1.PredictedPressureDropPa}");
+        }
+
         // ---------------------------------------------------------------- multi-inlet (9.9 e)
 
         [Fact]

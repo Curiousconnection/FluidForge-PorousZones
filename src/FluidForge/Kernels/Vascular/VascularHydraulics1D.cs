@@ -40,7 +40,9 @@ public static class VascularHydraulics1D
         VascularSynthesisOptions opt = options ?? VascularSynthesisOptions.Default;
         VascularFluidProperties fl = fluid ?? VascularFluidProperties.WaterDefault;
         float gain = Math.Clamp(opt.HydraulicBalanceGain, 0f, 1.0f), tilt = Math.Clamp(opt.ResidualThroatTilt, -0.5f, 0.5f);
-        if (gain <= 1e-5f && MathF.Abs(tilt) <= 1e-5f) return graph;
+        // No early return for gain = tilt = 0: the terminal radii are always rebuilt (scale 1), otherwise gain -> 0+ did not
+        // converge to gain = 0 (measured K4 jump of 16-23 % in dP and +0.18 in Cv between gain 0 and 0.0001, plan 9.9).
+        bool passive = gain <= 1e-5f && MathF.Abs(tilt) <= 1e-5f;
 
         VascularHardLimits limits = problem.Limits ?? VascularHardLimits.Default;
         var nodeById = new Dictionary<int, VascularGraphNode>(graph.Nodes.Count);
@@ -63,7 +65,7 @@ public static class VascularHydraulics1D
         }
         if (terminals.Count < 2) return graph;
 
-        for (int pass = 0; pass < 4; pass++)
+        for (int pass = 0; pass < (passive ? 1 : 4); pass++)
         {
             VascularHydraulicResult res = SolveCore(new VascularTopologyGraph(graph.Nodes, edges, graph.IsTree), problem, fl, true);
             if (res.OutletFlowsM3s.Length != outlets.Count) break;

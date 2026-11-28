@@ -124,7 +124,7 @@ namespace FluidForge.Tests
             return null;
         }
 
-        private static (KV.VascularProblemSpec Spec, KV.VascularSynthesisOptions Opt, bool Degenerate) BuildRandomProblem(int seed)
+        internal static (KV.VascularProblemSpec Spec, KV.VascularSynthesisOptions Opt, bool Degenerate) BuildRandomProblem(int seed)
         {
             var rng = new Random(1000 + seed);
             float F(float a, float b) => a + (float)rng.NextDouble() * (b - a);

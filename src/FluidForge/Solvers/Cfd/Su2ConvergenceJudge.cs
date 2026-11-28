@@ -31,6 +31,12 @@ namespace FluidForge.Solvers.Cfd
     /// <c>rtol</c> and <c>atol</c> are a fraction of the mesh calibration tolerance so that iterative
     /// error remains well below discretization error.
     /// </para>
+    ///
+    /// <para>
+    /// If the history is long enough, the linear slope over a long window (<see cref="Su2HistoryResult.DriftSlopePer1000"/>,
+    /// at least 1000 iterations) is judged against <c>slopeRtol * |mean| + atol</c> per 1000 iterations as well;
+    /// the larger of both normalized values counts.
+    /// </para>
     /// </summary>
     public static class Su2ConvergenceJudge
     {
@@ -72,6 +78,19 @@ namespace FluidForge.Solvers.Cfd
 
                 // Mean as reference: drift is measured relative to the magnitude of the metric.
                 float value = MetricTolerance.Normalized(mean + drift, mean, rtol, atol);
+
+                // Long-window slope: a slow smooth drift stays below the short-window threshold but is still a
+                // systematic error. Only a statistically significant slope counts, so limit cycles are not flagged.
+                if (history.DriftWindowRows > 0
+                    && history.DriftSlopePer1000.TryGetValue(column, out float slopePer1000)
+                    && history.DriftWindowMeans.TryGetValue(column, out float longMean)
+                    && history.DriftSlopeSignificant.TryGetValue(column, out bool slopeSignificant)
+                    && slopeSignificant)
+                {
+                    float slopeTolerance = Math.Max(history.DriftSlopeRtolPer1000, 0f) * Math.Abs(longMean) + atol;
+                    value = Math.Max(value, Math.Abs(slopePer1000) / Math.Max(slopeTolerance, 1e-12f));
+                }
+
                 normalized[metric] = value;
 
                 if (worst == null || value > worstValue)

@@ -26,7 +26,8 @@ namespace FluidForge.Solvers.OpenFoam
         float EffectiveExpansionRatio,
         bool UseRelativeLayerSizes,
         float MinLayerThicknessM,
-        bool HasRefinementRegions);
+        bool HasRefinementRegions,
+        float EffectiveTargetYPlus = 0f);
 
     /// <summary>
     /// Metadata returned by <see cref="OpenFoamCaseGenerator.Generate"/> describing the prepared OpenFOAM case.
@@ -113,6 +114,14 @@ namespace FluidForge.Solvers.OpenFoam
             float inletAreaM2 = ComputePatchArea(scaledPatches, inletName);
             float referenceAreaM2 = ResolveReferenceAreaM2(options, record, minBounds, maxBounds, symAxis);
             OpenFoamMeshPlan meshPlan = ResolveMeshPlan(request, options, isExternal, minBounds, maxBounds, inletAreaM2);
+            if (meshPlan.EffectiveTargetYPlus > 0f)
+            {
+                SimulationLog.Warning(
+                    $"TargetYPlus raised from {F(options.TargetYPlus)} to {F(meshPlan.EffectiveTargetYPlus)} for snappy robustness "
+                    + $"(first layer {F(meshPlan.FirstLayerThicknessM * 1000f)} mm : surface cell {F(meshPlan.TargetSurfaceCellSizeM * 1000f)} mm "
+                    + $"= 1:{F(meshPlan.TargetSurfaceCellSizeM / MathF.Max(meshPlan.FirstLayerThicknessM, 1e-9f))}, "
+                    + $"{meshPlan.EffectiveLayers} layers, expansion {F(meshPlan.EffectiveExpansionRatio)}).");
+            }
 
             WriteBlockMeshDict(
                 caseDirectory, options, isExternal, symAxis, minBounds, maxBounds, diagM, meshPlan.BaseCellSizeM, inletName, outletPrefix);
@@ -221,17 +230,29 @@ namespace FluidForge.Solvers.OpenFoam
             bool useRel;
             float minLayerThicknessM;
 
+            float effectiveYPlus = 0f;
+
             if (physicsLayers)
             {
                 float uRef = ResolveEffectiveSpeed(options, inletAreaM2);
                 float r0 = MathF.Max(options.BoundaryLayerExpansionRatio, 1.05f);
+                float rhoPlan = MathF.Max(options.Density, 1e-3f);
+                float muPlan = MathF.Max(options.DynamicViscosity, 1e-9f);
+                float lenPlanMm = MathF.Max(charLenM * 1000f, 1e-3f);
                 BoundaryLayerSpec spec = BoundaryLayerCalculator.Calculate(
-                    MathF.Max(options.Density, 1e-3f),
-                    uRef,
-                    MathF.Max(options.DynamicViscosity, 1e-9f),
-                    MathF.Max(charLenM * 1000f, 1e-3f),
-                    options.TargetYPlus,
-                    r0);
+                    rhoPlan, uRef, muPlan, lenPlanMm, options.TargetYPlus, r0);
+
+                // Robustness: a first layer that is tiny compared to the surface cell makes snappyHexMesh collapse the
+                // layers over large areas. Raise the effective y+ to meet the minimum ratio (y1 is proportional to y+).
+                float firstRawM = 2.0f * spec.FirstLayerHeightMm * 0.001f;
+                float yPlusEff = RaiseYPlusForFirstLayerRatio(
+                    options.TargetYPlus, firstRawM, targetSurfM, options.MinFirstLayerToSurfaceCellRatio);
+                bool yPlusRaised = yPlusEff > options.TargetYPlus * 1.0005f;
+                if (yPlusRaised)
+                {
+                    spec = BoundaryLayerCalculator.Calculate(rhoPlan, uRef, muPlan, lenPlanMm, yPlusEff, r0);
+                    effectiveYPlus = yPlusEff;
+                }
 
                 firstLayerM = Math.Clamp(2.0f * spec.FirstLayerHeightMm * 0.001f, 1e-7f, 0.5f * targetSurfM);
                 if (options.BoundaryLayerLayers > 0)
@@ -259,14 +280,23 @@ namespace FluidForge.Solvers.OpenFoam
                         return nTarget;
                     }
 
-                    effRatio = r0;
-                    int nGeom = ComputeGeomLayers(firstLayerM, tTarget, maxTotal, effRatio);
-                    if (nGeom > 25 && effRatio < 1.25f)
+                    if (yPlusRaised)
                     {
-                        effRatio = 1.25f;
-                        nGeom = ComputeGeomLayers(firstLayerM, tTarget, maxTotal, effRatio);
+                        // Total layer thickness ~ one surface cell (transition into the volume mesh), few layers.
+                        float totalTarget = maxTotal > firstLayerM ? MathF.Min(targetSurfM, maxTotal) : targetSurfM;
+                        (effLayers, effRatio) = PlanLayersForTotalThickness(firstLayerM, totalTarget, r0);
                     }
-                    effLayers = Math.Clamp(nGeom, 3, 28);
+                    else
+                    {
+                        effRatio = r0;
+                        int nGeom = ComputeGeomLayers(firstLayerM, tTarget, maxTotal, effRatio);
+                        if (nGeom > 25 && effRatio < 1.25f)
+                        {
+                            effRatio = 1.25f;
+                            nGeom = ComputeGeomLayers(firstLayerM, tTarget, maxTotal, effRatio);
+                        }
+                        effLayers = Math.Clamp(nGeom, 3, 28);
+                    }
                 }
 
                 useRel = false;
@@ -293,7 +323,48 @@ namespace FluidForge.Solvers.OpenFoam
                 effRatio,
                 useRel,
                 minLayerThicknessM,
-                hasRefinementRegions);
+                hasRefinementRegions,
+                effectiveYPlus);
+        }
+
+        /// <summary>
+        /// Effective y+ that makes the first layer at least <paramref name="minRatio"/> times the surface cell size;
+        /// returns <paramref name="targetYPlus"/> unchanged if the ratio already holds or the limit is disabled
+        /// (<c>minRatio &lt;= 0</c>). The first layer height is proportional to y+ (<c>y1 = y+ * nu / u_tau</c>).
+        /// </summary>
+        internal static float RaiseYPlusForFirstLayerRatio(
+            float targetYPlus, float firstLayerM, float surfaceCellM, float minRatio)
+        {
+            if (minRatio <= 0f || surfaceCellM <= 0f || firstLayerM <= 0f) return targetYPlus;
+
+            float required = minRatio * surfaceCellM;
+            return firstLayerM < required ? targetYPlus * (required / firstLayerM) : targetYPlus;
+        }
+
+        /// <summary>
+        /// Layer count and expansion ratio for a given first layer such that the total thickness
+        /// <c>first * (r^n - 1) / (r - 1)</c> reaches <paramref name="totalThicknessM"/>: the expansion starts at
+        /// <paramref name="startRatio"/> (at least 1.05) and grows to at most 1.3 until at most 12 layers suffice;
+        /// the count is clamped to 3..12.
+        /// </summary>
+        internal static (int Layers, float Ratio) PlanLayersForTotalThickness(
+            float firstLayerM, float totalThicknessM, float startRatio)
+        {
+            const float MaxRatio = 1.3f;
+            const int MinLayers = 3;
+            const int MaxLayers = 12;
+
+            float first = MathF.Max(firstLayerM, 1e-9f);
+            float total = MathF.Max(totalThicknessM, first);
+
+            for (float r = Math.Clamp(startRatio, 1.05f, MaxRatio); r <= MaxRatio + 1e-4f; r += 0.025f)
+            {
+                int n = (int)MathF.Ceiling(MathF.Log(1f + total * (r - 1f) / first) / MathF.Log(r));
+                if (n <= MaxLayers)
+                    return (Math.Max(n, MinLayers), r);
+            }
+
+            return (MaxLayers, MaxRatio);
         }
 
         private static Dictionary<string, IReadOnlyList<StlTriangle>> LoadAndScalePatches(
@@ -1142,6 +1213,19 @@ namespace FluidForge.Solvers.OpenFoam
                     monitoredPatches.Add(outlet);
             }
 
+            // |U|^2 per cell for the mass-flux weighted total pressure (totalPressure_<patch> below).
+            sb.AppendLine("    magSqrU");
+            sb.AppendLine("    {");
+            sb.AppendLine("        type            magSqr;");
+            sb.AppendLine("        libs            (fieldFunctionObjects);");
+            sb.AppendLine("        field           U;");
+            sb.AppendLine("        result          magSqrU;");
+            sb.AppendLine("        executeControl  timeStep;");
+            sb.AppendLine("        executeInterval 1;");
+            sb.AppendLine("        writeControl    writeTime;");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+
             foreach (string patch in monitoredPatches)
             {
                 sb.AppendLine($"    pressure_{patch}");
@@ -1174,6 +1258,24 @@ namespace FluidForge.Solvers.OpenFoam
                 sb.AppendLine("        regionType      patch;");
                 sb.AppendLine($"        name            {patch};");
                 sb.AppendLine("        fields          (phi);");
+                sb.AppendLine("    }");
+                sb.AppendLine();
+                // Mass-flux weighted p and |U|^2: p0 = p + |U|^2/2 is then the flux-averaged total pressure.
+                sb.AppendLine($"    totalPressure_{patch}");
+                sb.AppendLine("    {");
+                sb.AppendLine("        type            surfaceFieldValue;");
+                sb.AppendLine("        libs            (fieldFunctionObjects);");
+                sb.AppendLine("        writeControl    timeStep;");
+                sb.AppendLine("        writeInterval   1;");
+                sb.AppendLine("        executeControl  timeStep;");
+                sb.AppendLine("        executeInterval 1;");
+                sb.AppendLine("        writeFields     false;");
+                sb.AppendLine("        log             true;");
+                sb.AppendLine("        operation       weightedAverage;");
+                sb.AppendLine("        weightFields    (phi);");
+                sb.AppendLine("        regionType      patch;");
+                sb.AppendLine($"        name            {patch};");
+                sb.AppendLine("        fields          (p magSqrU);");
                 sb.AppendLine("    }");
                 sb.AppendLine();
             }

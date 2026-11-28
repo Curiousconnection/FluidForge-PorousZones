@@ -3,6 +3,7 @@
 > **Stand: 26.11.2026** — **Phasen 1, 2, 3 & 3.5 vollständig abgeschlossen** (`.plans/.old/`).  
 > **Aktueller Stand in Phase 4:** `AP 4.1` (Server-Audit `BIC_09`) und der 3-Seed-Optimierer-Vergleich (`Naca2D`) sind **fertig**. Als **unmittelbar nächster Schritt** steht das Upgrade der allgemeinen OpenFOAM-/SU2-Presets & Konvergenzlogik inkl. sauberem Re-Run der 4 Physik-Benchmarks (B1–B3) auf `BIC_12` an ([`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md)).  
 > **Sprachregel:** Pläne in `.plans/` bleiben auf **Deutsch**; Produktcode, Logs, CSVs, Tests und Nutzer-Doku sind konsequent auf **Englisch**.
+> **Server-Vorgabe (ab 28.11.2026, Nutzerentscheidung):** **`BIC_10`** ist für die Physik-Benchmarks (OpenFOAM/SU2, Phase 4) reserviert. Alle Rechnungen zum Vascular-Kernel (Atlas, Galerie, Voxel-Smoke) laufen auf **`BIC_12`** (`~/Documents/FluidForge_v51`). Auf **`BIC_09`** werden keine neuen Jobs mehr gestartet; dort werden nur die bereits laufenden NACA-A/B-Läufe zu Ende beobachtet und deren Ergebnisse abgeholt. Ältere Server-Nennungen bleiben als historische Nachweise bestehen; künftige Rechenschritte sind entsprechend auf `BIC_10` zu beziehen.
 
 ---
 

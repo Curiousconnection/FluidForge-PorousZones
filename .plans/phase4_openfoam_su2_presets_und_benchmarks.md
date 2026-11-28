@@ -225,11 +225,18 @@ Alle Läufe: gleiches Netz, gleiche Basis-Config, Stage-1 `VENKAT 0.5` 2.500 It.
 | `BARTH_JESPERSEN` | 0,00838 (+2,3 %) | 0,01414 (+14,9 %) | 1,0712 | schlechter |
 | `NONE` (ohne Limiter, Neustart aus 0,5) | divergiert nach 15 It. | divergiert | — | nicht verwendbar |
 | `JST` (zentral) | 0,0093 (+13,7 %, nicht konvergiert) | 0,0156 (+26,7 %) | 1,069 | Grenzzyklus, nicht verwendbar |
+| `VENKAT 0.3` (nach ≈ 700 It., indikativ) | 0,00815 (−0,5 %) | 0,01315 (+6,9 %) | 1,059 | trifft 10° nicht, bimodal zwischen 0,15 und 0,3 |
+| `VENKAT_WANG 0.2` (≈ 700 It., indikativ) | 0,00819 (±0,0 %) | 0,01338 (+8,7 %) | 1,055 | wie `VENKAT 0.5` |
+| `WALL_DISTANCE` | 0,0153 (+87 %) | 0,0597 | 1,047 | Unsinn, nicht verwendbar |
+| **`VAN_ALBADA_EDGE`** (parameterfrei, 2.000 It., stationär: σ ≤ 7·10⁻⁶) | **0,00827 (+1,0 %)** | **0,01262 (+2,5 %)** | **1,0661 (−1,2 % PG / −2,3 % TMR)** | **beste Variante, keine Stellgröße → neuer Preset-Wert** |
 
 **Kernbefund aus der früheren Netzstudie (`docs/report/00_vorarbeiten/2026-11-25_naca0012_netzstudie`):** Mit `K = 0.05` sinkt $C_{D,p}(0°)$ über alle sechs Netze **monoton gegen null** (0,00167 → 0,00010, Ordnung ≈ 1) und $C_D(10°)$ fällt monoton von 0,0206 auf 0,01177. Die Übereinstimmung von `K = 0.05` bei 10° auf dem 475k-Netz ist daher ein **Netz-Zufallstreffer beim Durchgang durch den Referenzwert**, kein konvergiertes Ergebnis. Die Abhängigkeit von $K$ ist also kein Einstellproblem, sondern ein Diskretisierungsfehler im Druckwiderstand, der vom Netz und vom Limiter gemeinsam bestimmt wird. Nur eine **Netzkonvergenz bei festem $K$** kann entscheiden (§10.3).
 
-### 10.3 Diagnose B1 Netzstudie bei `K = 0.5`
-*(läuft; Ergebnis siehe unten)*
+### 10.3 Netzstudie bei `K = 0.5` und Entscheidung
+
+Das 935k-Netz (Faktor 0,35) bei `VENKAT 0.5`, 10° wurde nach ≈ 2.250 It. abgebrochen (Ressourcen): $C_D = 0{,}0138$ (+11,9 %), $C_L = 1{,}053$ — **keine Annäherung an TMR bei Verfeinerung** (475k: +9,7 % / 1,0535). Die 10°-Abweichung bei `K ≥ 0.3` ist also **kein Netzfehler**, sondern ein systematischer Schemaeffekt (Lösungen springen zwischen den Familien „$C_L$ 1,08 / $C_D$ niedrig“ bei `K ≤ 0.15` und „$C_L$ 1,05–1,07 / $C_D$ +7…+10 %“ bei `K ≥ 0.3`).
+
+**Entscheidung (allgemeingültig, ohne Stellgröße):** `External2D:VerificationFine` verwendet `SLOPE_LIMITER_FLOW = VAN_ALBADA_EDGE` (kantenbasiert, kein $K$): $C_D(0°)$ +1,0 %, $C_D(10°)$ +2,5 %, $C_L(10°)$ −1,2 % (PG) auf dem Produktionsnetz. Commit `5900714`. **Nicht ±1 % bei 10°** (+2,5 %): das Ziel ist mit den getesteten SU2-7.5.1-Schemata nicht erreichbar; verbleibende Hebel sind ein feineres Netz (mit parameterfreiem Limiter noch ungeprüft) oder ein anderer Strömungslöser. Der Pipeline-Gegenlauf (R3, 8 Kerne) läuft; Ergebnis in §10.7.
 
 ### 10.4 Diagnose B2 (Rohrkrümmer, OpenFOAM) — Differenzmethode
 

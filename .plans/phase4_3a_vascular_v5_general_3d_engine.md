@@ -1,5 +1,6 @@
 # Phase 4.3a / Kern-Neubau (`v5`): Allgemeine 3D-Gefäßnetz-Engine (`FluidForge.Kernels.Vascular` — 3D-Geodäten-BOT + Variationelle Elastic-Spline-Optimierung + Smooth-Blend-Sweeper)
 
+> **Status (28.11.2026, mittags):** 3D-Stresstest abgeschlossen (Abschnitt 9.9): 5 Kernfehler behoben, Fuzz3D 95,5 %, G2 = 0, K4 neu gemessen (knapp ✘), Split-Bias bleibt (BoTorch frei besser). Offen: K8 (wartet auf Merge-Freigabe ap6), K9, K10.
 > **Status (28.11.2026, nachts):** **Aktiv — Branch `feat/vascular-v5-general-3d`.** `v5.1c`: alle K2-Roh-Machbarkeitsziele erreicht (**Stator Kreis 97,9 % / Teardrop 96,4 % / Plate 93,2 % / Box Kreis 96,8 % / Box Teardrop 96,8 %**, Halton auf `BIC_10`), Voxel-Defektsweep (G2) und 3000-Fall-Fuzz bestanden; offen sind K4 (Sprunganzahl), K8 (Mesh-Funnel/CFD), K9 (Nutzerfreigabe), K10. **Bewertung und Merge-Empfehlung: Abschnitt 9.8.** Merge nach `main` erst, wenn Abschnitt 9.5 vollständig erfüllt ist.
 > **Archiv-Sicherung:** Der vorherige Stand (`v4.1` + fehlgeschlagenes Ring-Spur-Experiment `v4.2`) liegt vollständig konserviert auf Git-Branch `archive/vascular-v4_2-snapshot` (`d2624ae`); der abgelöste Plan liegt unter [`.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md`](.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md). `main` bleibt unberührt (`b9141d6`), bis `v5` komplett abgenommen ist.  
 > **Zielbild & Vision:** FluidForge soll zeigen, dass im modernen Computational Engineering Strömungsverteiler nicht mehr aus starren Normenteilen und geraden Rohr-Schienen konstruiert werden müssen, sondern **für beliebige 3D-Bauräume und Hindernisse** organische, aderartige, physikalisch effiziente und optimierbare Strukturen entstehen — ohne manuelle Nacharbeit, ohne Quatsch-Schleifen und ohne künstliche Zwangsjacken.  
@@ -455,6 +456,7 @@ Der Algorithmus arbeitet in zwei Schritten: Zuerst entscheidet er **wo** sich di
 | `v5.0` | `dcbc7c5` | 24.05 % / 26.60 % | 89.2 % | — | ~90 % (#40) | — | „langweilig, technisch“ | Ausgangsstand |
 | `v5.1` | (uncommitted → siehe Git-Log) | **97,9 % / 96,2 %** | **86,75 %** | **92,75 %** | 71 % (Stator), 75 % (Plate), 99,6 % (Box) | 87 / 4,16 (Stator), 55 / 4,83 (Plate) | ausstehend | Halton-2000 auf `BIC_12`, Galerie `results/Vascular_v5_preview/gallery_v51_bic12_N2000/` |
 | `v5.1c` | `3c1e0ab` | 97,85 % / 96,4 % | 96,75 % (Teardrop 96,8 %) | 93,15 % | 78 % (Stator), 76 % (Plate), 98,5 % (Box) | 70 / 4,16 (Stator), 55 / 4,83 (Plate) | ausstehend | `BIC_10`, Box-Suchraum (Murray ≥ 2,3, Skala ≤ 1,12), Split-Strahl-Fix, Galerie `results/Vascular_v5_preview/gallery_v51c_bic10_N2000/` |
+| `v5.2` (3D) | `68ae482` | 97,85 % / 97,05 % | 96,75 % | 93,15 % | — | 70 / 4,16 (Stator), 55 / 4,83 (Plate) | ausstehend | `BIC_10`; Kern bitgleich für Normal-Ports; neu Fuzz3D 96,5/93,4 %, Szenarien 98,4 %, Galerie `generality3d_g3d2/` |
 
 ### 9.7 `v5.1` — Befunde, Lösungen, zurückgerollte Versuche (27.11.2026)
 
@@ -625,3 +627,27 @@ Erste Messung mit der neuen Definition (`k4_g3d2`) ergab zwei Befunde, beide beh
 | eingefroren (9D) | 0,826 / 0,794 / 0,916 | 0,987 / 0,871 / 0,956 | 1,005 / 0,932 / 0,956 | 0,964 | 0,824 | 97–100 % | 374–385 Pa / 0,194–0,226 |
 
 **Ergebnis:** Mit freiem `UpperLowerSplitBias` ist BoTorch **gleichwertig oder besser** — im Mittel an jedem Kontrollpunkt besser (nach 40 Auswertungen +0,10 HV), am Ende in allen drei Seed-Paaren vorn; nach 80 Auswertungen übertrifft der freie Arm sogar die dichte 2000-Punkte-Front. Der Parameter wirkt vor allem auf den Ausgleich (bestes Cv 0,17 statt 0,19–0,23); eingefroren findet BoTorch zwar niedrigere ΔP-Minima, aber eine schlechtere Front. Der ordinale Charakter (9 Zustände, 9.8/9.9.2) stört den GP nicht messbar. **Entscheidung gemäß Vorgabe: nichts ändern.** Einschränkung: 3 Seeds, Kernel-Zielfunktion (1D) statt CFD, ein Projekt (Stator). Abbildungen: `convergence.png`, `pareto.png` (Skript `scripts/plot_vascular_botorch_splitbias.py`).
+
+#### 9.9.4 Aufgabe 4 — K8 (Mesh-Funnel + CFD-Kurzcheck): vorbereitet, wartet auf Nutzerentscheidung
+
+- **Warum nicht gestartet:** Der Branch `feat/phase4-ap6-preset-robustness` ändert genau die K8-relevanten Teile — `OpenFoamSnappyMesher`/`OpenFoamMeshQualityParser` (Erstschicht-Verhältnis-Grenze, Layer-Abdeckungs-Gate, `d608d4e`) und die ΔP-Definition (massenstromgewichteter Totaldruck, `fc624c6`). Ein Funnel auf diesem Branch wäre nicht repräsentativ (anderes Mesh-Gate, andere ΔP), also verschwendete Rechenzeit. Zusammenführen nur nach Rückfrage (Nutzervorgabe).
+- **Vorprüfung (rein lesend, `git merge-tree`):** ap6 ließe sich **konfliktfrei** in `feat/vascular-v5-general-3d` mergen (Merge-Basis `aa21389`). `BIC_10` hat OpenFOAM ESI v2506 (`/usr/lib/openfoam/openfoam2506`), 20 Kerne.
+- **Geplanter Ablauf nach Freigabe:** (1) lokaler Merge ap6 → dieser Branch (kein Push), volle Testsuite; (2) Mesh-Funnel: 50 machbare, **neue** Halton-Designs (Stator Kreis 30 + Box 10 + Plate 10, Halton-Index > 2000, nicht doppelt) → Fluid-STL (Multipatch) → `snappyHexMesh` + `checkMesh` mit dem `Internal3D/StandardRans`-Preset, Ziel ≥ 98 % (49/50) ohne Mesh-Fallback; (3) CFD-Kurzcheck: 8–10 Designs aus (2), über ΔP-Quantile gestreut, `simpleFoam` bis Konvergenz, ΔP (massenstromgewichteter Totaldruck) vs. `PredictedPressureDropPa` → Spearman ≥ 0,7, danach $A_\zeta$-Kalibrierung (V.13). Nur gültige, neue Varianten; keine Wiederholungen bereits gerechneter Designs.
+
+#### 9.9.5 Gate-Stand nach 9.9 (Branch `feat/vascular-v5-general-3d`, Commit-Folge `53392e9` … `68ae482`)
+
+| Gate | Stand | Beleg |
+| :--- | :---: | :--- |
+| K1 Problemunabhängigkeit | ✔ | Architektur-Tests grün; 7 neue 3D-Bauteile + 2000 Zufallsprobleme nur über öffentliche Primitive |
+| K2 Roh-Machbarkeit | ✔ | Stator 97,85 / Teardrop 97,05 / Box 96,75 / Plate 93,15 % (unverändert); neu Fuzz3D 96,5 / 93,4 % |
+| G2 Voxel-Defekte | ✔ | 0 in 194 Designs (inkl. 74 neue 3D-Designs), 1 bekannter Legacy-Randfall |
+| K3 Vielfalt | ✔ | unverändert (9.8) |
+| **K4 Stetigkeit (neu)** | **✘ knapp** | Stator 19/20 Sweeps; 1 Topologiestufe +28 % (`BranchingAlpha`); BoTorch kommt damit zurecht (9.9.3) |
+| K5 Voxel-Querschnitt | ✔ | unverändert |
+| K6 Laufzeit | ✔ | isoliert 98–111 ms (Grenze 150 ms, E-K6); Fuzz3D 79 ms Mittel; in der Suite mit `StatorCoolingRing*` parallel weiter lastabhängig rot (bekannt) |
+| K7 Weg-B-Bereitschaft | ✔ | unverändert |
+| **K8 Mesh-Funnel / CFD** | **offen** | wartet auf Merge-Freigabe (9.9.4) |
+| **K9 Organik / Nutzerfreigabe** | **offen** | neue 3D-Galerie `generality3d_g3d2/overview_*.png` + `views/`, 8 STL `voxel_sweep_g3d2/stl/` |
+| **K10 Übertragbarkeit** | teilweise | 7 Handszenarien + Fuzz3D ohne weitere Kernänderung; formal V.14 (`_TemplateVascular3D`) offen |
+
+**Offene Vorschläge (Nutzerentscheidung):** (1) Radien-Vorbalancierung additiv statt Neuaufbau (Cv-Gewinn möglich, ändert alle Designs, 9.9.2); (2) K4-Rest: `BranchingAlpha`-Stufen akzeptieren oder Topologie-Entscheidung glätten (großer Eingriff); (3) V.14 Template-Projekt für K10.

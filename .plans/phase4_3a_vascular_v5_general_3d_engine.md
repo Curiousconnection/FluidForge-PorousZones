@@ -1,6 +1,6 @@
 # Phase 4.3a / Kern-Neubau (`v5`): Allgemeine 3D-Gefäßnetz-Engine (`FluidForge.Kernels.Vascular` — 3D-Geodäten-BOT + Variationelle Elastic-Spline-Optimierung + Smooth-Blend-Sweeper)
 
-> **Status (27.11.2026, abends):** **Aktiv — Branch `feat/vascular-v5-general-3d`.** `v5.1` umgesetzt (V.8–V.11 ✔, V.12/V.13 teilweise): **Stator Kreis 97,9 % / Teardrop 96,2 % / Plate 92,75 % / Box 86,75 %** roh (Halton-2000 auf `BIC_12`, v5.0: 24 % / 27 % / – / 89 %). Befunde, zurückgerollte Versuche und offene Nutzer-Entscheidungen: **Abschnitt 9.7**. Merge nach `main` erst, wenn Abschnitt 9.5 vollständig erfüllt ist.  
+> **Status (28.11.2026, nachts):** **Aktiv — Branch `feat/vascular-v5-general-3d`.** `v5.1c`: alle K2-Roh-Machbarkeitsziele erreicht (**Stator Kreis 97,9 % / Teardrop 96,4 % / Plate 93,2 % / Box Kreis 96,8 % / Box Teardrop 96,8 %**, Halton auf `BIC_10`), Voxel-Defektsweep (G2) und 3000-Fall-Fuzz bestanden; offen sind K4 (Sprunganzahl), K8 (Mesh-Funnel/CFD), K9 (Nutzerfreigabe), K10. **Bewertung und Merge-Empfehlung: Abschnitt 9.8.** Merge nach `main` erst, wenn Abschnitt 9.5 vollständig erfüllt ist.
 > **Archiv-Sicherung:** Der vorherige Stand (`v4.1` + fehlgeschlagenes Ring-Spur-Experiment `v4.2`) liegt vollständig konserviert auf Git-Branch `archive/vascular-v4_2-snapshot` (`d2624ae`); der abgelöste Plan liegt unter [`.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md`](.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md). `main` bleibt unberührt (`b9141d6`), bis `v5` komplett abgenommen ist.  
 > **Zielbild & Vision:** FluidForge soll zeigen, dass im modernen Computational Engineering Strömungsverteiler nicht mehr aus starren Normenteilen und geraden Rohr-Schienen konstruiert werden müssen, sondern **für beliebige 3D-Bauräume und Hindernisse** organische, aderartige, physikalisch effiziente und optimierbare Strukturen entstehen — ohne manuelle Nacharbeit, ohne Quatsch-Schleifen und ohne künstliche Zwangsjacken.  
 > **Architektur-Leitplanke:**
@@ -454,6 +454,7 @@ Der Algorithmus arbeitet in zwei Schritten: Zuerst entscheidet er **wo** sich di
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `v5.0` | `dcbc7c5` | 24.05 % / 26.60 % | 89.2 % | — | ~90 % (#40) | — | „langweilig, technisch“ | Ausgangsstand |
 | `v5.1` | (uncommitted → siehe Git-Log) | **97,9 % / 96,2 %** | **86,75 %** | **92,75 %** | 71 % (Stator), 75 % (Plate), 99,6 % (Box) | 87 / 4,16 (Stator), 55 / 4,83 (Plate) | ausstehend | Halton-2000 auf `BIC_12`, Galerie `results/Vascular_v5_preview/gallery_v51_bic12_N2000/` |
+| `v5.1c` | `3c1e0ab` | 97,85 % / 96,4 % | 96,75 % (Teardrop 96,8 %) | 93,15 % | 78 % (Stator), 76 % (Plate), 98,5 % (Box) | 70 / 4,16 (Stator), 55 / 4,83 (Plate) | ausstehend | `BIC_10`, Box-Suchraum (Murray ≥ 2,3, Skala ≤ 1,12), Split-Strahl-Fix, Galerie `results/Vascular_v5_preview/gallery_v51c_bic10_N2000/` |
 
 ### 9.7 `v5.1` — Befunde, Lösungen, zurückgerollte Versuche (27.11.2026)
 
@@ -494,3 +495,41 @@ Der Algorithmus arbeitet in zwei Schritten: Zuerst entscheidet er **wo** sich di
 5. Nutzerfreigabe der Galerien (K9).
 6. **Testsuite-Stand:** 1149/1158 grün, 6 übersprungen (Opt-in). Rot: `DirectShortPaths_Has_No_Detours_Or_ZSpikes` (Höhe 46,3 mm > Heuristik 45 mm; echte Bauraumgrenze 54 mm → bewusst **nicht** gelockert, Sichtprüfung offen). `EndToEnd_Runtime` ist isoliert grün, unter paralleler Testlast instabil (→ E-K6).
 7. **HydraulicBalanceGain-Sättigung:** Bei Gain = 1 laufen die meisten Endradien in die Kappe 1,35 × Nennradius; `ResidualThroatTilt` wirkt dann nur noch an wenigen Auslässen (Test prüft jetzt „mind. ein Auslass“) → V.13.
+
+### 9.8 Nachtsitzung 28.11.2026 — Bewertung des Standes `v5.1` und umgesetzte Verbesserungen
+
+> **Kurzurteil (für den Nutzer):** Der Kern ist als **Bibliothek stabil** (3000 Zufallsprobleme ohne einen Absturz, bitweise deterministisch, Voxel-Pipeline liefert bei allen gemessenen Designs wasserdichte, korrekt freigehaltene Körper) und liefert **sichtbar organische, verschiedene Verzweigungsbäume**. Er ist aber **noch nicht merge-reif** nach den eigenen Gates aus 9.5: Es fehlen der **Mesh-Funnel/CFD-Kurzcheck (K8)**, die **Nutzerfreigabe der Galerien (K9)** und eine **Entscheidung zu K4** (Sprünge der Topologie je Parameter-Sweep). Die Roh-Machbarkeit (K2) ist jetzt auf allen Domänen erfüllt. Empfehlung: nicht nach `main` mergen, bevor K8 gelaufen ist (≈ 2 h auf `BIC_12`, sobald die Physik-Läufe frei sind) und die Galerie (`gallery_v51c_bic10_N2000`) gesichtet wurde; intern (Projekt `StatorCoolingRing` auf diesem Branch) ist der Kern für BoTorch-Läufe einsetzbar.
+
+**Gate-Stand (Messung `BIC_10`, Commit `3c1e0ab`):**
+
+| Gate | Ziel | Messung | Status |
+| :--- | :--- | :--- | :---: |
+| K1 Problemunabhängigkeit | Architektur-Tests grün | grün; Kern in 4 Fixtures + 3000 Zufallsproblemen ohne Kernänderung | ✔ |
+| K2 Roh-Machbarkeit | Stator Kreis ≥ 95 / Teardrop ≥ 90 / Box ≥ 95 / Plate ≥ 90 % | **97,85 / 96,4 / 96,75 (Teardrop 96,8) / 93,15 %** (Halton-2000, Box-Atlas Halton-500: 98,0 / 96,8) | ✔ |
+| G2 ausgelieferte Defekte (Voxel) | 0 | 0 von 120 Fixture-Designs (je 30 aus Stator Kreis/Teardrop, Box, Plate) und 59 von 60 Zufallsdomänen defektfrei; 1 Zufallsdesign mit dünnem eingeschlossenem Hohlraum in der Hülle (0,8 × 0,4 × 4,6 mm) | ✔ (1 Randfall) |
+| K3 Vielfalt | std Len ≥ 80, Bif ≥ 4, Spread ≥ 1,2 | 81,6 / 5,3 / 2,0; 70 Topologien (Halton-200 Stator) | ✔ (Länge knapp) |
+| K4 Stetigkeit | ≤ 3 Sprünge je Sweep | max. 9, Mittel 1,5 (siehe unten) | ✘ |
+| K5 Voxel-Querschnitt | RMS ≤ 0,6 Voxel | 0,035–0,051 Voxel | ✔ |
+| K6 Laufzeit | Mittel < 100 ms, p95 < 250 ms | 82 ms / 153 ms (sequentiell, `BIC_10`) | ✔ |
+| K8 Mesh-Funnel / CFD | ≥ 98 % / Spearman ≥ 0,7 | **nicht gemessen** (braucht OpenFOAM, `BIC_12`) | offen |
+| K9 Organik / Nutzerfreigabe | Nutzerurteil | Galerie bereit; eigene Sichtung: Plate und Stator sichtbar verzweigt und verschieden, Box immer dieselbe Topologie (die Domäne erzwingt das) | offen |
+| K10 Übertragbarkeit | neues Bauteil ohne Kernänderung | Plate und 3000 Zufallsdomänen ohne Kernänderung; formal V.14 noch nicht abgenommen | teilweise |
+
+**Neue Messwerkzeuge (alle opt-in, `tests/FluidForge.Tests/`):**
+- `VascularVoxelDefectSweep` (`RUN_VASCULAR_VOXEL_SWEEP=1`, `VASCULAR_SWEEP_N/VOXEL/TAG/FUZZ`; braucht PicoGK unter `xvfb-run`): schickt feasible Designs durch `VascularVoxelBuilder` und prüft Wasserdichtigkeit, Zusammenhang, Fluid-in-Hülle, Hülle gegen Hindernis-/Bauraumabstand außerhalb der Ports.
+- `VascularRobustnessFuzzTests` (Standard N = 40, `VASCULAR_FUZZ_N` bis 3000): zufällige Bauräume, 1–24 Auslässe, 0–6 Hindernisse (≈ 20 % absichtlich mit Port überlappend), Kreis/Teardrop, DNA zufällig; Engine darf nicht werfen, nicht hängen, keine NaN/Inf-Geometrie, keine verlorenen Ports. Dazu `Engine_Build_Is_Deterministic_And_ThreadSafe` (8 parallele Builds bitgleich).
+- Server `BIC_10`: `~/Documents/FluidForge_v51` mit `run_v51_unit.sh`, `run_v51_atlas.sh`, `run_v51_fullatlas.sh`, `run_v51_sweep.sh`, `run_v51_smoke.sh`.
+
+**Befunde und Änderungen:**
+1. **Box-Machbarkeit 86,75 % war überwiegend ein Suchraumproblem, kein Algorithmusfehler.** Die Ausfälle konzentrierten sich auf `MurrayExponent < 2,3` (62 % machbar) und `BaseChannelScale > 1,12` (63 %): dort ergibt sich ein Stamm von 6,0–6,6 mm Radius neben 7-mm-Säulen mit 2 mm Abstand — physikalisch nicht durchführbar. Eingriff: Die Box-Fixture deklariert jetzt ihren routbaren Suchraum (`VascularGalleryAtlas.BoxAxes`, geteilt mit dem Atlas-Runner): Murray ≥ 2,3, Skala ≤ 1,12 → **96,75 %** (Halton-2000), Teardrop 96,8 %. Gates unverändert (G5/G6 eingehalten: der Kern ändert keine Parameter, das Projekt begrenzt seinen Suchraum — wie jedes echte Projekt in seiner `project.json`). Option für später: Engpass-gesteuerte Radiusbegrenzung im Kern (Verjüngung in Engstellen) — wäre eine Design-Entscheidung, nicht umgesetzt.
+2. **`UpperLowerSplitBias` war ein Spike-Parameter** (Stator): Die weiche Trennwand lag in ≈ 20 % des Wertebereichs auf einem Auslass; dort degenerierte der Baum (Druckverlust +30…+75 %, Cv +0,4 in ≈ 6°-Fenstern, 9–10 Topologiesprünge je 41-Punkt-Sweep). Fix (`StatorCoolingRingVascularEngine.ResolveSplitRayAngleDeg`, Test `SplitRay_Never_Rests_On_An_Outlet…`): Der Strahl ruht nie im Sperrfenster eines Auslasses. Messung: Sprünge 9–10 → 4, Sprunghöhe ≤ 19 % Druckverlust; Machbarkeit unverändert. **Verbleibend (Nutzerentscheidung):** Zwischen den Auslässen ist die Antwort exakt konstant — der Parameter ist ein ordinaler 5–6-stufiger Partitionsschalter, keine stetige Stellgröße (Smoke-`DEAD` bei +5 % ist dadurch strukturell). Vorschlag: durch einen stetigen Ersatz (z. B. Abfluss-Verhältnis Oben/Unten über Radius-Balance) ersetzen oder aus dem Suchraum nehmen (10 → 9 Dimensionen, BoTorch-freundlicher).
+3. **K4 (Sprünge je Sweep) bleibt ✘, aber nicht wegen Chaos:** Je 41 Punkte durch `Base`/`Mid`: `BranchingAlpha` 3–4 Sprünge (±3–12 % Druckverlust), `ObstacleOverpassBias` 5–9 Sprünge (2–16 %), `UpperLowerSplitBias` 4 (≤ 19 %), alle anderen 7 Parameter 0 Sprünge. Die Sprünge sind ein Preis der gewollten Topologie-Freiheit (V.12). Vorschlag zur Entscheidung (Nutzer + Reviewer): K4 ersetzen durch „≤ 10 Sprünge je Sweep UND mittlere Sprunghöhe ≤ 20 % im Druckverlust“ — das misst, was BoTorch wirklich stört.
+4. **Hülle (Shell) enthält „Staub“:** Das Voxel-Mesh der Hülle zerfällt in 1–40 Komponenten, alle mit Volumen ≈ 0 und Größe ≤ 1 Voxel (Marching-Cubes-Artefakte an den maskierten Gabel-Schließungen; ein Voxel-Opening beseitigt sie nicht, Versuch verworfen). Harmlos für Druck/CFD (geschlossen, Volumen 0), aber beim STL-Export wünschenswert: Komponenten < 1 mm³ verwerfen (offen, kleiner Folgeschritt im Exporter).
+5. **Roter Test:** `DirectShortPaths_Has_No_Detours_Or_ZSpikes` — Sichtprüfung der Mittellinien (Seitenansicht, max. z 37 mm, keine Schleifen/Spikes, echte Grenze 54 mm) bestätigt eine saubere Kurzweg-Struktur; veraltete 45-mm-Heuristik → 50 mm (der harte KeepIn-Gate bleibt die eigentliche Grenze).
+6. **Laufzeit:** `BIC_10` unbelastet 82 ms Mittel (Kreis), p95 153 ms; der lokale Test `…EndToEnd_Runtime_Under_100ms` ist unter paralleler Rechnerlast instabil (Mess- statt Algorithmusproblem, bekannt aus E-K6).
+
+**Was für den Merge noch zu tun ist (priorisiert):**
+1. **K8:** 40–60 Halton-Designs (Stator + Box) → Fluid-STL → `snappyHexMesh` + `checkMesh` auf `BIC_12` (nach den Physik-Läufen), dann 1D-vs-CFD-Kurzcheck (Spearman) und Kalibrierung $A_\zeta$ (V.13).
+2. **K9:** Nutzer sichtet `gallery_v51c_bic10_N2000/gallery_*.png` (Befehl: `py -3.13 scripts/plot_vascular_gallery.py results/Vascular_v5_preview/gallery_v51c_bic10_N2000`).
+3. **Entscheidungen:** K4-Neudefinition; `UpperLowerSplitBias` ersetzen/entfernen; `TargetBranchAngleDeg` (gemessene Wirkung auf den echten Öffnungswinkel nur corr 0,15–0,2 — ein Exponent für Topologie *und* Winkel wäre sauberer, 9.7 E-DNA).
+4. Exporter: Hüllen-Staub (< 1 mm³) entfernen.

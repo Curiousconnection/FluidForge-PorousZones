@@ -227,7 +227,7 @@ namespace FluidForge.Tests
 
             Assert.Equal(2, su2.Dimensions);
             Assert.Equal(0.8f, su2.TargetYPlus);
-            Assert.Equal("VENKATAKRISHNAN", su2.SlopeLimiterFlow);
+            Assert.Equal("VAN_ALBADA_EDGE", su2.SlopeLimiterFlow);
             Assert.Equal(3.0f, su2.FreestreamNuFactor);
             Assert.Equal(0.8f, gmsh2d.TargetYPlus);
             Assert.Equal(500.0f, gmsh2d.FarfieldRadiusFactor);
@@ -251,11 +251,11 @@ namespace FluidForge.Tests
 
             Su2SolverOptions su2 = JsonConfigLoader.LoadWithPresetCore(
                 new Su2SolverOptions(), preset.Name, preset.GetSolverOverrides("solvers/su2.json"), printOrigins: false).Value;
-            Assert.Equal("VENKATAKRISHNAN", su2.SlopeLimiterFlow);
+            Assert.Equal("VAN_ALBADA_EDGE", su2.SlopeLimiterFlow);
             Assert.Equal(3.0f, su2.FreestreamNuFactor);
 
             Su2SolverOptions cloned = su2.Clone();
-            Assert.Equal("VENKATAKRISHNAN", cloned.SlopeLimiterFlow);
+            Assert.Equal("VAN_ALBADA_EDGE", cloned.SlopeLimiterFlow);
             Assert.Equal(3.0f, cloned.FreestreamNuFactor);
 
             Gmsh2DMesherOptions gmsh2d = JsonConfigLoader.LoadWithPresetCore(

@@ -42,6 +42,18 @@ namespace FluidForge.Core
             _parameterBounds = parameterBounds;
         }
 
+        /// <summary>
+        /// True when the whole run evaluates exactly one variant (<c>MaxIterations == 1</c> and
+        /// <c>VariantsPerIteration == 1</c>), e.g. a single benchmark case. There is no competing
+        /// candidate to protect against, and the stability re-run would only repeat the same case
+        /// with a tiny jitter, so it costs a full solver run without adding any information.
+        /// </summary>
+        public static bool ShouldSkipValidation(SimulationConfig config)
+        {
+            ArgumentNullException.ThrowIfNull(config);
+            return config.MaxIterations == 1 && config.VariantsPerIteration == 1;
+        }
+
         public ModelRecord ValidateChampion(
             List<ModelRecord> candidates,
             SimulationConfig config,
@@ -50,12 +62,22 @@ namespace FluidForge.Core
             if (candidates.Count == 0)
                 throw new InvalidOperationException("[VALIDATION] No candidates available to validate.");
 
-            Console.WriteLine();
-            SimulationLog.Detail("VALIDATION: Testing champion stability...");
             var sortedCandidates = candidates
                 .OrderByDescending(r => r.Feasible && !r.SimulationFailed)
                 .ThenByDescending(r => r.Fitness)
                 .ToList();
+
+            if (ShouldSkipValidation(config))
+            {
+                Console.WriteLine();
+                SimulationLog.Detail(
+                    "VALIDATION: Skipped - single-variant run (MaxIterations=1, VariantsPerIteration=1); "
+                    + "a stability re-run would only repeat the same case.");
+                return sortedCandidates[0];
+            }
+
+            Console.WriteLine();
+            SimulationLog.Detail("VALIDATION: Testing champion stability...");
 
             float tolerance = config.BouncerTolerance;
 

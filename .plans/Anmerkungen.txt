@@ -1,17 +1,10 @@
-kritik an vascular version 4: 
+zur übersicht für mich:
 
-wenn ich mir die modelle namens fluid anschaue, also das innere der rohre, dann fällt mir auf, dass sie sie teilweise 4 eckig sind und scharfe kanten und ecken haben. man kann sehr gut erkennen wie die segmente nacheinander nebeneinandergesetzt werden und jeweils aber fast gerade balken sind. 
-um einen smoothen flow zu erzeugen müssen die auf jeden fall viel glatter mit weniger scharfen kanten, wenn sich sich verjüngen oder um steile winkel sich bewegen.
-auch sieht es so aus, als wären auch hier 90 grad knicke von pfaden erlaubt, wo ich eigentlich dachte die hätten wir auf 70 grad maximum definiert. 
-an diesen ecken sieht es so aus als wäre einfach eine kugel als "gelenk" eingesetzt wordn, statt dass der pfad sich wirklich sauber krümmt. 
-und wie gesagt die rohre sind nichtmal rund
-aber die verästelung und form der äste ist viel besser als vorher. wobei ich das eventuell zurücknehmen muss:
-bei dem modell direct short paths, macht direkt am anfang der linke strang einen großen umweg und bogen, das kann nicht wirklich der kürzeste weg sein.
-generell machen viele äste bögen, die nicht notwenig aussehen bzw umwege gehen. 
+Die Bechmarks für physik presets sind noch nicht ganz sauber und über die wichtigkeite dieses einen konfigurationswertes K oder so ist noch nciht wirklich einigkeit. 
 
-nicht zum algorithmus, aber was es vielleicht auch beeinflusst: die stützen, die vom base ring zu den rohren gehen sind unnötig. sie versperren teilweise den ästen den weg und helfen wahrscheinlich nicht wirklich der stabilität. das bitte einfach entfernen, es kommt ohne stützen aus oder die können im nachhinein noch per hand hinzugefügt werden.
+die bechmarks sollen so lagne getesetet und das preset angepasst werden, bis alles statistisch unsigifikante unterschiede produziert und dennoch immer das allgemein gültige preset benutzt wird bzw halt keine einstellung einfach nur zur bechmarkoptimierung genutzt werden sondern maximal einstellungen die auch vor dem lauf durchaus sinvoll sind anzupassen die sowieso immer duch nutzer angepasst werden müssten.
 
 
- bitte überlege dir wie diese fehler zustande kommen und wie man sie lösen könnte sodass der algorithmus besonders allgemein und problemunabhängig immer stabile und gute strukturen generiert, das ist notwendig um eine zuverlässige optimierungspipeline mit hundert modellen automatisch laufen zu lassen ohne jedes modell und einstellung per hand zu überprüfen
- es muss also constraints geben, die fehler in der geometrie oder sehr unsinnige geometriene, die nie wirklich besser werden könnten verhindenrn, während die kreative lösungsoffenheit dennoch maßgeblich gegeben bleibt. 
- schreibe unter .plans einen verbesserungsplan für diesen algorithmus der die probleme sauber und grundlegend behebt. 
+außerdem ist der organische vascular algo noch lange nicht sauber und alle agenten beißen sich die zähne daran aus.
+
+ich verstehe nicht warum aber es muss auf jeden fall dafür mal eine saubere lösung gefunden werdne. 

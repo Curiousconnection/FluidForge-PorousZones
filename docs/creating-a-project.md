@@ -16,6 +16,7 @@ Every component project lives in its own folder under `src/projects/<Name>/`. **
 .\scripts\new-project.ps1 Propeller                      # External 3D (PicoGK -> Gmsh 3D -> SU2)
 .\scripts\new-project.ps1 MyAirfoil -Template 2D         # External 2D (Planar2D -> Gmsh 2D -> SU2)
 .\scripts\new-project.ps1 MyPipe -Template Internal3D    # Internal 3D (PicoGK / ShapeKernel -> OpenFOAM)
+.\scripts\new-project.ps1 MyManifold -Template Vascular3D # Organic branched channels (Kernels.Vascular -> OpenFOAM), see docs/vascular-routing.md
 ```
 
 This creates `src/projects/<Name>/` containing:

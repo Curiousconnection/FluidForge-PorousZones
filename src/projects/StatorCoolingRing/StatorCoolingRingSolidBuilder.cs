@@ -4,16 +4,18 @@ using System.Linq;
 using System.Numerics;
 using FluidForge.Core;
 using FluidForge.Kernels.PicoGk;
+using FluidForge.Kernels.PicoGk.InternalFlow;
 using Leap71.ShapeKernel;
 using PicoGK;
 
 namespace FluidForge.Projects.StatorCoolingRing
 {
     /// <summary>
-    /// Mechanical solid and context-environment STL exporter for <c>StatorCoolingRing</c> v3.
+    /// Mechanical solid and context-environment STL exporter for <c>StatorCoolingRing</c> v4.1.
     /// Builds a 3D-printable manifold with locally scaled walls, 4x M5 DIN-912 counterbored domes,
-    /// collision-checked hourglass inter-tube rib matrix and adaptive load-path support struts,
-    /// organic voxel filleting, post-fillet sharp SW-24 G3/8" hex boss, O-ring grooves, and dowel pin holes.
+    /// optional collision-checked hourglass inter-tube rib matrix (disabled by default),
+    /// inlet support console, organic voxel filleting, post-fillet sharp SW-24 G3/8" hex boss,
+    /// O-ring grooves, and dowel pin holes.
     /// </summary>
     public static class StatorCoolingRingSolidBuilder
     {
@@ -74,9 +76,11 @@ namespace FluidForge.Projects.StatorCoolingRing
                     StatorCoolingRingTopologyBuilder.ReplaceWithUnion(ref solid, bridgeVox);
                 }
 
-                // 3. Stage 2a & 2b: Collision-checked hourglass inter-tube rib matrix and adaptive dome/flange support struts
-                BuildInterTubeRibMatrix(ref solid, network, targets);
-                BuildAdaptiveSupportStruts(ref solid, network, targets);
+                // 3. Stage 2: Optional collision-checked hourglass inter-tube rib matrix (disabled by default in v4.1)
+                if (targets.EnableInterTubeRibs)
+                {
+                    BuildInterTubeRibMatrix(ref solid, network, targets);
+                }
 
                 // 4. Continuous G3/8" cylindrical boss core (X = -108.0..-85.5, R = 11.8 mm) before organic filleting
                 float inletZ = StatorCoolingRingConstants.DefaultInletZMm;
@@ -337,15 +341,6 @@ namespace FluidForge.Projects.StatorCoolingRing
             UnionHourglassRibSegments(ref solid, ribs);
         }
 
-        private static void BuildAdaptiveSupportStruts(
-            ref Voxels solid,
-            VascularNetwork network,
-            StatorCoolingRingTargets targets)
-        {
-            IReadOnlyList<RibSegment> ribs = StatorCoolingRingVascularEngine.BuildAdaptiveSupportRibCurves(network, targets);
-            UnionHourglassRibSegments(ref solid, ribs);
-        }
-
         private static void UnionHourglassRibSegments(ref Voxels solid, IReadOnlyList<RibSegment> segments)
         {
             if (segments.Count == 0)
@@ -374,9 +369,11 @@ namespace FluidForge.Projects.StatorCoolingRing
         {
             using Mesh mesh = new(vox);
             IReadOnlyList<StlTriangle> rawTris = PicoGkMeshMetrics.ToTriangles(mesh);
-            List<StlTriangle> cleanTris = rawTris
-                .Where(t => t.A != t.B && t.B != t.C && t.C != t.A)
-                .ToList();
+            // Degenerate needle triangles and closed marching-cubes dust (< 1 mm³, plan 9.8 item 4) are dropped.
+            List<StlTriangle> cleanTris = StlComponentFilter.RemoveDust(
+                rawTris.Where(t => t.A != t.B && t.B != t.C && t.C != t.A).ToList(),
+                StlComponentFilter.DefaultMinComponentVolumeMm3,
+                out _);
 
             if (cleanTris.Count == 0)
                 return 0f;

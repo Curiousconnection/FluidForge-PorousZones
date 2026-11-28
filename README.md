@@ -38,11 +38,12 @@ Every project lives in its own folder under `src/projects/<Name>/` with clean JS
 
 ## 5-Minute Quickstart
 
-1. **Create a new project** from the 3D, 2D, or Internal3D template:
+1. **Create a new project** from the 3D, 2D, Internal3D, or Vascular3D template:
    ```powershell
    .\scripts\new-project.ps1 MyComponent                      # External 3D (PicoGK -> Gmsh 3D -> SU2)
    .\scripts\new-project.ps1 MyAirfoil -Template 2D         # External 2D (Planar2D -> Gmsh 2D -> SU2)
    .\scripts\new-project.ps1 MyPipe -Template Internal3D    # Internal 3D (PicoGK / ShapeKernel -> OpenFOAM)
+   .\scripts\new-project.ps1 MyManifold -Template Vascular3D # Organic branched channels (docs/vascular-routing.md)
    ```
 2. **Edit geometry, fitness, and parameters:**
    - Parameters & bounds (`project.json`, Single Source of Truth)
@@ -94,7 +95,8 @@ dotnet run --project src\FluidForge -- --dump-preset External3D:StandardRans
 - **[Server Workflow (`docs/server-workflow.md`)](docs/server-workflow.md)** — Deploying, monitoring, fetching, resuming, calibrating, and rechecking with `scripts/sim.ps1`.
 - **[Server, Deployment & Setup Guide (`scripts/README.md`)](scripts/README.md)** — SSH key setup, one-time rootless `setup_server.sh`, deployment internals, and troubleshooting.
 - **[Configuration Reference (`docs/config-reference.md`)](docs/config-reference.md)** — Exhaustive key-by-key reference for `simulation.json`, `project.json`, `solvers/su2.json`, `solvers/gmsh.json`, and `solvers/openfoam.json`.
-- **[Project Folder Overview (`src/projects/README.md`)](src/projects/README.md)** — Existing projects (`MantaAuv`, `Naca2D`, `PipeBend90`) and templates (`_Template3D`, `_Template2D`, `_TemplateInternal3D`).
+- **[Project Folder Overview (`src/projects/README.md`)](src/projects/README.md)** — Existing projects (`MantaAuv`, `Naca2D`, `PipeBend90`) and templates (`_Template3D`, `_Template2D`, `_TemplateInternal3D`, `_TemplateVascular3D`).
+- **[Vascular Routing (`docs/vascular-routing.md`)](docs/vascular-routing.md)** — New organic branched-channel part (manifold, cooling channels) in 5 steps, without touching the routing kernel.
 - **[3D Geometry Kernel: PicoGK (`src/FluidForge/Kernels/PicoGk/README.md`)](src/FluidForge/Kernels/PicoGk/README.md)** — Voxel modeling (`Lattice`, `Voxels`, `Mesh`, `Offset`, `StlSmoother`).
 - **[2D Geometry Kernel: `Planar2D` (`src/FluidForge/Kernels/Planar2D/README.md`)](src/FluidForge/Kernels/Planar2D/README.md)** — Analytical 2D contours (`Shape2D`, `Lattice2D`, corner detection).
 - **[Architecture & Developer Guide (`src/FluidForge/README.md`)](src/FluidForge/README.md)** — Clean architecture, interfaces, pipeline internals, and test suite.

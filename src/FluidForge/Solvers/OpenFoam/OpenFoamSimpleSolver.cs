@@ -32,6 +32,24 @@ namespace FluidForge.Solvers.OpenFoam
 
         public OpenFoamOptions Options => _options;
 
+        /// <summary>
+        /// Length for the Reynolds number: the configured <c>HydraulicDiameter</c>; otherwise, for internal flows, the
+        /// hydraulic diameter the auto-mesher derived from the inlet (published as
+        /// <see cref="OpenFoamSnappyMesher.HydraulicDiameterKey"/>); otherwise <c>ReferenceLength</c>.
+        /// </summary>
+        internal static float ResolveReynoldsLength(OpenFoamOptions options, ModelRecord record)
+        {
+            if (options.HydraulicDiameter > 0f) return options.HydraulicDiameter;
+
+            bool isExternal = string.Equals(options.DomainMode?.Trim(), "External3D", StringComparison.OrdinalIgnoreCase);
+            if (!isExternal
+                && record.PassiveParameters.TryGetValue(OpenFoamSnappyMesher.HydraulicDiameterKey, out float meshDh)
+                && float.IsFinite(meshDh) && meshDh > 0f)
+                return meshDh;
+
+            return options.ReferenceLength;
+        }
+
         /// <inheritdoc />
         public void Solve(
             string meshPath,
@@ -177,7 +195,7 @@ namespace FluidForge.Solvers.OpenFoam
             }
 
             float uRef = post.InletSpeedMs ?? _options.InletVelocity;
-            float lRef = _options.HydraulicDiameter > 0f ? _options.HydraulicDiameter : _options.ReferenceLength;
+            float lRef = ResolveReynoldsLength(_options, record);
             if (uRef > 0f && lRef > 0f && _options.Density > 0f && _options.DynamicViscosity > 0f)
             {
                 record.PassiveParameters["ReynoldsNumber"] = _options.Density * uRef * lRef / _options.DynamicViscosity;
@@ -209,13 +227,20 @@ namespace FluidForge.Solvers.OpenFoam
 
             if (post.YPlusP95.HasValue)
             {
-                float warnLimit = _options.TargetYPlus * _options.YPlusWarnFactor;
+                // Judge against the y+ the mesh was planned for (may have been raised above TargetYPlus for robustness).
+                float effectiveTarget = record.PassiveParameters.TryGetValue(OpenFoamSnappyMesher.EffectiveTargetYPlusKey, out float planned)
+                    && float.IsFinite(planned) && planned > 0f
+                    ? planned
+                    : _options.TargetYPlus;
+                float warnLimit = effectiveTarget * _options.YPlusWarnFactor;
                 if (post.YPlusP95.Value > warnLimit)
                 {
+                    record.PassiveParameters["YPlusP95Warning"] = 1f;
                     SimulationLog.Warning(
-                        $"y+ (P95 = {post.YPlusP95.Value.ToString("0.00", CultureInfo.InvariantCulture)}, "
+                        $"[YPlusP95] y+ (P95 = {post.YPlusP95.Value.ToString("0.00", CultureInfo.InvariantCulture)}, "
                         + $"Max = {(post.YPlusMax ?? post.YPlusP95.Value).ToString("0.00", CultureInfo.InvariantCulture)}) "
-                        + $"exceeds limit {warnLimit.ToString("0.00", CultureInfo.InvariantCulture)}.");
+                        + $"exceeds {_options.YPlusWarnFactor.ToString("0.##", CultureInfo.InvariantCulture)} x effective TargetYPlus "
+                        + $"({effectiveTarget.ToString("0.00", CultureInfo.InvariantCulture)}) = {warnLimit.ToString("0.00", CultureInfo.InvariantCulture)}.");
                 }
             }
 

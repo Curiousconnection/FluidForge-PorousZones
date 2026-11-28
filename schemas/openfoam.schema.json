@@ -121,6 +121,10 @@
       "type": "number",
       "default": 0
     },
+    "LayerCoverageGate": {
+      "type": "string",
+      "default": "Fail"
+    },
     "MaxConvergenceRestarts": {
       "type": "integer",
       "default": 3
@@ -148,6 +152,10 @@
     "MesherBackend": {
       "type": "string",
       "default": "SnappyHexMesh"
+    },
+    "MinFirstLayerToSurfaceCellRatio": {
+      "type": "number",
+      "default": 0.033333335
     },
     "MinLayerCoveragePercent": {
       "type": "number",

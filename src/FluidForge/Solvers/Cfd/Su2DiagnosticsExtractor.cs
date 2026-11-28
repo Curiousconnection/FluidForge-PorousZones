@@ -410,13 +410,7 @@ namespace FluidForge.Solvers.Cfd
             if (_options.DriftWindowIterations <= 0 || (_options.TimeDomain != null && _options.TimeDomain.Enabled)) return;
             if (historyResult.Iterations < effectiveConfig.Su2MaxIterations) return;
 
-            var plateauOptions = new Su2PlateauOptions
-            {
-                WindowRows = _options.DriftWindowIterations,
-                ConsecutiveWindows = Math.Max(1, _options.PlateauConsecutiveWindows),
-                SlopeRtolPer1000 = _options.DriftSlopeRtolPer1000,
-                AbsoluteScale = effectiveConfig.IterativeToleranceFraction,
-            };
+            Su2PlateauOptions plateauOptions = Su2RestartController.BuildPlateauOptions(_options, effectiveConfig);
 
             int? plateauRow = Su2PlateauDetector.FindFirstPlateauRow(
                 Su2PlateauDetector.ParseSeries(lines, wanted), plateauOptions,

@@ -359,13 +359,21 @@ namespace FluidForge.Solvers.Cfd
                     + $"iterative error at most {originalEffectiveConfig.IterativeToleranceFraction * 100:0}% of mesh tolerance).");
             }
 
-            Su2ConfigGenerator.Generate(configPath, meshPath, refArea, originalEffectiveConfig, runOptions, flow, effectiveRefLength);
+            // Plateau stop: the run is split into blocks of chunkIterations; 0 = one block up to ITER (default).
+            int chunkIterations = Su2RestartController.ResolveChunkIterations(runOptions, originalEffectiveConfig, isUnsteady, isControlRun);
+            SimulationConfig firstBlockConfig = chunkIterations > 0
+                ? originalEffectiveConfig.WithSu2BlockOverrides(chunkIterations, originalEffectiveConfig.CauchyTolerance)
+                : originalEffectiveConfig;
+
+            Su2ConfigGenerator.Generate(configPath, meshPath, refArea, firstBlockConfig, runOptions, flow, effectiveRefLength);
 
             try
             {
-                int restartCount = 0;
+                int restartCount = 0;   // drift restarts only (MaxConvergenceRestarts)
+                int blockIndex = 0;     // every SU2 block, including plateau-stop chunks
                 string currentBlockEps = originalEffectiveConfig.CauchyTolerance;
-                SimulationConfig blockConfig = originalEffectiveConfig;
+                SimulationConfig blockConfig = firstBlockConfig;
+                int blockBudget = firstBlockConfig.Su2MaxIterations;
                 string[]? previousCumulativeLines = null;
 
                 while (true)
@@ -397,7 +405,8 @@ namespace FluidForge.Solvers.Cfd
                         return;
                     }
 
-                    if (restartCount == 0)
+                    int blockRows;
+                    if (blockIndex == 0)
                     {
                         if (currentLines == null || currentLines.Length < 5)
                         {
@@ -405,18 +414,63 @@ namespace FluidForge.Solvers.Cfd
                             record.FailedStage = EvaluationFailureStage.Solver;
                             return;
                         }
+
+                        blockRows = currentLines.Length - 1;
                     }
                     else
                     {
                         if (currentLines == null || currentLines.Length < 2)
                         {
-                            SimulationLog.Warning($"[SU2] Restart #{restartCount} yielded no usable data; keeping previous history.");
+                            SimulationLog.Warning($"[SU2] Restart block #{blockIndex} yielded no usable data; keeping previous history.");
                             if (previousCumulativeLines != null) File.WriteAllLines(historyPath, previousCumulativeLines);
                             break;
                         }
 
+                        blockRows = currentLines.Length - 1;
                         currentLines = StitchHistoryCsv(previousCumulativeLines!, currentLines);
                         File.WriteAllLines(historyPath, currentLines);
+                    }
+
+                    // Plateau stop: a block that used its whole ITER budget (instead of a Cauchy stop) is judged on the
+                    // stitched history; a Cauchy stop inside a block remains an ordinary end (drift check below).
+                    if (chunkIterations > 0 && blockRows >= blockBudget)
+                    {
+                        int cumulativeRows = currentLines!.Length - 1;
+                        if (cumulativeRows >= originalEffectiveConfig.Su2MaxIterations)
+                            break;
+
+                        Su2PlateauVerdict plateau = Su2RestartController.EvaluatePlateau(currentLines, runOptions, originalEffectiveConfig);
+                        if (plateau.Plateau)
+                        {
+                            int saved = originalEffectiveConfig.Su2MaxIterations - cumulativeRows;
+                            SimulationLog.Detail(
+                                $"[SU2] Plateau after {cumulativeRows} of {originalEffectiveConfig.Su2MaxIterations} iterations -> stopping early, "
+                                + $"saved {saved} iterations ({(100.0 * saved / originalEffectiveConfig.Su2MaxIterations).ToString("0", CultureInfo.InvariantCulture)}%). {plateau.Reason}");
+                            break;
+                        }
+
+                        string? chunkRestartFile = FindSteadyRestartFile(workingDirectory);
+                        if (chunkRestartFile == null)
+                        {
+                            SimulationLog.Warning($"[SU2] No restart file after {cumulativeRows} iterations; cannot continue in blocks -- keeping the partial run.");
+                            break;
+                        }
+
+                        int chunkRemaining = originalEffectiveConfig.Su2MaxIterations - cumulativeRows;
+                        blockBudget = Math.Min(chunkIterations, chunkRemaining);
+                        blockConfig = originalEffectiveConfig.WithSu2BlockOverrides(blockBudget, currentBlockEps);
+                        previousCumulativeLines = currentLines;
+                        Su2RestartController.CleanHistoryFiles(workingDirectory, historyPath);
+                        blockIndex++;
+
+                        Su2ConfigGenerator.Generate(
+                            configPath, meshPath, refArea, blockConfig, runOptions,
+                            flow, effectiveRefLength, chunkRestartFile, Math.Min(100, Math.Max(0, chunkRemaining / 10)));
+
+                        SimulationLog.Detail(
+                            $"[SU2] No plateau after {cumulativeRows} iterations ({plateau.Reason}) -> continuing in block #{blockIndex} "
+                            + $"from {chunkRestartFile} (iterations={blockBudget}, remaining={chunkRemaining}).");
+                        continue;
                     }
 
                     if (isUnsteady || !runOptions.AutoRestartOnDrift || runOptions.MaxConvergenceRestarts <= 0)
@@ -449,12 +503,14 @@ namespace FluidForge.Solvers.Cfd
                     }
 
                     restartCount++;
+                    blockIndex++;
                     previousCumulativeLines = currentLines;
                     Su2RestartController.CleanHistoryFiles(workingDirectory, historyPath);
 
                     currentBlockEps = nextBlockEps;
                     int convStartIter = Math.Min(100, Math.Max(0, remainingBudget / 10));
-                    blockConfig = originalEffectiveConfig.WithSu2BlockOverrides(remainingBudget, currentBlockEps);
+                    blockBudget = chunkIterations > 0 ? Math.Min(chunkIterations, remainingBudget) : remainingBudget;
+                    blockConfig = originalEffectiveConfig.WithSu2BlockOverrides(blockBudget, currentBlockEps);
 
                     Su2ConfigGenerator.Generate(
                         configPath, meshPath, refArea, blockConfig, runOptions,

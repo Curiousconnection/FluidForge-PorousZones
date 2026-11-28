@@ -202,15 +202,24 @@ namespace FluidForge.Tests
             Assert.True(splitMinus.UpperCount >= splitMinus.LowerCount, $"Expected Upper >= Lower for bias=-0.40, got {splitMinus.UpperCount}/{splitMinus.LowerCount}");
             Assert.True(splitMinus.UpperCount > splitPlus.UpperCount, $"Bias -0.40 must route more outlets upper than +0.40 ({splitMinus.UpperCount} vs {splitPlus.UpperCount}).");
 
-            // 3. TargetBranchAngleDeg controls Y-opening angle
-            var narrowAngle = StatorCoolingRingVascularEngine.BuildVascularNetwork(
-                StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["TargetBranchAngleDeg"] = 25.0f }), targets);
-            var wideAngle = StatorCoolingRingVascularEngine.BuildVascularNetwork(
-                StatorCoolingRingParams.Read(new Dictionary<string, float>(mid) { ["TargetBranchAngleDeg"] = 60.0f }), targets);
-            float meanAngleNarrow = ComputeMeanBifurcationAngle(narrowAngle);
-            float meanAngleWide = ComputeMeanBifurcationAngle(wideAngle);
-            _output.WriteLine($"TargetBranchAngleDeg: 25 -> mean {meanAngleNarrow:F1} deg; 60 -> mean {meanAngleWide:F1} deg");
-            Assert.True(MathF.Abs(meanAngleWide - meanAngleNarrow) > 1.0f, "TargetBranchAngleDeg must modulate junction angles.");
+            // 3. TargetBranchAngleDeg controls the Y-opening angle softly (force-balance exponent): the measured opening angle is
+            //    dominated by the outlet layout and BranchingAlpha (plan 9.7 E-DNA / 9.10: over the full range 20 -> 110 deg the mean
+            //    opening angle moves by about 1 deg; the former single-point check at 25 / 60 deg passed by optimizer noise).
+            //    Checked: paired over 8 deterministic design points (Base, Mid, 6 Halton), a wider target opens the junctions.
+            var angleSamples = VascularGalleryAtlas.BuildSamples(
+                VascularGalleryAtlas.BuildStatorDomain(FluidForge.Kernels.Vascular.CrossSectionProfile.Circular).Axes, 6);
+            float angleDiffSum = 0f;
+            foreach (var (_, _, prms) in angleSamples)
+            {
+                var narrowAngle = StatorCoolingRingVascularEngine.BuildVascularNetwork(
+                    StatorCoolingRingParams.Read(new Dictionary<string, float>(prms) { ["TargetBranchAngleDeg"] = 20.0f }), targets);
+                var wideAngle = StatorCoolingRingVascularEngine.BuildVascularNetwork(
+                    StatorCoolingRingParams.Read(new Dictionary<string, float>(prms) { ["TargetBranchAngleDeg"] = 110.0f }), targets);
+                angleDiffSum += ComputeMeanBifurcationAngle(wideAngle) - ComputeMeanBifurcationAngle(narrowAngle);
+            }
+            float meanAngleDiff = angleDiffSum / angleSamples.Count;
+            _output.WriteLine($"TargetBranchAngleDeg 20 -> 110: mean opening-angle change {meanAngleDiff:F2} deg over {angleSamples.Count} design points");
+            Assert.True(meanAngleDiff > 0.0f, $"TargetBranchAngleDeg must open the junctions in its direction (mean change {meanAngleDiff:F2} deg).");
 
             // 4. PathBalanceWeight: 0.0 vs 0.85 -> short paths lengthen
             var betaZeroDict = new Dictionary<string, float>(project.BaseParameters) { ["PathBalanceWeight"] = 0.0f };

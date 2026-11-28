@@ -209,7 +209,7 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
         {
             float rMin = float.PositiveInfinity;
             float rMax = 0f;
-            float rFluidMin = float.PositiveInfinity;
+            float rFluidMin = float.PositiveInfinity, rFluidMax = 0f;
             var outgoingDirs = new List<Vector3>(incidentEdges.Count);
 
             foreach (VascularGraphEdge edge in incidentEdges)
@@ -221,6 +221,7 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
 
                 float rEff = rFluid + (options.IncludeWallOffset ? problem.EvaluateWallThickness(rFluid) : 0f);
                 rFluidMin = MathF.Min(rFluidMin, rFluid);
+                rFluidMax = MathF.Max(rFluidMax, rFluid);
                 rMin = MathF.Min(rMin, rEff);
                 rMax = MathF.Max(rMax, rEff);
 
@@ -255,7 +256,7 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
             if (rFillet <= 0.1f)
                 return;
 
-            float rMask = 2.0f * rMax + 0.5f * rFillet;
+            float rMask = MathF.Max(2.0f * rMax + 0.5f * rFillet, VascularQualityEvaluator.JunctionBlendRadiusMm(rFluidMax, rFluidMin, (problem.Limits ?? VascularHardLimits.Default).MinUnbundledGapMm));
 
             float minDistNonIncident = ComputeMinDistanceToNonIncidentEdges(node.Id, node.Position, allEdges);
             if (float.IsFinite(minDistNonIncident))

@@ -128,7 +128,7 @@ namespace FluidForge.Projects.StatorCoolingRing
 
             GeometryResult result = exported.ToGeometryResult();
 
-            // 10 hard v5 gates (Single Source of Truth)
+            // 9 hard v5 gates (Single Source of Truth)
             VascularGateResult[] hardGates = VascularGateEvaluator.Evaluate(packaging, _targets);
             foreach (VascularGateResult gate in hardGates)
                 result.AddMetric(gate.Name, gate.Value, MetricScaling.None);

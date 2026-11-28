@@ -12,12 +12,23 @@ namespace FluidForge.Kernels.Vascular
         private const int ChunkSize = 12;
         private const float RadToDeg = 180.0f / MathF.PI;
 
-        /// <summary>Exact list of the 10 hard pre-CFD gate names. Flow heuristics are intentionally excluded.</summary>
+        /// <summary>Exact list of the 9 hard pre-CFD gate names. Flow heuristics (incl. junction angles) are intentionally excluded.</summary>
         public static IReadOnlyList<string> HardGateNames { get; } = new[]
         {
             "KeepInClearance", "ObstacleClearance", "SelfIntersection", "UnintendedCrossOrMerge", "SliverGap",
-            "MinBranchRadius", "MaxTaperSlope", "MinBendRadiusRatio", "JunctionAngleBounds", "FluidVolumeBounds"
+            "MinBranchRadius", "MaxTaperSlope", "MinBendRadiusRatio", "FluidVolumeBounds"
         };
+
+        /// <summary>
+        /// Radius of the junction blend zone around a junction node. Every bifurcation has a crotch whose dividing wall
+        /// grows from zero to the full gap; the zone reaches from the node out to where two diverging tubes of radii
+        /// <paramref name="rMaxFluidMm"/> / <paramref name="rMinFluidMm"/> can first be <paramref name="minGapMm"/> apart
+        /// (node blob + both tube radii + gap). Inside it the tubes are fused and the crotch is rounded by the voxel
+        /// smooth blend (<c>VascularVoxelBuilder</c>); outside it every pair must satisfy the hard gap gates.
+        /// Single source of truth for evaluator, spline optimizer and voxel builder.
+        /// </summary>
+        public static float JunctionBlendRadiusMm(float rMaxFluidMm, float rMinFluidMm, float minGapMm)
+            => 2.0f * rMaxFluidMm + 2.0f * rMinFluidMm + minGapMm;
 
         /// <summary>Evaluates all hard gates and soft diagnostics on <paramref name="graph"/> against <paramref name="problem"/>.</summary>
         public static VascularQualityReport Evaluate(VascularTopologyGraph graph, VascularProblemSpec problem)
@@ -40,6 +51,7 @@ namespace FluidForge.Kernels.Vascular
             float minKeepInClearance = float.MaxValue, minObstacleClearance = float.MaxValue;
             float minBranchRadius = float.MaxValue, maxTaperSlope = 0f, minBendRadiusRatio = float.MaxValue;
             float totalLengthMm = 0f, estimatedFluidVolumeMm3 = 0f, maxNormalizedTortuosity = 0f, maxExcessTurnAngleDeg = 0f;
+            var loc = new GateLocations();
 
             for (int eIdx = 0; eIdx < edgeCount; eIdx++)
             {
@@ -82,7 +94,8 @@ namespace FluidForge.Kernels.Vascular
                     float r0 = GetRadius(radii, k - 1, nominalR), r1 = GetRadius(radii, k, nominalR);
                     if (ds > 1e-4f)
                     {
-                        maxTaperSlope = MathF.Max(maxTaperSlope, MathF.Abs(r1 - r0) / ds);
+                        float slope = MathF.Abs(r1 - r0) / ds;
+                        if (slope > maxTaperSlope) { maxTaperSlope = slope; loc.Taper = cur; }
                         (float areaFactor, _) = factorTable.Sample(seg / ds);
                         float rMid = 0.5f * (r0 + r1);
                         estimatedFluidVolumeMm3 += MathF.PI * rMid * rMid * areaFactor * ds;
@@ -122,7 +135,7 @@ namespace FluidForge.Kernels.Vascular
                 {
                     Vector3 pos = pts[k], tangent = EstimateTangent(pts, k);
                     float rFluid = GetRadius(radii, k, nominalR), endFade = GetFade(fades, k);
-                    minBranchRadius = MathF.Min(minBranchRadius, rFluid);
+                    if (rFluid < minBranchRadius) { minBranchRadius = rFluid; loc.Radius = pos; }
 
                     if (problem.KeepIn != null)
                     {
@@ -136,7 +149,7 @@ namespace FluidForge.Kernels.Vascular
                             float dotNT = Math.Clamp(Vector3.Dot(inwardGrad, effTan), -1f, 1f);
                             outerR *= MathF.Sqrt(MathF.Max(0f, 1f - dotNT * dotNT));
                         }
-                        minKeepInClearance = MathF.Min(minKeepInClearance, dKeepIn - outerR);
+                        if (dKeepIn - outerR < minKeepInClearance) { minKeepInClearance = dKeepIn - outerR; loc.KeepIn = pos; }
                     }
                     if (problem.Obstacles != null)
                     {
@@ -145,7 +158,7 @@ namespace FluidForge.Kernels.Vascular
                             VascularObstacleSpec obs = problem.Obstacles[o];
                             float dObs = obs.Sdf.EvaluateDistanceAndGradient(pos, out Vector3 outwardGrad);
                             float margin = (dObs - problem.EvaluateOuterRadius(rFluid, -outwardGrad, tangent, endFade)) - obs.RequiredClearanceMm;
-                            if (margin < minObstacleClearance) minObstacleClearance = margin;
+                            if (margin < minObstacleClearance) { minObstacleClearance = margin; loc.Obstacle = pos; }
                         }
                     }
                 }
@@ -161,15 +174,14 @@ namespace FluidForge.Kernels.Vascular
                         float rc = ComputeDiscreteCircumradius(
                             SamplePointAtArcLength(pts, arcs, sCur - wArc), pts[k],
                             SamplePointAtArcLength(pts, arcs, sCur + wArc));
-                        if (float.IsFinite(rc) && rc < 1e4f)
-                            minBendRadiusRatio = MathF.Min(minBendRadiusRatio, rc / refDiameter);
+                        if (float.IsFinite(rc) && rc < 1e4f && rc / refDiameter < minBendRadiusRatio) { minBendRadiusRatio = rc / refDiameter; loc.Bend = pts[k]; }
                     }
                 }
             }
 
-            EvaluateJunctions(graph, edgeArcs, edgeLengths, edgeNominalRadii, ref minBendRadiusRatio,
+            EvaluateJunctions(graph, edgeArcs, edgeLengths, edgeNominalRadii, ref loc,
                 out float maxJunctionTurnAngleDeg, out float minBifurcationAngleDeg, out float maxBifurcationAngleDeg, out int bifCount);
-            EvaluatePairwiseClearances(graph, problem, limits, edgeArcs, edgeLengths, edgeMins, edgeMaxs, chunkMins, chunkMaxs, edgeNominalRadii,
+            EvaluatePairwiseClearances(graph, problem, limits, edgeArcs, edgeLengths, edgeMins, edgeMaxs, chunkMins, chunkMaxs, edgeNominalRadii, NodeRadii(graph), ref loc,
                 out int selfIntersectionCount, out int unintendedCrossOrMergeCount, out int sliverGapCount, out float minUnbundledGapMm);
 
             if (minKeepInClearance > 1e5f) minKeepInClearance = 100.0f;
@@ -179,7 +191,7 @@ namespace FluidForge.Kernels.Vascular
 
             var gates = BuildHardGates(limits, minKeepInClearance, minObstacleClearance, selfIntersectionCount,
                 unintendedCrossOrMergeCount, sliverGapCount, minUnbundledGapMm, minBranchRadius, maxTaperSlope,
-                minBendRadiusRatio, maxJunctionTurnAngleDeg, minBifurcationAngleDeg, bifCount, estimatedFluidVolumeMm3);
+                minBendRadiusRatio, estimatedFluidVolumeMm3, loc);
 
             bool isFeasible = true;
             float minHardMargin = float.PositiveInfinity;
@@ -203,14 +215,10 @@ namespace FluidForge.Kernels.Vascular
             VascularHardLimits limits, float minKeepInClearance, float minObstacleClearance,
             int selfIntersectionCount, int unintendedCrossOrMergeCount, int sliverGapCount,
             float minUnbundledGapMm, float minBranchRadius, float maxTaperSlope,
-            float minBendRadiusRatio, float maxJunctionTurnAngleDeg, float minBifurcationAngleDeg,
-            int bifCount, float estimatedFluidVolumeMm3)
+            float minBendRadiusRatio, float estimatedFluidVolumeMm3, GateLocations loc)
         {
             float sliverMargin = (minUnbundledGapMm - limits.MinUnbundledGapMm) / MathF.Max(0.5f, limits.MinUnbundledGapMm);
             bool sliverPassed = sliverGapCount == 0 && minUnbundledGapMm >= limits.MinUnbundledGapMm;
-            float turnMargin = (limits.MaxJunctionTurnAngleDeg - maxJunctionTurnAngleDeg) / MathF.Max(1.0f, limits.MaxJunctionTurnAngleDeg);
-            float bifMargin = bifCount > 0 ? (minBifurcationAngleDeg - limits.MinBifurcationAngleDeg) / MathF.Max(1.0f, limits.MinBifurcationAngleDeg) : 1.0f;
-            bool junctionPassed = maxJunctionTurnAngleDeg <= limits.MaxJunctionTurnAngleDeg && (bifCount == 0 || minBifurcationAngleDeg >= limits.MinBifurcationAngleDeg);
             bool volMinOk = estimatedFluidVolumeMm3 >= limits.MinFluidVolumeMm3;
             bool volMaxOk = float.IsPositiveInfinity(limits.MaxFluidVolumeMm3) || estimatedFluidVolumeMm3 <= limits.MaxFluidVolumeMm3;
             float volMinMargin = limits.MinFluidVolumeMm3 > 1e-3f ? (estimatedFluidVolumeMm3 - limits.MinFluidVolumeMm3) / limits.MinFluidVolumeMm3 : 1.0f;
@@ -219,22 +227,21 @@ namespace FluidForge.Kernels.Vascular
 
             return new[]
             {
-                new VascularGateResult(HardGateNames[0], minKeepInClearance, limits.MinKeepInClearanceMm, minKeepInClearance >= limits.MinKeepInClearanceMm, (minKeepInClearance - limits.MinKeepInClearanceMm) / 2.0f),
-                new VascularGateResult(HardGateNames[1], minObstacleClearance, 0.0f, minObstacleClearance >= 0.0f, minObstacleClearance / 2.0f),
-                new VascularGateResult(HardGateNames[2], selfIntersectionCount, 0.0f, selfIntersectionCount == 0, selfIntersectionCount == 0 ? 1.0f : -selfIntersectionCount),
-                new VascularGateResult(HardGateNames[3], unintendedCrossOrMergeCount, 0.0f, unintendedCrossOrMergeCount == 0, unintendedCrossOrMergeCount == 0 ? 1.0f : -unintendedCrossOrMergeCount),
-                new VascularGateResult(HardGateNames[4], minUnbundledGapMm, limits.MinUnbundledGapMm, sliverPassed, sliverPassed ? MathF.Max(0f, sliverMargin) : MathF.Min(-1e-3f, sliverMargin)),
-                new VascularGateResult(HardGateNames[5], minBranchRadius, limits.MinChannelRadiusMm, minBranchRadius >= limits.MinChannelRadiusMm, (minBranchRadius - limits.MinChannelRadiusMm) / MathF.Max(0.5f, limits.MinChannelRadiusMm)),
-                new VascularGateResult(HardGateNames[6], maxTaperSlope, limits.MaxTaperSlope, maxTaperSlope <= limits.MaxTaperSlope, (limits.MaxTaperSlope - maxTaperSlope) / MathF.Max(0.1f, limits.MaxTaperSlope)),
-                new VascularGateResult(HardGateNames[7], minBendRadiusRatio, limits.MinBendRadiusRatio, minBendRadiusRatio >= limits.MinBendRadiusRatio, (minBendRadiusRatio - limits.MinBendRadiusRatio) / MathF.Max(0.25f, limits.MinBendRadiusRatio)),
-                new VascularGateResult(HardGateNames[8], maxJunctionTurnAngleDeg, limits.MaxJunctionTurnAngleDeg, junctionPassed, MathF.Min(turnMargin, bifMargin)),
-                new VascularGateResult(HardGateNames[9], estimatedFluidVolumeMm3, limits.MaxFluidVolumeMm3, volMinOk && volMaxOk, MathF.Min(volMinMargin, volMaxMargin))
+                new VascularGateResult(HardGateNames[0], minKeepInClearance, limits.MinKeepInClearanceMm, minKeepInClearance >= limits.MinKeepInClearanceMm, (minKeepInClearance - limits.MinKeepInClearanceMm) / 2.0f, loc.KeepIn),
+                new VascularGateResult(HardGateNames[1], minObstacleClearance, 0.0f, minObstacleClearance >= 0.0f, minObstacleClearance / 2.0f, loc.Obstacle),
+                new VascularGateResult(HardGateNames[2], selfIntersectionCount, 0.0f, selfIntersectionCount == 0, selfIntersectionCount == 0 ? 1.0f : -selfIntersectionCount, loc.Self),
+                new VascularGateResult(HardGateNames[3], unintendedCrossOrMergeCount, 0.0f, unintendedCrossOrMergeCount == 0, unintendedCrossOrMergeCount == 0 ? 1.0f : -unintendedCrossOrMergeCount, loc.Cross),
+                new VascularGateResult(HardGateNames[4], minUnbundledGapMm, limits.MinUnbundledGapMm, sliverPassed, sliverPassed ? MathF.Max(0f, sliverMargin) : MathF.Min(-1e-3f, sliverMargin), loc.Gap),
+                new VascularGateResult(HardGateNames[5], minBranchRadius, limits.MinChannelRadiusMm, minBranchRadius >= limits.MinChannelRadiusMm, (minBranchRadius - limits.MinChannelRadiusMm) / MathF.Max(0.5f, limits.MinChannelRadiusMm), loc.Radius),
+                new VascularGateResult(HardGateNames[6], maxTaperSlope, limits.MaxTaperSlope, maxTaperSlope <= limits.MaxTaperSlope, (limits.MaxTaperSlope - maxTaperSlope) / MathF.Max(0.1f, limits.MaxTaperSlope), loc.Taper),
+                new VascularGateResult(HardGateNames[7], minBendRadiusRatio, limits.MinBendRadiusRatio, minBendRadiusRatio >= limits.MinBendRadiusRatio, (minBendRadiusRatio - limits.MinBendRadiusRatio) / MathF.Max(0.25f, limits.MinBendRadiusRatio), loc.Bend),
+                new VascularGateResult(HardGateNames[8], estimatedFluidVolumeMm3, limits.MaxFluidVolumeMm3, volMinOk && volMaxOk, MathF.Min(volMinMargin, volMaxMargin))
             };
         }
 
         private static void EvaluateJunctions(
             VascularTopologyGraph graph, float[][] edgeArcs, float[] edgeLengths, float[] edgeNominalRadii,
-            ref float minBendRadiusRatio, out float maxJunctionTurnAngleDeg,
+            ref GateLocations loc, out float maxJunctionTurnAngleDeg,
             out float minBifurcationAngleDeg, out float maxBifurcationAngleDeg, out int bifCount)
         {
             maxJunctionTurnAngleDeg = 0f;
@@ -278,7 +285,7 @@ namespace FluidForge.Kernels.Vascular
                         for (int b = a + 1; b < exitTangents.Count; b++)
                         {
                             float ang = MathF.Acos(Math.Clamp(Vector3.Dot(exitTangents[a], exitTangents[b]), -1f, 1f)) * RadToDeg;
-                            if (ang < minBifurcationAngleDeg) minBifurcationAngleDeg = ang;
+                            if (ang < minBifurcationAngleDeg) { minBifurcationAngleDeg = ang; loc.Junction = node.Position; }
                             if (ang > maxBifurcationAngleDeg) maxBifurcationAngleDeg = ang;
                         }
                 }
@@ -290,20 +297,10 @@ namespace FluidForge.Kernels.Vascular
                     Vector3 tIn = EstimateTangent(pe.Points, pe.Points.Count - 1);
                     for (int oi = 0; oi < outgoing.Count; oi++)
                     {
-                        maxJunctionTurnAngleDeg = MathF.Max(maxJunctionTurnAngleDeg,
-                            MathF.Acos(Math.Clamp(Vector3.Dot(tIn, exitTangents[oi]), -1f, 1f)) * RadToDeg);
-                        int ceId = outgoing[oi];
-                        VascularGraphEdge ce = graph.Edges[ceId];
-                        if (pe.Points.Count >= 2 && ce.Points.Count >= 2 && edgeLengths[peId] > 1.5f && edgeLengths[ceId] > 1.5f)
-                        {
-                            float wJ = MathF.Min(0.45f * MathF.Min(edgeLengths[peId], edgeLengths[ceId]),
-                                Math.Clamp(0.40f * (2.0f * edgeNominalRadii[ceId]), 1.5f, 3.0f));
-                            float rcJ = ComputeDiscreteCircumradius(
-                                SamplePointAtArcLength(pe.Points, edgeArcs[peId], edgeLengths[peId] - wJ),
-                                node.Position, SamplePointAtArcLength(ce.Points, edgeArcs[ceId], wJ));
-                            if (float.IsFinite(rcJ) && rcJ < 1e4f)
-                                minBendRadiusRatio = MathF.Min(minBendRadiusRatio, rcJ / (2.0f * edgeNominalRadii[ceId]));
-                        }
+                        // Diagnostic only: a junction is a fused blend, not a bend; its validity is checked geometrically
+                        // by the pairwise gap gates outside JunctionBlendRadiusMm.
+                        float turnDeg = MathF.Acos(Math.Clamp(Vector3.Dot(tIn, exitTangents[oi]), -1f, 1f)) * RadToDeg;
+                        if (turnDeg > maxJunctionTurnAngleDeg) { maxJunctionTurnAngleDeg = turnDeg; loc.Junction = node.Position; }
                     }
                 }
             }
@@ -314,7 +311,7 @@ namespace FluidForge.Kernels.Vascular
         private static void EvaluatePairwiseClearances(
             VascularTopologyGraph graph, VascularProblemSpec problem, VascularHardLimits limits,
             float[][] edgeArcs, float[] edgeLengths, Vector3[] edgeMins, Vector3[] edgeMaxs,
-            Vector3[][] chunkMins, Vector3[][] chunkMaxs, float[] edgeNominalRadii,
+            Vector3[][] chunkMins, Vector3[][] chunkMaxs, float[] edgeNominalRadii, float[] nodeRadii, ref GateLocations loc,
             out int selfIntersectionCount, out int unintendedCrossOrMergeCount,
             out int sliverGapCount, out float minUnbundledGapMm)
         {
@@ -354,8 +351,8 @@ namespace FluidForge.Kernels.Vascular
                                 float halfSum = halfLenA + 0.5f * Vector3.Distance(ea.Points[sb], ea.Points[sb + 1]) + selfPad;
                                 if (Vector3.DistanceSquared(midA, 0.5f * (ea.Points[sb] + ea.Points[sb + 1])) > halfSum * halfSum) continue;
                                 float gap = EvaluateSegmentFluidGap(ea, sa, rNomA, ea, sb, rNomA, problem.CrossSection);
-                                minUnbundledGapMm = MathF.Min(minUnbundledGapMm, gap);
-                                if (gap < 0.0f) selfIntersectionCount++;
+                                if (gap < minUnbundledGapMm) { minUnbundledGapMm = gap; loc.Gap = midA; }
+                                if (gap < 0.0f) { selfIntersectionCount++; loc.Self = midA; }
                                 else if (gap < limits.MinUnbundledGapMm) sliverGapCount++;
                             }
                         }
@@ -375,8 +372,7 @@ namespace FluidForge.Kernels.Vascular
                     bool shareStart = ea.StartNodeId == eb.StartNodeId, shareEnd = ea.EndNodeId == eb.EndNodeId;
                     bool endToStart = ea.EndNodeId == eb.StartNodeId, startToEnd = eb.EndNodeId == ea.StartNodeId;
                     float rSum = rNomA + rNomB, rtSum = rSum + wallA + wallB;
-                    float rMinEff = MathF.Max(1.0f, limits.MinBendRadiusRatio * 2.0f * MathF.Min(rNomA, rNomB));
-                    float siblingCrotch = MathF.Max(2.5f * rSum, 1.25f * MathF.Sqrt(2.0f * rMinEff * rtSum));
+                    float siblingCrotch = JunctionBlendRadiusMm(nodeRadii[ea.StartNodeId], MathF.Min(rNomA, rNomB), limits.MinUnbundledGapMm);
                     float chainCrotch = 1.5f * rtSum;
                     int chunksB = chunkMins[j].Length;
 
@@ -403,8 +399,8 @@ namespace FluidForge.Kernels.Vascular
                                     float halfSum = halfLenA + 0.5f * Vector3.Distance(eb.Points[sb], eb.Points[sb + 1]) + pairPad;
                                     if (Vector3.DistanceSquared(midA, 0.5f * (eb.Points[sb] + eb.Points[sb + 1])) > halfSum * halfSum) continue;
                                     float gap = EvaluateSegmentFluidGap(ea, sa, rNomA, eb, sb, rNomB, problem.CrossSection);
-                                    minUnbundledGapMm = MathF.Min(minUnbundledGapMm, gap);
-                                    if (gap < 0.0f) unintendedCrossOrMergeCount++;
+                                    if (gap < minUnbundledGapMm) { minUnbundledGapMm = gap; loc.Gap = midA; }
+                                    if (gap < 0.0f) { unintendedCrossOrMergeCount++; loc.Cross = midA; }
                                     else if (gap < limits.MinUnbundledGapMm) sliverGapCount++;
                                 }
                             }
@@ -458,6 +454,21 @@ namespace FluidForge.Kernels.Vascular
                 for (int j = i + 1; j < n; j++) { sum += Vector3.Distance(midpoints[i], midpoints[j]); pairs++; }
             return pairs > 0 ? sum / pairs : 0f;
         }
+
+        /// <summary>Largest fluid radius of any tube end meeting at each node (the junction blob radius).</summary>
+        public static float[] NodeRadii(VascularTopologyGraph graph)
+        {
+            var r = new float[graph.Nodes.Count];
+            foreach (VascularGraphEdge e in graph.Edges)
+            {
+                r[e.StartNodeId] = MathF.Max(r[e.StartNodeId], e.StartRadiusMm);
+                r[e.EndNodeId] = MathF.Max(r[e.EndNodeId], e.EndRadiusMm);
+            }
+            return r;
+        }
+
+        /// <summary>World positions of the worst measured value per hard gate (failure localisation).</summary>
+        private struct GateLocations { public Vector3 KeepIn, Obstacle, Self, Cross, Gap, Radius, Taper, Bend, Junction; }
 
         private static float GetRadius(IReadOnlyList<float> radii, int idx, float fallback) => idx >= 0 && idx < radii.Count ? radii[idx] : fallback;
         private static float GetFade(IReadOnlyList<float> fades, int idx) => idx >= 0 && idx < fades.Count ? fades[idx] : 1.0f;

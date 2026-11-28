@@ -36,7 +36,7 @@ namespace FluidForge.Tests
         private static readonly (string Name, float Min, float Max, float Base)[] BoxAxesCircular =
         {
             ("BranchingAlpha",       0.22f, 0.95f, 0.68f),
-            ("TargetBranchAngleDeg", 24.0f, 62.0f, 38.0f),
+            ("TargetBranchAngleDeg", 20.0f, 110.0f, 75.0f),
             ("MinBendRadiusRatio",   1.35f, 2.60f, 1.70f),
             ("PathBalanceWeight",    0.00f, 1.00f, 0.25f),
             ("MurrayExponent",       2.00f, 3.20f, 2.35f),
@@ -405,8 +405,8 @@ namespace FluidForge.Tests
             {
                 ("Showcase_Base", 0, baseP),
                 ("Showcase_Mid", 1, midP),
-                ("Showcase_HighBundling_Asym4_8", 2, CloneWith(("BranchingAlpha", 0.35f), ("UpperLowerSplitBias", 0.40f), ("TargetBranchAngleDeg", 34f))),
-                ("Showcase_DirectShortPaths_AlphaHigh", 3, CloneWith(("BranchingAlpha", 0.88f), ("PathBalanceWeight", 0.05f), ("TargetBranchAngleDeg", 46f))),
+                ("Showcase_HighBundling_Asym4_8", 2, CloneWith(("BranchingAlpha", 0.35f), ("UpperLowerSplitBias", 0.40f), ("TargetBranchAngleDeg", 60f))),
+                ("Showcase_DirectShortPaths_AlphaHigh", 3, CloneWith(("BranchingAlpha", 0.88f), ("PathBalanceWeight", 0.05f), ("TargetBranchAngleDeg", 90f))),
                 ("Showcase_BalancedLongShort_BetaHigh", 4, CloneWith(("BranchingAlpha", 0.62f), ("PathBalanceWeight", 0.85f), ("HydraulicBalanceGain", 0.85f)))
             };
         }

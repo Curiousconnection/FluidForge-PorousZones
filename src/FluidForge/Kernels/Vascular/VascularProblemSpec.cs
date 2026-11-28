@@ -25,8 +25,9 @@ namespace FluidForge.Kernels.Vascular
 
     /// <summary>
     /// Hard pre-CFD physical, mesh, and printability limits (Single Source of Truth).
-    /// Flow-quality heuristics (such as upper bifurcation angle, excess turn angle, or tortuosity)
-    /// are intentionally excluded and handled as soft optimization energies.
+    /// Flow-quality heuristics (bifurcation / junction-turn angles, excess turn angle, tortuosity) are intentionally
+    /// excluded: they are soft optimization energies plus real 1D/CFD losses. Junction validity is purely geometric
+    /// (tubes must be separated by <see cref="MinUnbundledGapMm"/> outside the junction blend zone).
     /// </summary>
     public sealed record VascularHardLimits(
         float MinKeepInClearanceMm = 0.0f,
@@ -34,8 +35,6 @@ namespace FluidForge.Kernels.Vascular
         float MinChannelRadiusMm = 1.5f,
         float MaxTaperSlope = 0.35f,
         float MinBendRadiusRatio = 0.65f,
-        float MaxJunctionTurnAngleDeg = 105.0f,
-        float MinBifurcationAngleDeg = 15.0f,
         float MinFluidVolumeMm3 = 0.0f,
         float MaxFluidVolumeMm3 = float.PositiveInfinity)
     {

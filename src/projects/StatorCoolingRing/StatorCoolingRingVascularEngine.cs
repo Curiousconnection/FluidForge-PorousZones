@@ -244,7 +244,7 @@ namespace FluidForge.Projects.StatorCoolingRing
             return new VascularBuildResult(net, rep, RepairStage: 0, reason, rep.IsFeasible ? "" : worstGate, worstMargin, HomotopyT: 1.0f, EffectiveParameters: null, RawReasonCode: reason);
         }
 
-        /// <summary>Evaluates analytical packaging and all 10 hard v5 gates directly from parameters.</summary>
+        /// <summary>Evaluates analytical packaging and all 9 hard v5 gates directly from parameters.</summary>
         public static StatorCoolingRingPackagingReport EvaluateAnalyticalPackaging(
             IReadOnlyDictionary<string, float> parameters, ProjectConfig? project = null)
         {
@@ -254,7 +254,7 @@ namespace FluidForge.Projects.StatorCoolingRing
             return EvaluateAnalyticalPackaging(net, p, targets);
         }
 
-        /// <summary>Evaluates analytical packaging and all 10 hard v5 gates on a prebuilt <see cref="VascularNetwork"/>.</summary>
+        /// <summary>Evaluates analytical packaging and all 9 hard v5 gates on a prebuilt <see cref="VascularNetwork"/>.</summary>
         public static StatorCoolingRingPackagingReport EvaluateAnalyticalPackaging(
             VascularNetwork network, StatorCoolingRingParams p, StatorCoolingRingTargets targets)
         {

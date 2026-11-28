@@ -1,6 +1,6 @@
 # Phase 4.3a / Kern-Neubau (`v5`): Allgemeine 3D-Gefäßnetz-Engine (`FluidForge.Kernels.Vascular` — 3D-Geodäten-BOT + Variationelle Elastic-Spline-Optimierung + Smooth-Blend-Sweeper)
 
-> **Status (27.11.2026):** **Aktiv — Verbindlicher Neubau-Plan auf Branch `feat/vascular-v5-general-3d`.** WIP-Stand V.0–V.7 committet (`dcbc7c5`). **Nächste Schritte: Abschnitt 9 (`v5.1`-Fahrplan bis zum Merge).** Merge nach `main` erst, wenn Abschnitt 9.5 vollständig erfüllt ist.  
+> **Status (27.11.2026, abends):** **Aktiv — Branch `feat/vascular-v5-general-3d`.** `v5.1` umgesetzt (V.8–V.11 ✔, V.12/V.13 teilweise): **Stator Kreis 97,9 % / Teardrop 96,2 % / Plate 92,75 % / Box 86,75 %** roh (Halton-2000 auf `BIC_12`, v5.0: 24 % / 27 % / – / 89 %). Befunde, zurückgerollte Versuche und offene Nutzer-Entscheidungen: **Abschnitt 9.7**. Merge nach `main` erst, wenn Abschnitt 9.5 vollständig erfüllt ist.  
 > **Archiv-Sicherung:** Der vorherige Stand (`v4.1` + fehlgeschlagenes Ring-Spur-Experiment `v4.2`) liegt vollständig konserviert auf Git-Branch `archive/vascular-v4_2-snapshot` (`d2624ae`); der abgelöste Plan liegt unter [`.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md`](.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md). `main` bleibt unberührt (`b9141d6`), bis `v5` komplett abgenommen ist.  
 > **Zielbild & Vision:** FluidForge soll zeigen, dass im modernen Computational Engineering Strömungsverteiler nicht mehr aus starren Normenteilen und geraden Rohr-Schienen konstruiert werden müssen, sondern **für beliebige 3D-Bauräume und Hindernisse** organische, aderartige, physikalisch effiziente und optimierbare Strukturen entstehen — ohne manuelle Nacharbeit, ohne Quatsch-Schleifen und ohne künstliche Zwangsjacken.  
 > **Architektur-Leitplanke:**
@@ -393,36 +393,36 @@ Der Algorithmus arbeitet in zwei Schritten: Zuerst entscheidet er **wo** sich di
 
 ### 9.3 Arbeitspakete (strikt in dieser Reihenfolge, je Paket Atlas + Galerie + Nutzer-Blick)
 
-- [ ] **V.8 — Mess-Fundament & Organik-Domäne (vor jeder Algorithmus-Änderung!):**
+- [x] **V.8 — Mess-Fundament & Organik-Domäne (vor jeder Algorithmus-Änderung!):** *(umgesetzt: `VascularGalleryAtlas.cs` + `VascularGapDiagnostics.cs` + `scripts/plot_vascular_gallery.py`; Fehlerort je Gate via `VascularGateResult.Location`; Domäne 3 `Plate1to16` 140×120×32 mm)*
   - **Ausfall-Klassifikator** im `VascularAtlasRunner`: je verworfener Variante *wo* (Junction / Kantenmitte / Port / Hindernis) und *welches* Gate; Ausgabe als Tabelle + Histogramm.
   - **Galerie-Plot** `scripts/plot_vascular_gallery.py`: je Domäne 12 zufällige Halton-Designs (nicht nur die 5 festen Showcases) in Draufsicht + 3D, PASS/FAIL farbig — dies ist das **visuelle Hauptkriterium** für jede Version.
   - **Organik-Metriken** im Atlas (Diagnose, kein Gate): `MeanGenerations` (Gabelungen Einlass→Auslass), `DistinctTopologies` (Anzahl verschiedener Baum-Strukturen in Halton-200), `MeanSpreadAngleDeg`, `TrunkShare` (Längenanteil der Hauptstämme).
   - **Domäne 3 `PlateSpreader1to16`** (pure-C#-Fixture in `tests/`): flacher Quader mit **16 flächig verteilten Auslässen** (unregelmäßiges Raster auf der Unterseite) + 2–3 Hindernisse. Hier *muss* ein mehrstufiger Baum entstehen. Ab jetzt gilt G2 für **drei** Domänen.
   - *Abnahme:* Baseline-Zahlen aller drei Domänen für `dcbc7c5` in 9.6 eingetragen; Ausfall-Histogramm bestätigt/widerlegt R1/R2.
 
-- [ ] **V.9 — Neues Gabelungs-Modell (Hauptbaustein, löst R1):**
+- [x] **V.9 — Neues Gabelungs-Modell (Hauptbaustein, löst R1):** *(umgesetzt als eigene Abgangsrichtung je Kind-Kante + Kräftegleichgewichts-Energie, siehe 9.7 B1)*
   - Eltern-Kante behält $G^1$ zur Knoten-Tangente $\mathbf{T}_v$. **Jedes Kind erhält eine eigene Abgangsrichtung** $\mathbf{t}_c = \cos\varphi_c\,\mathbf{T}_v + \sin\varphi_c\,\mathbf{n}_c$ mit Gabel-Ebene (1 Winkel-DOF je Junction) und Spreizwinkeln $\varphi_c$ (je Kind 1 DOF, sigmoid-begrenzt z. B. $[8°, 80°]$).
   - **Initialisierung aus Murray-Optimalwinkeln:** $\cos\theta_1 = \frac{r_0^4 + r_1^4 - r_2^4}{2 r_0^2 r_1^2}$ (analog $\theta_2$) — physikalisch begründete Startwerte statt paralleler Töchter.
   - `E_junc` wird weiche Präferenz Richtung Murray-Winkel ⊕ `TargetBranchAngleDeg`; analytische Gradienten + FD-Test (`< 1e-3`, Kreis & Teardrop) erweitern.
   - **Definierte Verschmelzungszone:** Geschwister dürfen sich innerhalb $L_{\text{merge}} \approx 1.5\text{–}2.5\,r_{\text{parent}}$ berühren (das ist die Gabelung selbst, wird vom Smooth-Blend im Voxel-Builder verrundet); `E_sep` und Sliver-Gate gelten erst danach. Muss konsistent in Optimierer, Evaluator **und** `VascularVoxelBuilder` sein.
   - *Abnahme:* Stator `Base` & `Mid` (Kreis + Teardrop) grün; 6 `Stator Base Circular`-Tests grün; Junction-Anteil im Ausfall-Histogramm < 30 %; Galerie zeigt sichtbar geöffnete Y-Gabelungen; keine Regression auf Box.
 
-- [ ] **V.10 — Gabelpunkt-Platzierung flussgerichtet (löst R2):**
+- [x] **V.10 — Gabelpunkt-Platzierung flussgerichtet (löst R2):** *(umgesetzt als Projektion auf die zulässige Menge statt Vorwärts-Regel, siehe 9.7 B2; die reine Stromauf-Projektion war schlechter → zurückgerollt)*
   - Weiszfeld mit Vorwärts-Nebenbedingung: Junction muss stromaufwärts ihrer Kinder liegen (Projektion, wenn $(\mathbf{x}_c - \mathbf{x}_v)\cdot\mathbf{T}_v < 0$); Heuristik `0.72/0.28` (L500) entfällt, Tangente kommt aus V.9.
   - *Abnahme:* 0 Rückwärts-Haken > 110° in Halton-500 aller Domänen; Stator Kreis ≥ 80 % roh.
 
-- [ ] **V.11 — Harte Gates bereinigen (löst R4, setzt Nutzer-Anmerkung um):**
+- [x] **V.11 — Harte Gates bereinigen (löst R4, setzt Nutzer-Anmerkung um):** *(9 harte Gates; `JunctionBlendRadiusMm` als Single Source of Truth für Evaluator, Optimierer und Voxel-Builder; K2 außer Box erfüllt)*
   - Gate #9 (`JunctionTurn ≤ 105°`, `MinBif ≥ 15°`) ersetzen durch **rein geometrische Gabel-Gültigkeit**: keine Überlappung der Töchter außerhalb der Verschmelzungszone, druckbare Restwand im Zwickel, keine Selbstdurchdringung. Winkel werden reine Diagnose + Energie + 1D/CFD-Verlust.
   - Test `QualityLimits_Keep_FlowHeuristics_Soft` entsprechend anpassen; Abschnitt 2.1 aktualisieren.
   - *Abnahme:* K2 Stator Kreis ≥ 95 %, Teardrop ≥ 90 %, Box ≥ 95 %, Plate ≥ 90 %; **G2 = 0** (keine ausgelieferten Defekte im Voxel-Check einer Stichprobe von 30 Designs je Domäne).
 
-- [ ] **V.12 — Baum-Freiheit & echte Organik (löst R3/R5):**
+- [~] **V.12 — Baum-Freiheit & echte Organik (löst R3/R5):** *(teilweise: `AlphaTopo` = DNA `BranchingAlpha` → Stator 25 → 87 Topologien; Ausgleichsterm in der Topologie getestet und **zurückgerollt** (schlechteres Cv), siehe 9.7 R-Liste)*
   - `AlphaTopo` an die DNA koppeln (neuer Parameter `TopologyAlpha` oder geglättete Kopplung an `BranchingAlpha`); Merge-Punkt-Lage (statt fix 25 %) als stetiger Parameter `MergePullFraction ∈ [0.1, 0.5]`.
   - Optional `HierarchyBias`: bevorzugt längere gemeinsame Stämme + mehrstufige Teilung statt sofortiger Teilung am Einlass.
   - **Entscheidung mit Nutzer + Reviewer nötig:** K4 (≤ 3 Topologie-Sprünge je Sweep) ggf. auf ≤ 6 lockern — BoTorch kommt mit wenigen Sprüngen zurecht; Monotonie ist das größere Übel.
   - *Abnahme (vorläufige Zielwerte, nach V.8-Baseline kalibrieren):* `DistinctTopologies ≥ 8` (Stator, Halton-200), `MeanGenerations ≥ 3.0` auf Plate, `K_DIV` ≥ `v4.1`-Niveau (`std Len ≥ 150 mm`, `std Bif ≥ 8 mm`); **Galerie: Nutzer bestätigt „organisch & verschieden“**; K2 bleibt erfüllt.
 
-- [ ] **V.13 — 1D-Hydraulik ehrlich machen:**
+- [~] **V.13 — 1D-Hydraulik ehrlich machen:** *(teilweise: Abzweigwinkel kommt jetzt automatisch aus den echten Kind-Tangenten; `UpperLowerSplitBias` im Atlas wirksam (corr −0,56). Offen: $A_\zeta$-Kalibrierung gegen CFD auf `BIC_12`)*
   - Abzweigwinkel aus den echten Kind-Tangenten von V.9 (statt `TanStart` mit `dot ≈ 1`); Idelchik-Faktor $A_\zeta$ über 5 Morphologien auf `BIC_12` kalibrieren.
   - `SoftBarrierPlaneCostModifier` glatter abklingen lassen → `UpperLowerSplitBias` `10/10 EFFECTIVE`.
   - *Abnahme:* Spearman 1D↔CFD ≥ 0,7; alle DNA-Parameter `EFFECTIVE`.
@@ -453,4 +453,44 @@ Der Algorithmus arbeitet in zwei Schritten: Zuerst entscheidet er **wo** sich di
 | Version | Commit | Stator Kreis / Teardrop | Box | Plate | Junction-Ausfallanteil | `DistinctTopologies` / `MeanGenerations` | Nutzer-Urteil Galerie | Bemerkung |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `v5.0` | `dcbc7c5` | 24.05 % / 26.60 % | 89.2 % | — | ~90 % (#40) | — | „langweilig, technisch“ | Ausgangsstand |
-| `v5.1` | | | | | | | | |
+| `v5.1` | (uncommitted → siehe Git-Log) | **97,9 % / 96,2 %** | **86,75 %** | **92,75 %** | 71 % (Stator), 75 % (Plate), 99,6 % (Box) | 87 / 4,16 (Stator), 55 / 4,83 (Plate) | ausstehend | Halton-2000 auf `BIC_12`, Galerie `results/Vascular_v5_preview/gallery_v51_bic12_N2000/` |
+
+### 9.7 `v5.1` — Befunde, Lösungen, zurückgerollte Versuche (27.11.2026)
+
+**Messmethode:** `VascularGalleryAtlas` (Opt-in `RUN_VASCULAR_GALLERY=1`, `VASCULAR_GALLERY_N`, `VASCULAR_GALLERY_TAG`, `VASCULAR_GALLERY_TEARDROP=1`) rechnet drei Domänen über den echten Produktionspfad, klassifiziert jeden Ausfall nach Ort (Junction/Port/Boundary/Edge) und schreibt Galerie (Base + erste 11 Halton-Punkte, nicht ausgesucht). Iteriert wurde lokal mit N=200, die Abnahme lief mit N=2000 auf `BIC_12` (`~/Documents/FluidForge_v51`).
+
+**Kernbefund (wichtiger als jede Einzeländerung):** Mehr Optimierer-Iterationen machten das Ergebnis *schlechter* (Stator 75 → 60 %, Box 78 → 57 %). Die Zulässigkeit hing also am frühen Abbruch — genau der „Zwang zu einer plausiblen Lösung“ aus `Anmerkungen.txt`. Ursache waren **vier Diskrepanzen zwischen dem, was der Optimierer als Nebenbedingung sieht, und dem, was der Evaluator misst**. Nach deren Behebung verschlechtert ein dreifaches Budget nichts mehr (96 % vs. 96,5 %).
+
+| # | Befund | Lösung (Code) | Wirkung (N=200) |
+| :--- | :--- | :--- | :--- |
+| B1 | Alle Kinder starten in Mutter-Richtung (G1-Lock) → parallele Geschwister, dann Knick | Eigene Abgangsrichtung je Kind-Kante; weiche Energie = Kräftegleichgewicht $\lvert\sum Q_c^a t_c - Q_p^a T_v\rvert^2$ (Murray/BOT-Gesetz). `TargetBranchAngleDeg` = Öffnungswinkel einer symmetrischen Teilung → $a = 1+\log_2\cos(\theta/2)$ (75° ⇒ a = 2/3 = Murray). Konkurrierender Paar-Zielwinkel entfernt. | Stator 15 → 41 %, Plate 38 → 69 % |
+| B2 | BOT-Steiner-Punkte kollabieren auf kollineare Auslässe (Kamm mit Null-Stichen, Gabelung *auf* dem Port) | Nebenbedingung Mindestabstand Gabel↔Port (`JunctionBlendRadiusMm + r_port`), alternierende Projektion auf Schnittmenge mit Freiraum (Gabel-Fußabdruck = r_Mutter + Wand + r_Kind,max) | Stator 41 → 75 % |
+| B3 | Optimierer-Stützstellen 4,5 mm vs. Evaluator 0,5 mm → Kurven „tunneln“ zwischen Stützstellen | `QuadSpacingMm = 1.5` | Stator 82 → 93 % |
+| B4 | Gabel-Ausnahmezone im Optimierer über Spline-Parameter `u·L_init` statt Bogenlänge | Echte Bogenlänge, verzögert je Runde aktualisiert | Stator 93 → 96,5 %, Spalt/Kreuzung ≈ 0 |
+| B5 | Radien im Optimierer als Funktion von `u`, Endgeometrie nach Bogenlänge | Gemeinsames `RadiusLaw`, verzögert aktualisiert („lagged coefficients“) + kurze Politurrunde | Plate-KeepIn: 0 vor → 44 nach Splines behoben |
+| B6 | Hindernis-Culling nur einmal auf Startgeometrie | Culling-Maske je Runde nachgeführt | konsistent (Box-Restfehler liegt woanders, s. u.) |
+| B7 | Optimierer darf Verletzungen der harten Grenzen vergrößern | Filter-Liniensuche: Schritt nur, wenn Energie sinkt **und** Summe der Hart-Verletzungen nicht steigt | Robustheit, längeres Optimieren schadet nicht mehr |
+| B8 | Gabel-Verschmelzungszone in Evaluator/Optimierer/Voxel unterschiedlich (12,5 / 0,85× / ~6 mm) | `VascularQualityEvaluator.JunctionBlendRadiusMm(rKnoten, rKind, gap) = 2r_K + 2r_C + gap` überall; Voxel-Maske ≥ Zone | keine ungeprüften Dünnwände mehr zwischen Rundung und Prüfzone |
+| B9 | `JunctionAngleBounds` (≤105°/≥15°) + Umkreisradius über den Knoten als hartes Gate | Entfernt (9 harte Gates); Winkel = Diagnose + Energie + 1D/CFD-Verlust; Gabel-Gültigkeit rein geometrisch | große Umlenkwinkel sind jetzt gültig baubar (Nutzerwunsch) |
+| B10 | Topologie-Exponent fest 0,68 | `TopologyAlpha` = DNA `BranchingAlpha` | Stator 25 → 87 Topologien (Halton-200) |
+
+**Zurückgerollt nach G8 (gemessen schlechter):** Ausgleichsterm „gleiche Pfadlängen“ in der Topologie (erzeugte schiefe 1/11-Wurzeln mit Cv 0,86 statt 0,25); Kinder mit eigenem Murray-Startradius (−6 Pkt.); Stromauf-Rückzug statt radialer Projektion (−4…−13 Pkt.); Zielwinkel als zweite Energie neben dem Kräftegleichgewicht (wirkungslos bis schädlich); feste Mehrfach-ALM-Schleifen (ohne B3–B6 wirkungslos).
+
+**Tests:** FD-Gradiententest prüft jetzt über drei Schrittweiten mit Bezug auf die Gradientenskala (Rauschen der float32-SDFs); Teardrop-Toleranz 2e-3 wegen der by-design halb-numerischen Profilableitung. Junction-Test prüft „eigene, nicht parallele Abgangsrichtungen, kein Zurückfalten“ statt G1. Laufzeitgrenze Referenz-Spec 150 ms (s. Entscheidung E-K6).
+
+**Nutzer-Entscheidungen (28.11.2026):**
+- **E-K6 Laufzeit — entschieden:** Laufzeit so akzeptiert (lokal 75–105 ms, `BIC_12` 105–160 ms Kreis / ~300 ms Teardrop); Testgrenze bleibt 150 ms, kein Beschleunigungs-Paket.
+- **E-DNA Gabelwinkel — entschieden:** Große *und* kleine Winkel zulässig, der Optimierer soll das strömungstechnisch Beste finden. Bereich `TargetBranchAngleDeg` auf **[20°, 110°]**, Basis 75° erweitert (`project.json`, `GenericAxes`, `VascularAtlasRunner`). Messung Halton-2000 `BIC_12` (`gallery_v51b_angle20_N2000`): Machbarkeit unverändert (Stator 97,7 %, Teardrop 96,4 %, Plate 93,15 %, Box 86,35 %; im Band 20–40° genauso machbar wie bei 60–80°). **Befund:** Der gemessene Öffnungswinkel hängt kaum am Parameter (corr 0,15–0,20; Mittel 84° bei 20–40° vs. 87° bei 80–110°), sondern an der Lage der Auslässe und an `BranchingAlpha` (Plate corr −0,50). Ursache: Dasselbe physikalische Gesetz (Kosten Σ Q^α·L ⇒ Kraftbilanz Σ Q_c^α t_c = Q_p^α t_p) wird mit **zwei** Exponenten gerechnet — Topologie/Gabelpunkte mit `BranchingAlpha`, Abgangsrichtungen mit `JunctionExponent(TargetBranchAngleDeg)`. Sauber wäre **ein** Exponent (`TargetBranchAngleDeg` entfällt als Stellgröße, Winkel ist reines Ergebnis) → Vorschlag an Nutzer, nicht umgesetzt.
+- **E-Plate:** Domäne 3 mit 32 mm Höhe (erster 24-mm-Entwurf testete Packen statt Verzweigen).
+- **Server — entschieden:** Vascular-Rechnungen auf `BIC_12`, `BIC_10` bleibt für die Physik-Benchmarks (auch in `README.md`).
+
+**Offen / nächste Schritte:**
+1. **Box 86,75 % < 95 %:** 79 % der Box-Ausfälle = Hindernisabstand bei `BaseChannelScale > 1,1` in der 21-mm-Lücke Säule 1/3 (Gabelpunkt in der Engstelle). Kandidat: Gabelpunkt-Platzierung mit echtem Fußabdruck im Geodäten-Feld statt Punkt-Projektion; *nicht* durch Gate-Lockerung.
+2. **Plate-Einlass-S-Schlenker** (Galerie #1/#4): Wurzel-Gabel liegt teils hinter einem Seitenast → V.12-Folgearbeit.
+3. **V.12 Verteilungsziel richtig:** Ausgleich über 1D-Widerstand (nicht Länge) in die Topologie-Entscheidung, Messgröße Cv.
+4. **V.13 $A_\zeta$-Kalibrierung + Mesh-Funnel (V.15)** auf `BIC_12`.
+
+**Voxel-Smoke `v5.1` (`BIC_12`, `~/Documents/FluidForge_v51`, 27.11.2026):** 6/6 STLs wasserdicht (`Open=0, NonMan=0`, Base/Min/Mid/Max/Rand1/Rand2) mit neuem Gabelungsmodell und vergrößerter Verschmelzungsmaske; 9/10 Parameter `EFFECTIVE` (`TargetBranchAngleDeg` jetzt physikalisch wirksam). `UpperLowerSplitBias` bei +5 % um 0 weiterhin `DEAD` (unverändert ggü. v5.0 → V.13; im Atlas wirksam, corr −0,56) → Smoke-Exit 1 nur deswegen.
+5. Nutzerfreigabe der Galerien (K9).
+6. **Testsuite-Stand:** 1149/1158 grün, 6 übersprungen (Opt-in). Rot: `DirectShortPaths_Has_No_Detours_Or_ZSpikes` (Höhe 46,3 mm > Heuristik 45 mm; echte Bauraumgrenze 54 mm → bewusst **nicht** gelockert, Sichtprüfung offen). `EndToEnd_Runtime` ist isoliert grün, unter paralleler Testlast instabil (→ E-K6).
+7. **HydraulicBalanceGain-Sättigung:** Bei Gain = 1 laufen die meisten Endradien in die Kappe 1,35 × Nennradius; `ResidualThroatTilt` wirkt dann nur noch an wenigen Auslässen (Test prüft jetzt „mind. ein Auslass“) → V.13.

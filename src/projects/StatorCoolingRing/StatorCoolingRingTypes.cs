@@ -742,18 +742,18 @@ namespace FluidForge.Projects.StatorCoolingRing
     }
 
     /// <summary>
-    /// Evaluates the 10 hard pre-CFD geometry gates of <c>StatorCoolingRing</c> (v5 kernel Single Source of Truth).
+    /// Evaluates the 9 hard pre-CFD geometry gates of <c>StatorCoolingRing</c> (v5 kernel Single Source of Truth).
     /// Soft flow heuristics (<c>MaxBifurcationAngleDeg</c>, <c>NormalizedTortuosity</c>, <c>MaxExcessTurnAngleDeg</c>)
     /// are diagnostics only, never hard gates (G5).
     /// </summary>
     public static class VascularGateEvaluator
     {
-        /// <summary>Ordered 10 hard gate names matching <see cref="KV.VascularQualityEvaluator.HardGateNames"/>.</summary>
+        /// <summary>Ordered 9 hard gate names matching <see cref="KV.VascularQualityEvaluator.HardGateNames"/>.</summary>
         public static readonly string[] GateNames =
         {
             "KeepInClearance", "ObstacleClearance", "SelfIntersection", "UnintendedCrossOrMerge",
             "SliverGap", "MinBranchRadius", "MaxTaperSlope", "MinBendRadiusRatio",
-            "JunctionAngleBounds", "FluidVolumeBounds"
+            "FluidVolumeBounds"
         };
 
         /// <summary>Returns (lower-bound?, limit) for every hard gate in <see cref="GateNames"/> order.</summary>
@@ -771,12 +771,11 @@ namespace FluidForge.Projects.StatorCoolingRing
                 (true, targets.MinBranchRadiusMm),
                 (false, hl.MaxTaperSlope),
                 (true, hl.MinBendRadiusRatio),
-                (false, hl.MaxJunctionTurnAngleDeg),
                 (false, targets.MaxFluidVolumeMm3)
             };
         }
 
-        /// <summary>Extracts the 10 hard gate values from a packaging report in <see cref="GateNames"/> order.</summary>
+        /// <summary>Extracts the 9 hard gate values from a packaging report in <see cref="GateNames"/> order.</summary>
         public static float[] GetValues(in StatorCoolingRingPackagingReport r)
         {
             if (r.KernelQuality != null && r.KernelQuality.Gates.Count == GateNames.Length)
@@ -796,12 +795,11 @@ namespace FluidForge.Projects.StatorCoolingRing
                 r.MinBranchRadiusMm,
                 r.MaxTaperSlope,
                 r.MinBendRadiusRatio,
-                r.MaxJunctionTurnAngleDeg,
                 r.EstimatedFluidVolumeMm3
             };
         }
 
-        /// <summary>Evaluates all 10 hard gates for raw values given in <see cref="GateNames"/> order.</summary>
+        /// <summary>Evaluates all 9 hard gates for raw values given in <see cref="GateNames"/> order.</summary>
         public static VascularGateResult[] Evaluate(
             IReadOnlyList<float> values,
             StatorCoolingRingTargets targets,
@@ -826,7 +824,7 @@ namespace FluidForge.Projects.StatorCoolingRing
             return results;
         }
 
-        /// <summary>Evaluates all 10 hard gates of a packaging report directly via the v5 kernel report when available.</summary>
+        /// <summary>Evaluates all 9 hard gates of a packaging report directly via the v5 kernel report when available.</summary>
         public static VascularGateResult[] Evaluate(
             in StatorCoolingRingPackagingReport report,
             StatorCoolingRingTargets targets,
@@ -872,7 +870,7 @@ namespace FluidForge.Projects.StatorCoolingRing
     }
 
     /// <summary>
-    /// Stable failure reason codes for the 10 hard v5 gates.
+    /// Stable failure reason codes for the 9 hard v5 gates.
     /// </summary>
     public static class VascularReasonCodes
     {
@@ -889,7 +887,6 @@ namespace FluidForge.Projects.StatorCoolingRing
             "MinBranchRadius" => "BranchRadius",
             "MaxTaperSlope" => "TaperSlope",
             "MinBendRadiusRatio" => "BendRadius",
-            "JunctionAngleBounds" => "JunctionAngle",
             "FluidVolumeBounds" => "FluidVolume",
             _ => "Unknown"
         };

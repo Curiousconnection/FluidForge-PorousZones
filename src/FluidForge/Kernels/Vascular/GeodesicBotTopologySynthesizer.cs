@@ -8,9 +8,8 @@ namespace FluidForge.Kernels.Vascular
     /// Path-A general 3D geodesic Branched Optimal Transport (BOT) topology synthesizer.
     /// Operates in pure Cartesian 3D with zero domain assumptions; supports single- and multi-inlet problems.
     /// </summary>
-    public sealed class GeodesicBotTopologySynthesizer : IVascularTopologySynthesizer
+    public sealed partial class GeodesicBotTopologySynthesizer : IVascularTopologySynthesizer
     {
-        private const float AlphaTopo = 0.68f;
         private const int WeiszfeldIterations = 20;
 
         private sealed class MutableNode
@@ -179,8 +178,9 @@ namespace FluidForge.Kernels.Vascular
                                 if (bestEval.Savings > float.NegativeInfinity)
                                 {
                                     float qSum = ca.FlowWeight + cb.FlowWeight;
-                                    float costSep = MathF.Pow(ca.FlowWeight, AlphaTopo) * ca.RootGeoDist + MathF.Pow(cb.FlowWeight, AlphaTopo) * cb.RootGeoDist;
-                                    float upperBound = 0.25f * costSep - 0.75f * Vector3.Distance(ca.AnchorPos, cb.AnchorPos) * MathF.Pow(qSum, AlphaTopo);
+                                    float aT = TopologyAlpha(options);
+                                    float costSep = MathF.Pow(ca.FlowWeight, aT) * ca.RootGeoDist + MathF.Pow(cb.FlowWeight, aT) * cb.RootGeoDist;
+                                    float upperBound = 0.25f * costSep - 0.75f * Vector3.Distance(ca.AnchorPos, cb.AnchorPos) * MathF.Pow(qSum, aT);
                                     if (upperBound < bestEval.Savings - 1e-3f) continue;
                                 }
                             }
@@ -298,116 +298,17 @@ namespace FluidForge.Kernels.Vascular
 
             float lMA = Vector3.Distance(mergePos, ca.AnchorPos);
             float lMB = Vector3.Distance(mergePos, cb.AnchorPos);
-            float costSep = MathF.Pow(ca.FlowWeight, AlphaTopo) * ca.RootGeoDist + MathF.Pow(cb.FlowWeight, AlphaTopo) * cb.RootGeoDist;
-            float costMrg = MathF.Pow(ca.FlowWeight, AlphaTopo) * lMA + MathF.Pow(cb.FlowWeight, AlphaTopo) * lMB + MathF.Pow(qSum, AlphaTopo) * lRootM;
+            float aT = TopologyAlpha(options);
+            float costSep = MathF.Pow(ca.FlowWeight, aT) * ca.RootGeoDist + MathF.Pow(cb.FlowWeight, aT) * cb.RootGeoDist;
+            float costMrg = MathF.Pow(ca.FlowWeight, aT) * lMA + MathF.Pow(cb.FlowWeight, aT) * lMB + MathF.Pow(qSum, aT) * lRootM;
 
             float antiBraidingPenalty = 0f;
             if (detourRatio > 1.30f || !hasLos)
             {
                 float excess = MathF.Max(0f, detourRatio - 1.30f);
-                antiBraidingPenalty = (0.75f + 1.5f * excess) * (costSep + lenAB * MathF.Pow(qSum, AlphaTopo));
+                antiBraidingPenalty = (0.75f + 1.5f * excess) * (costSep + lenAB * MathF.Pow(qSum, aT));
             }
             return new PairEval(costSep - costMrg - antiBraidingPenalty, mergePos, MathF.Max(1.0f, lRootM));
-        }
-
-        private static EdgePathCache[] OptimizeJunctionsWeiszfeld(
-            List<MutableNode> nodes, List<MutableEdge> edges, VascularSynthesisOptions options,
-            IVascularGeodesicField geodesicField, VascularHardLimits limits, float bias)
-        {
-            var cache = new EdgePathCache[edges.Count];
-            var junctionIds = new List<int>(nodes.Count);
-            for (int i = 0; i < nodes.Count; i++)
-                if (nodes[i].Kind == VascularNodeKind.Junction) junctionIds.Add(i);
-            if (junctionIds.Count == 0) return cache;
-
-            float alpha = Math.Clamp(options.BranchingAlpha, 0.15f, 1.20f);
-            float cacheThreshSq = (1.5f * geodesicField.CellSizeMm) * (1.5f * geodesicField.CellSizeMm);
-
-            for (int iter = 0; iter < WeiszfeldIterations; iter++)
-            {
-                float maxMoveSq = 0f;
-                for (int ji = 0; ji < junctionIds.Count; ji++)
-                {
-                    MutableNode v = nodes[junctionIds[ji]];
-                    Vector3 pull = Vector3.Zero;
-                    float wSum = 0f;
-                    for (int ei = 0; ei < v.IncidentEdgeIds.Count; ei++)
-                    {
-                        int eId = v.IncidentEdgeIds[ei];
-                        MutableEdge e = edges[eId];
-                        Vector3 posV = v.AnchorPos;
-                        Vector3 posN = nodes[e.StartNodeId == v.Id ? e.EndNodeId : e.StartNodeId].AnchorPos;
-
-                        Vector3 dir;
-                        float lenGeo;
-                        if (geodesicField.HasClearLineOfSight(posV, posN, 0.0f))
-                        {
-                            Vector3 diff = posN - posV;
-                            lenGeo = diff.Length();
-                            dir = lenGeo > 1e-4f ? diff / lenGeo : Vector3.Zero;
-                        }
-                        else
-                        {
-                            ref EdgePathCache c = ref cache[eId];
-                            Vector3 startPos = nodes[e.StartNodeId].AnchorPos;
-                            Vector3 endPos = nodes[e.EndNodeId].AnchorPos;
-                            if (iter == 0 || c.Path == null || Vector3.DistanceSquared(startPos, c.LastU) > cacheThreshSq || Vector3.DistanceSquared(endPos, c.LastV) > cacheThreshSq)
-                            {
-                                c.Path = geodesicField.FindPath(startPos, endPos, e.RequiredClearanceMm, bias);
-                                c.Length = PolylineLength(c.Path);
-                                c.LastU = startPos; c.LastV = endPos;
-                            }
-                            lenGeo = c.Length;
-                            bool fromStart = e.StartNodeId == v.Id;
-                            dir = c.Path != null && c.Path.Count >= 2
-                                ? SafeNormalize(fromStart ? c.Path[1] - c.Path[0] : c.Path[^2] - c.Path[^1], SafeNormalize(posN - posV, Vector3.Zero))
-                                : SafeNormalize(posN - posV, Vector3.Zero);
-                        }
-
-                        float qPow = MathF.Pow(MathF.Max(1e-3f, e.FlowWeight), alpha);
-                        float w = qPow / MathF.Max(4.0f, lenGeo);
-                        pull += qPow * dir;
-                        wSum += w;
-                    }
-                    if (wSum > 1e-6f)
-                    {
-                        Vector3 step = 0.55f * (pull / wSum);
-                        if (v.ParentEdgeId >= 0)
-                        {
-                            Vector3 uPar = SafeNormalize(nodes[edges[v.ParentEdgeId].StartNodeId].AnchorPos - v.AnchorPos, Vector3.Zero);
-                            foreach (int ceId in v.ChildEdgeIds) { float fd = Vector3.Dot(SafeNormalize(nodes[edges[ceId].EndNodeId].AnchorPos - v.AnchorPos, Vector3.Zero), -uPar); if (fd < -0.25f) step += (4.0f * (-0.25f - fd)) * uPar; }
-                        }
-                        float stepLen = step.Length();
-                        if (stepLen > 8.0f) step *= 8.0f / stepLen;
-                        Vector3 nextPos = geodesicField.ProjectToClearSpace(v.AnchorPos + step, v.RequiredClearanceMm + 2.0f);
-                        float moveSq = Vector3.DistanceSquared(nextPos, v.AnchorPos);
-                        if (moveSq > maxMoveSq) maxMoveSq = moveSq;
-                        v.AnchorPos = nextPos;
-                    }
-                }
-
-                for (int a = 0; a < junctionIds.Count; a++)
-                {
-                    MutableNode na = nodes[junctionIds[a]];
-                    for (int b = a + 1; b < junctionIds.Count; b++)
-                    {
-                        MutableNode nb = nodes[junctionIds[b]];
-                        float minSep = 1.45f * (na.RequiredClearanceMm + nb.RequiredClearanceMm) + limits.MinUnbundledGapMm;
-                        Vector3 diff = nb.AnchorPos - na.AnchorPos;
-                        float dist = diff.Length();
-                        if (dist < minSep)
-                        {
-                            Vector3 pushDir = dist > 1e-4f ? diff / dist : Vector3.UnitZ;
-                            float corr = 0.35f * (minSep - dist);
-                            na.AnchorPos = geodesicField.ProjectToClearSpace(na.AnchorPos - corr * pushDir, na.RequiredClearanceMm + 2.0f);
-                            nb.AnchorPos = geodesicField.ProjectToClearSpace(nb.AnchorPos + corr * pushDir, nb.RequiredClearanceMm + 2.0f);
-                        }
-                    }
-                }
-                if (iter >= 6 && maxMoveSq < 0.09f) break; // converged (< 0.3 mm max shift)
-            }
-            for (int ji = 0; ji < junctionIds.Count; ji++) nodes[junctionIds[ji]].Position = nodes[junctionIds[ji]].AnchorPos;
-            return cache;
         }
 
         private static void BuildFinalEdgesAndTargets(
@@ -518,6 +419,9 @@ namespace FluidForge.Kernels.Vascular
             }
         }
 
+        /// <summary>Topology transport exponent = DNA <c>BranchingAlpha</c> (lower: stronger bundling into long trunks).</summary>
+        private static float TopologyAlpha(VascularSynthesisOptions options) => Math.Clamp(options.BranchingAlpha, 0.22f, 0.95f);
+
         private static void AddDirectedEdge(
             List<MutableEdge> edges, MutableNode parent, MutableNode child, VascularProblemSpec problem, VascularHardLimits limits)
         {
@@ -527,7 +431,9 @@ namespace FluidForge.Kernels.Vascular
                 Id = edges.Count, StartNodeId = parent.Id, EndNodeId = child.Id, FlowWeight = child.FlowWeight,
                 NominalRadiusMm = rNom, StartRadiusMm = parent.NominalRadiusMm,
                 EndRadiusMm = child.Kind == VascularNodeKind.Outlet ? problem.Outlets[child.PortIndex].RadiusMm : rNom,
-                RequiredClearanceMm = rNom + problem.EvaluateWallThickness(rNom)
+                // Route with the thickest cross-section the edge will carry (children start at the parent radius and taper
+                // inside the first ~12 mm, exactly where junctions squeeze between obstacles).
+                RequiredClearanceMm = MathF.Max(rNom, parent.NominalRadiusMm) + problem.EvaluateWallThickness(MathF.Max(rNom, parent.NominalRadiusMm))
             };
             edges.Add(edge);
             parent.ChildEdgeIds.Add(edge.Id); parent.IncidentEdgeIds.Add(edge.Id);

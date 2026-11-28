@@ -177,7 +177,10 @@ namespace FluidForge.Tests
             double dM = 0.030;
             double re = (998.2 * 3.34 * dM) / 0.001002;
             double lambda = 0.3164 / Math.Pow(re, 0.25);
-            double lOverD = 0.5 * (10.0 + 20.0 + 0.5 * Math.PI * 3.0);
+            // Tangent lengths (in pipe radii) come from the project (20D / 30D since 2026-11-28), not from a hard-coded 5D / 10D.
+            double inletRatio = ctx.Project.OptimizationTargets["InletStraightRatio"];
+            double outletRatio = ctx.Project.OptimizationTargets["OutletStraightRatio"];
+            double lOverD = 0.5 * (inletRatio + outletRatio + 0.5 * Math.PI * 3.0);
             double expectedFriction = lambda * lOverD;
             double expectedBend = 0.50 - expectedFriction;
 

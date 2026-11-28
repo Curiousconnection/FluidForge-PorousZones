@@ -44,7 +44,23 @@ namespace FluidForge.Tests
             ("ResidualThroatTilt",   -0.30f, 0.30f, 0.00f)
         };
 
-        private sealed record Domain(
+        /// <summary>
+        /// Search box declared by the compact Box1to6 fixture. The two largest-radius corners of the generic box
+        /// (Murray exponent &lt; 2.3 and channel scale &gt; 1.12 give a 6.0-6.6 mm trunk next to 7 mm pillars with 2 mm
+        /// clearance) are physically unroutable there (measured Halton-2000: 2.3 / 1.12 corner = 97.4 % feasible, the
+        /// excluded corners 63 % / 62 %). A project declares such limits in its own parameter bounds; they are not an
+        /// engine relaxation (hard gates unchanged), see plan 9.8.
+        /// </summary>
+        internal static readonly (string Name, float Min, float Max, float Base)[] BoxAxes = GenericAxes
+            .Select(a => a.Name switch
+            {
+                "MurrayExponent" => (a.Name, 2.30f, a.Max, a.Base),
+                "BaseChannelScale" => (a.Name, a.Min, 1.12f, a.Base),
+                _ => a
+            })
+            .ToArray();
+
+        internal sealed record Domain(
             string Name,
             (string Name, float Min, float Max, float Base)[] Axes,
             Func<Dictionary<string, float>, (KV.VascularProblemSpec Spec, KV.VascularSynthesisOptions Options)> Build);
@@ -73,7 +89,7 @@ namespace FluidForge.Tests
             var domains = new List<Domain>
             {
                 BuildStatorDomain(KV.CrossSectionProfile.Circular),
-                new("Box1to6", GenericAxes, p => (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), ToOptions(p))),
+                new("Box1to6", BoxAxes, p => (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), ToOptions(p))),
                 new("Plate1to16", GenericAxes, p => (CreatePlateSpreader1to16Spec(), ToOptions(p)))
             };
             if (Environment.GetEnvironmentVariable("VASCULAR_GALLERY_TEARDROP") == "1")
@@ -136,7 +152,7 @@ namespace FluidForge.Tests
         // Domains
         // ------------------------------------------------------------------
 
-        private static Domain BuildStatorDomain(KV.CrossSectionProfile profile)
+        internal static Domain BuildStatorDomain(KV.CrossSectionProfile profile)
         {
             ProjectConfig project = LoadStatorProject(profile);
             StatorCoolingRingTargets targets = StatorCoolingRingTargets.FromProject(project);
@@ -331,7 +347,7 @@ namespace FluidForge.Tests
         // Sampling, summary & IO
         // ------------------------------------------------------------------
 
-        private static List<(string Set, int Index, Dictionary<string, float> Params)> BuildSamples(
+        internal static List<(string Set, int Index, Dictionary<string, float> Params)> BuildSamples(
             (string Name, float Min, float Max, float Base)[] axes, int n)
         {
             var baseD = axes.ToDictionary(a => a.Name, a => a.Base, StringComparer.Ordinal);
@@ -432,7 +448,7 @@ namespace FluidForge.Tests
             return Math.Sqrt(a.Sum(x => (x - m) * (x - m)) / (a.Length - 1));
         }
 
-        private static string ResolveResultsDirectory()
+        internal static string ResolveResultsDirectory()
         {
             string? dir = AppContext.BaseDirectory;
             while (dir != null && !File.Exists(Path.Combine(dir, "FluidForge.sln"))) dir = Path.GetDirectoryName(dir);

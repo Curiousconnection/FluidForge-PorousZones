@@ -98,8 +98,8 @@ namespace FluidForge.Solvers.Cfd
         /// from <c>AERO_COEFF</c>). Adding lift is a single line in the project's su2.json.
         /// </para>
         /// <para>
-        /// Default <c>{ "Drag" = "CD" }</c>. Nested JSON objects are merged <b>additively</b>:
-        /// a project specifying only <c>{"Lift":"CL"}</c> still inherits <c>Drag</c> from the default.
+        /// Default <c>{ "Drag" = "CD" }</c>. A layer that sets <c>ResultMetrics</c> <b>replaces</b> the
+        /// default entirely: a project specifying only <c>{"Lift":"CL"}</c> gets exactly <c>Lift</c>.
         /// </para>
         /// </summary>
         public Dictionary<string, string> ResultMetrics { get; set; } = new() { ["Drag"] = "CD" };
@@ -109,10 +109,44 @@ namespace FluidForge.Solvers.Cfd
             => (IReadOnlyCollection<string>?)ResultMetrics?.Keys ?? Array.Empty<string>();
 
         /// <summary>
-        /// SU2 <c>CONV_FIELD</c> — the quantity SU2 monitors for convergence (e.g. <c>DRAG</c> or <c>LIFT</c>).
-        /// Empty = unconfigured, falling back to <see cref="DefaultConvergenceField"/>.
+        /// SU2 <c>CONV_FIELD</c> — the quantities SU2 monitors for Cauchy convergence: one or more history fields
+        /// separated by comma or space (e.g. <c>DRAG</c> or <c>DRAG, LIFT</c>; SU2 stops only when <b>all</b> have
+        /// converged). <c>Auto</c> (default) or empty derives the list from <see cref="ResultMetrics"/>:
+        /// <c>DRAG</c> for column <c>CD</c> and <c>LIFT</c> for column <c>CL</c>, otherwise
+        /// <see cref="DefaultConvergenceField"/>.
         /// </summary>
-        public string ConvergenceField { get; set; } = DefaultConvergenceField;
+        public string ConvergenceField { get; set; } = AutoConvergenceField;
+
+        /// <summary>Value of <see cref="ConvergenceField"/> that derives <c>CONV_FIELD</c> from <see cref="ResultMetrics"/>.</summary>
+        public const string AutoConvergenceField = "Auto";
+
+        /// <summary>
+        /// Length in iterations of the long window for the linear-slope drift check
+        /// (<c>0</c> disables it). Histories shorter than this window are judged by the short-window check only.
+        /// </summary>
+        public int DriftWindowIterations { get; set; } = 1000;
+
+        /// <summary>
+        /// Allowed linear drift of a result metric per 1000 iterations, relative to the long-window mean
+        /// (judged as <c>rtol * |mean| + atol</c>; default 2e-4 = 0.02 % per 1000 iterations).
+        /// </summary>
+        public float DriftSlopeRtolPer1000 { get; set; } = 2e-4f;
+
+        /// <summary>
+        /// Number of consecutive half-overlapping <see cref="DriftWindowIterations"/> windows that must be stationary
+        /// before a run counts as plateaued (<see cref="Su2PlateauDetector.ShouldStopOnPlateau"/>).
+        /// </summary>
+        public int PlateauConsecutiveWindows { get; set; } = 3;
+
+        /// <summary>
+        /// Plateau stop for steady runs: <c>0</c> (default) = off, SU2 runs in one block up to <c>Su2MaxIterations</c>.
+        /// A positive value splits the run into blocks of this many iterations (continued via <c>RESTART_SOL</c>);
+        /// after each full block <see cref="Su2PlateauDetector.ShouldStopOnPlateau"/> judges the stitched history and
+        /// ends the run early once all result metrics are stationary. A Cauchy stop inside a block still ends the run
+        /// as usual. Never shorter than <c>CauchyElements + 100</c> (otherwise Cauchy could not trigger inside a block);
+        /// ignored for time-accurate and control runs and when <see cref="DriftWindowIterations"/> is <c>0</c>.
+        /// </summary>
+        public int PlateauChunkIterations { get; set; } = 0;
 
         /// <summary>
         /// SU2 <c>HISTORY_OUTPUT</c> — column groups written by SU2 into history.csv.

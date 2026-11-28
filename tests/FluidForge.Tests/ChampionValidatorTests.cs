@@ -281,5 +281,61 @@ namespace FluidForge.Tests
                 Assert.InRange(seen!["Camber"], 0.0f, 0.1f);
             }
         }
+
+        [Theory]
+        [InlineData(1, 1, true)]    // single benchmark case: nothing to compare against
+        [InlineData(1, 2, false)]
+        [InlineData(2, 1, false)]
+        [InlineData(10, 10, false)] // defaults
+        public void ShouldSkipValidation_Only_For_Single_Variant_Runs(int iterations, int variants, bool expected)
+        {
+            var config = new SimulationConfig { MaxIterations = iterations, VariantsPerIteration = variants };
+
+            Assert.Equal(expected, ChampionValidator.ShouldSkipValidation(config));
+        }
+
+        [Fact]
+        public void Single_Variant_Run_Skips_Resimulation_And_Returns_Candidate()
+        {
+            var validator = new ChampionValidator(FitnessReturning(1f), new Random(1));
+            var candidate = Candidate(1, 10f);
+            var config = new SimulationConfig { MaxIterations = 1, VariantsPerIteration = 1 };
+            int resimulations = 0;
+
+            var winner = validator.ValidateChampion(
+                new List<ModelRecord> { candidate },
+                config,
+                _ => { resimulations++; return new ModelRecord(); });
+
+            Assert.Equal(0, resimulations);
+            Assert.Same(candidate, winner);
+            Assert.False(candidate.Disqualified);
+            Assert.Equal(10f, candidate.Fitness);
+        }
+
+        [Fact]
+        public void Single_Variant_Run_Still_Validates_Empty_Candidate_List()
+        {
+            var validator = new ChampionValidator(FitnessReturning(1f), new Random(1));
+            var config = new SimulationConfig { MaxIterations = 1, VariantsPerIteration = 1 };
+
+            Assert.Throws<InvalidOperationException>(
+                () => validator.ValidateChampion(new List<ModelRecord>(), config, _ => new ModelRecord()));
+        }
+
+        [Fact]
+        public void Multi_Variant_Run_Still_Resimulates()
+        {
+            var validator = new ChampionValidator(FitnessReturning(10f), new Random(1));
+            var config = new SimulationConfig { MaxIterations = 1, VariantsPerIteration = 4 };
+            int resimulations = 0;
+
+            validator.ValidateChampion(
+                new List<ModelRecord> { Candidate(1, 10f) },
+                config,
+                _ => { resimulations++; return new ModelRecord(); });
+
+            Assert.Equal(1, resimulations);
+        }
     }
 }

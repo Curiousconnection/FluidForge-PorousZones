@@ -27,9 +27,15 @@ namespace FluidForge.Solvers.OpenFoam
     /// <summary>
     /// Result of evaluating hard quality gates against <see cref="OpenFoamOptions"/>.
     /// </summary>
+    /// <param name="Passed">True if no hard gate was violated.</param>
+    /// <param name="Violations">Hard-gate violations (the mesh stage fails).</param>
+    /// <param name="Warnings">Non-fatal findings that are logged (e.g. layer coverage below 95 %).</param>
+    /// <param name="ReasonCodes">Machine-readable codes of the violations (e.g. <c>LayerCoverage</c>).</param>
     public sealed record OpenFoamMeshGateResult(
         bool Passed,
-        IReadOnlyList<string> Violations);
+        IReadOnlyList<string> Violations,
+        IReadOnlyList<string>? Warnings = null,
+        IReadOnlyList<string>? ReasonCodes = null);
 
     /// <summary>
     /// Parses <c>checkMesh</c> and <c>snappyHexMesh</c> stdout/logs and enforces hard quality gates
@@ -37,6 +43,15 @@ namespace FluidForge.Solvers.OpenFoam
     /// </summary>
     public static class OpenFoamMeshQualityParser
     {
+        /// <summary>Reason code of a layer-coverage gate violation.</summary>
+        public const string LayerCoverageReasonCode = "LayerCoverage";
+
+        /// <summary>Wall layer coverage (percent of faces) below which <c>LayerCoverageGate = Fail</c> fails the mesh stage.</summary>
+        public const float LayerCoverageFailBelowPercent = 85f;
+
+        /// <summary>Wall layer coverage (percent of faces) below which a warning is logged.</summary>
+        public const float LayerCoverageWarnBelowPercent = 95f;
+
         private static readonly Regex CellsRegex = new(@"^\s*cells:\s+(\d+)", RegexOptions.Multiline | RegexOptions.Compiled);
         private static readonly Regex HexRegex = new(@"^\s*hexahedra:\s+(\d+)", RegexOptions.Multiline | RegexOptions.Compiled);
         private static readonly Regex PrismRegex = new(@"^\s*prisms:\s+(\d+)", RegexOptions.Multiline | RegexOptions.Compiled);
@@ -166,16 +181,41 @@ namespace FluidForge.Solvers.OpenFoam
                     + $"exceeds limit {options.MaxSkewness.ToString("0.00", CultureInfo.InvariantCulture)}.");
             }
 
-            if (options.AddLayers &&
-                float.IsFinite(report.LayerCoveragePercent) &&
-                report.LayerCoveragePercent < options.MinLayerCoveragePercent)
+            var warnings = new List<string>();
+            var reasonCodes = new List<string>();
+
+            if (options.AddLayers && float.IsFinite(report.LayerCoveragePercent))
             {
-                violations.Add(
-                    $"Boundary layer coverage {report.LayerCoveragePercent.ToString("0.0", CultureInfo.InvariantCulture)}% "
-                    + $"is below minimum {options.MinLayerCoveragePercent.ToString("0.0", CultureInfo.InvariantCulture)}% (layer collapse).");
+                float coverage = report.LayerCoveragePercent;
+                string coverageText = coverage.ToString("0.0", CultureInfo.InvariantCulture);
+                string mode = (options.LayerCoverageGate ?? "Fail").Trim();
+                bool gateOff = mode.Equals("Off", StringComparison.OrdinalIgnoreCase);
+                bool gateWarnOnly = mode.Equals("Warn", StringComparison.OrdinalIgnoreCase);
+
+                if (coverage < options.MinLayerCoveragePercent)
+                {
+                    violations.Add(
+                        $"[{LayerCoverageReasonCode}] Boundary layer coverage {coverageText}% "
+                        + $"is below minimum {options.MinLayerCoveragePercent.ToString("0.0", CultureInfo.InvariantCulture)}% (layer collapse).");
+                    reasonCodes.Add(LayerCoverageReasonCode);
+                }
+                else if (!gateOff && !gateWarnOnly && coverage < LayerCoverageFailBelowPercent)
+                {
+                    violations.Add(
+                        $"[{LayerCoverageReasonCode}] Boundary layer coverage {coverageText}% is below "
+                        + $"{LayerCoverageFailBelowPercent.ToString("0", CultureInfo.InvariantCulture)}% (wall function mesh would be inconsistent; "
+                        + "raise TargetYPlus / the surface cell size ratio or set LayerCoverageGate to Warn).");
+                    reasonCodes.Add(LayerCoverageReasonCode);
+                }
+                else if (!gateOff && coverage < LayerCoverageWarnBelowPercent)
+                {
+                    warnings.Add(
+                        $"[{LayerCoverageReasonCode}] Boundary layer coverage {coverageText}% is below "
+                        + $"{LayerCoverageWarnBelowPercent.ToString("0", CultureInfo.InvariantCulture)}%; y+ will deviate from TargetYPlus where layers are missing.");
+                }
             }
 
-            return new OpenFoamMeshGateResult(violations.Count == 0, violations);
+            return new OpenFoamMeshGateResult(violations.Count == 0, violations, warnings, reasonCodes);
         }
 
         private static (float CoveragePercent, float AvgThicknessM) ParseLayerCoverage(string snappyLog, string wallPatchName)

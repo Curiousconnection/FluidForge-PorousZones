@@ -11,6 +11,14 @@ namespace FluidForge.Core
     {
         public MeshGenerationException(string message) : base(message) { }
 
+        public MeshGenerationException(string message, string reasonCode) : base(message)
+        {
+            ReasonCode = reasonCode;
+        }
+
+        /// <summary>Machine-readable failure reason (e.g. <c>LayerCoverage</c>), or <c>null</c> if unspecified.</summary>
+        public string? ReasonCode { get; }
+
         public MeshGenerationException(string message, Exception inner) : base(message, inner) { }
     }
 }

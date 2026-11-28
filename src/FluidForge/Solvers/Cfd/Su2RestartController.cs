@@ -234,6 +234,37 @@ namespace FluidForge.Solvers.Cfd
             return col;
         }
 
+        /// <summary>
+        /// Block length for the plateau stop (<see cref="Su2SolverOptions.PlateauChunkIterations"/>), or <c>0</c> when
+        /// the run stays a single block: disabled, time-accurate or control run, no drift window, or a block that
+        /// would not be shorter than the whole budget.
+        /// </summary>
+        internal static int ResolveChunkIterations(
+            Su2SolverOptions options, SimulationConfig config, bool isUnsteady, bool isControlRun)
+        {
+            if (options.PlateauChunkIterations <= 0 || options.DriftWindowIterations <= 0 || isUnsteady || isControlRun)
+                return 0;
+
+            int chunk = Math.Max(options.PlateauChunkIterations, Math.Max(config.CauchyElements, 0) + 100);
+            return chunk >= config.Su2MaxIterations ? 0 : chunk;
+        }
+
+        internal static Su2PlateauOptions BuildPlateauOptions(Su2SolverOptions options, SimulationConfig config)
+            => new()
+            {
+                WindowRows = options.DriftWindowIterations,
+                ConsecutiveWindows = Math.Max(1, options.PlateauConsecutiveWindows),
+                SlopeRtolPer1000 = options.DriftSlopeRtolPer1000,
+                AbsoluteScale = config.IterativeToleranceFraction,
+            };
+
+        /// <summary>Plateau decision on the (stitched) history of all result metrics.</summary>
+        internal static Su2PlateauVerdict EvaluatePlateau(string[] lines, Su2SolverOptions options, SimulationConfig config)
+            => Su2PlateauDetector.ShouldStopOnPlateau(
+                Su2PlateauDetector.ParseSeries(lines, options.ResultMetrics),
+                BuildPlateauOptions(options, config),
+                config.MeshCalibration.AbsoluteTolerances);
+
         internal static string ResolveConvergenceColumn(Su2SolverOptions options, Dictionary<string, string> wanted)
         {
             string convField = (options.ConvergenceField ?? string.Empty).Trim();

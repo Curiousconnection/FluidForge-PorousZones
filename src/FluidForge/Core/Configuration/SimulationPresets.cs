@@ -282,6 +282,7 @@ namespace FluidForge.Core
                     {
                         ["Dimensions"] = 2,
                         ["AutoRestartOnDrift"] = true,
+                        ["PlateauChunkIterations"] = 1000,
                         ["TargetYPlus"] = 0.8f,
                         ["SlopeLimiterFlow"] = "VENKATAKRISHNAN",
                         ["VenkatLimiterCoeff"] = 0.5f,
@@ -464,6 +465,7 @@ namespace FluidForge.Core
                     {
                         ["Dimensions"] = 3,
                         ["AutoRestartOnDrift"] = true,
+                        ["PlateauChunkIterations"] = 1000,
                         ["TargetYPlus"] = 1.0f
                     },
                     ["solvers/gmsh.json"] = new JsonObject

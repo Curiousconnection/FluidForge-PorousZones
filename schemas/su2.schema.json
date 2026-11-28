@@ -109,6 +109,10 @@
       "type": "number",
       "default": 0.05
     },
+    "PlateauChunkIterations": {
+      "type": "integer",
+      "default": 0
+    },
     "PlateauConsecutiveWindows": {
       "type": "integer",
       "default": 3

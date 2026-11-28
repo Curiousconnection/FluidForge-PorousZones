@@ -139,6 +139,16 @@ namespace FluidForge.Solvers.Cfd
         public int PlateauConsecutiveWindows { get; set; } = 3;
 
         /// <summary>
+        /// Plateau stop for steady runs: <c>0</c> (default) = off, SU2 runs in one block up to <c>Su2MaxIterations</c>.
+        /// A positive value splits the run into blocks of this many iterations (continued via <c>RESTART_SOL</c>);
+        /// after each full block <see cref="Su2PlateauDetector.ShouldStopOnPlateau"/> judges the stitched history and
+        /// ends the run early once all result metrics are stationary. A Cauchy stop inside a block still ends the run
+        /// as usual. Never shorter than <c>CauchyElements + 100</c> (otherwise Cauchy could not trigger inside a block);
+        /// ignored for time-accurate and control runs and when <see cref="DriftWindowIterations"/> is <c>0</c>.
+        /// </summary>
+        public int PlateauChunkIterations { get; set; } = 0;
+
+        /// <summary>
         /// SU2 <c>HISTORY_OUTPUT</c> — column groups written by SU2 into history.csv.
         /// <c>AERO_COEFF</c> provides all aerodynamic coefficients. Empty list = unconfigured,
         /// falling back to <see cref="DefaultHistoryOutput"/>.

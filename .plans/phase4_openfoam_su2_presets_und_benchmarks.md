@@ -1,5 +1,7 @@
 # Phase 4.2 — OpenFOAM-/SU2-Preset-Reife, Konvergenz-Upgrade, Skaleninvariantes Auto-Meshing & Physik-Benchmarks (B1–B3)
 
+> **Arbeitsort (28.11.2026 spätabends):** Der AP-6-Branch `feat/phase4-ap6-preset-robustness` (Stand `ba63be7`) ist vollständig nach `main` gemergt (über den Vascular-Branch); weitergearbeitet wird **direkt auf `main`**, der Worktree `.worktrees/ap6` ist entfernt (Branch bleibt als Referenz). Server unverändert `BIC_12`.
+
 > **Status:** AP 0–AP 5c abgeschlossen; Run 2 (alle 4 Benchmarks `rc = 0`, 19 h 56 min) heruntergeladen und ausgewertet → **Ergebnis noch nicht paper-reif**, nächster Schritt **AP 6** (P0-Core-Fixes + gezielte Nachrechnungen, siehe §7/§8) (Stand 27.11.2026)  
 > **Auswertung:** [`docs/report/01_physik_benchmarks/README.md`](../docs/report/01_physik_benchmarks/README.md) (Scorecard, Teilberichte B1/B2/B3, Skripte unter `docs/report/scripts/`)  
 > **Vorgänger (archiviert):** [`.old/phase4_presets_benchmarks_und_calibration_fix.md`](.old/phase4_presets_benchmarks_und_calibration_fix.md), [`.old/phase4_b1_2d_fix_und_naca2d_benchmark.md`](.old/phase4_b1_2d_fix_und_naca2d_benchmark.md)  

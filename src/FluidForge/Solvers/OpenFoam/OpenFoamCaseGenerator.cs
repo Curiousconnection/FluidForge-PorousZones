@@ -1142,6 +1142,19 @@ namespace FluidForge.Solvers.OpenFoam
                     monitoredPatches.Add(outlet);
             }
 
+            // |U|^2 per cell for the mass-flux weighted total pressure (totalPressure_<patch> below).
+            sb.AppendLine("    magSqrU");
+            sb.AppendLine("    {");
+            sb.AppendLine("        type            magSqr;");
+            sb.AppendLine("        libs            (fieldFunctionObjects);");
+            sb.AppendLine("        field           U;");
+            sb.AppendLine("        result          magSqrU;");
+            sb.AppendLine("        executeControl  timeStep;");
+            sb.AppendLine("        executeInterval 1;");
+            sb.AppendLine("        writeControl    writeTime;");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+
             foreach (string patch in monitoredPatches)
             {
                 sb.AppendLine($"    pressure_{patch}");
@@ -1174,6 +1187,24 @@ namespace FluidForge.Solvers.OpenFoam
                 sb.AppendLine("        regionType      patch;");
                 sb.AppendLine($"        name            {patch};");
                 sb.AppendLine("        fields          (phi);");
+                sb.AppendLine("    }");
+                sb.AppendLine();
+                // Mass-flux weighted p and |U|^2: p0 = p + |U|^2/2 is then the flux-averaged total pressure.
+                sb.AppendLine($"    totalPressure_{patch}");
+                sb.AppendLine("    {");
+                sb.AppendLine("        type            surfaceFieldValue;");
+                sb.AppendLine("        libs            (fieldFunctionObjects);");
+                sb.AppendLine("        writeControl    timeStep;");
+                sb.AppendLine("        writeInterval   1;");
+                sb.AppendLine("        executeControl  timeStep;");
+                sb.AppendLine("        executeInterval 1;");
+                sb.AppendLine("        writeFields     false;");
+                sb.AppendLine("        log             true;");
+                sb.AppendLine("        operation       weightedAverage;");
+                sb.AppendLine("        weightFields    (phi);");
+                sb.AppendLine("        regionType      patch;");
+                sb.AppendLine($"        name            {patch};");
+                sb.AppendLine("        fields          (p magSqrU);");
                 sb.AppendLine("    }");
                 sb.AppendLine();
             }

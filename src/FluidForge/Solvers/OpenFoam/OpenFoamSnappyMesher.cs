@@ -244,8 +244,17 @@ namespace FluidForge.Solvers.OpenFoam
                     _lastMetrics["BoundaryLayerThicknessMm"] = report.AvgLayerThicknessM * 1000f;
             }
 
+            // Hydraulic diameter the auto-mesher derived from the inlet (internal flow): lets the solver compute Re
+            // with the same length instead of the ReferenceLength fallback.
+            bool isExternal = string.Equals(_options.DomainMode?.Trim(), "External3D", StringComparison.OrdinalIgnoreCase);
+            if (!isExternal && meshPlan != null && float.IsFinite(meshPlan.CharacteristicLengthM) && meshPlan.CharacteristicLengthM > 0f)
+                _lastMetrics[HydraulicDiameterKey] = meshPlan.CharacteristicLengthM;
+
             _lastMetrics[ModelRecord.MeshFallbackKey] = usedFallback ? 1f : 0f;
         }
+
+        /// <summary>Record key (meters) under which the mesher publishes the hydraulic diameter of internal flows.</summary>
+        public const string HydraulicDiameterKey = "HydraulicDiameterM";
 
         private static void CleanPreviousMeshArtifacts(string caseDir)
         {

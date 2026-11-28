@@ -246,6 +246,13 @@ namespace FluidForge.Tests
             Assert.Contains("pressure_outlet", controlDict);
             Assert.Contains("flow_inlet", controlDict);
             Assert.Contains("flow_outlet", controlDict);
+            // Mass-flux weighted total pressure: |U|^2 field + flux-weighted patch averages of p and |U|^2.
+            Assert.Contains("type            magSqr;", controlDict);
+            Assert.Contains("totalPressure_inlet", controlDict);
+            Assert.Contains("totalPressure_outlet", controlDict);
+            Assert.Contains("operation       weightedAverage;", controlDict);
+            Assert.Contains("weightFields    (phi);", controlDict);
+            Assert.Contains("fields          (p magSqrU);", controlDict);
             Assert.Contains("yPlus", controlDict);
 
             string snappyDict = File.ReadAllText(Path.Combine(caseDir, "system", "snappyHexMeshDict"));

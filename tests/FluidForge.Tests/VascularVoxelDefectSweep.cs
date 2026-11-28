@@ -93,6 +93,46 @@ namespace FluidForge.Tests
             Assert.True(totalBad == 0, $"G2 violated: {totalBad}/{all.Count} designs pass the hard gates but ship a voxel defect (see voxel_sweep.csv).");
         }
 
+
+        /// <summary>Triangle count, signed volume and bounding-box centre of the smaller components (diagnostics for multi-component meshes).</summary>
+        private static (int Significant, string Detail) DescribeComponents(IReadOnlyList<StlTriangle> tris)
+        {
+            var key = new Dictionary<(int, int, int), int>();
+            var parent = new List<int>();
+            int Id(Vector3 v)
+            {
+                var k = (BitConverter.SingleToInt32Bits(v.X == 0f ? 0f : v.X), BitConverter.SingleToInt32Bits(v.Y == 0f ? 0f : v.Y), BitConverter.SingleToInt32Bits(v.Z == 0f ? 0f : v.Z));
+                if (!key.TryGetValue(k, out int id)) { id = parent.Count; key[k] = id; parent.Add(id); }
+                return id;
+            }
+            int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            var ids = new (int, int, int)[tris.Count];
+            for (int i = 0; i < tris.Count; i++)
+            {
+                ids[i] = (Id(tris[i].A), Id(tris[i].B), Id(tris[i].C));
+                int ra = Find(ids[i].Item1), rb = Find(ids[i].Item2), rc = Find(ids[i].Item3);
+                if (ra != rb) parent[ra] = rb;
+                rb = Find(ids[i].Item2); if (rc != rb) parent[rc] = rb;
+            }
+            var groups = new Dictionary<int, List<StlTriangle>>();
+            for (int i = 0; i < tris.Count; i++)
+            {
+                int r = Find(ids[i].Item1);
+                if (!groups.TryGetValue(r, out var l)) groups[r] = l = new List<StlTriangle>();
+                l.Add(tris[i]);
+            }
+            const int minSignificantTriangles = 100;
+            int significant = groups.Values.Count(g => g.Count >= minSignificantTriangles);
+            string detail = string.Join(";", groups.Values.OrderByDescending(g => g.Count).Where(g => g.Count >= minSignificantTriangles).Skip(1).Take(4).Select(g =>
+            {
+                Vector3 mn = new(float.MaxValue), mx = new(float.MinValue);
+                foreach (var t in g) foreach (var v in new[] { t.A, t.B, t.C }) { mn = Vector3.Min(mn, v); mx = Vector3.Max(mx, v); }
+                Vector3 c = 0.5f * (mn + mx), sz = mx - mn;
+                return $"tri={g.Count} vol={MeshMetrics.Measure(g).SignedVolume:F1} c=({c.X:F0},{c.Y:F0},{c.Z:F0}) size=({sz.X:F1},{sz.Y:F1},{sz.Z:F1})";
+            }));
+            return (significant, detail);
+        }
+
         private static string F(double v) => v.ToString("G6", CultureInfo.InvariantCulture);
 
         private static SweepRow CheckDesign(string domain, string set, int index, KV.VascularNetwork net, KV.VascularProblemSpec spec, float voxel)
@@ -118,7 +158,10 @@ namespace FluidForge.Tests
                 fluidComps = VascularVoxelBuilderTests.CountConnectedComponents(fluidTris);
                 shellComps = VascularVoxelBuilderTests.CountConnectedComponents(shellTris);
                 if (fluidComps != 1) defects.Add($"FluidComponents={fluidComps}");
-                if (shellComps != 1) defects.Add($"ShellComponents={shellComps}");
+                // Marching-cubes leaves zero-volume closed "dust" islands (12-20 triangles, <= 1 voxel) in the shell mesh; they are
+                // reported (ShellComps column) but only components with real size count as a defect.
+                (int significant, string detail) = DescribeComponents(shellTris);
+                if (significant != 1) defects.Add($"ShellSignificantComponents={significant}[{detail}]");
                 if (fluidTris.Count > 0) fluidVol = MeshMetrics.Measure(fluidTris).Volume;
 
                 using Voxels leaked = fluid.voxBoolSubtract(shell);

@@ -191,3 +191,57 @@ Vollständiger Bericht: [`docs/report/01_physik_benchmarks/`](../docs/report/01_
 3. **P1 – numerische Ursache statt weiterer $K$-Feininterpolation angehen:** falls der Abgleich keine ausreichende Korrektur liefert, auf `BIC_10` eine kleine, gegengeprüfte Matrix mit `NONE`/Barth–Jespersen als Limiter-Alternative und zweiter Ordnung auch für die SA-Turbulenz (`MUSCL_TURB=YES`) bei festen 5.000/8.000 Iterationen prüfen. Ziel ist geringe Limiter-/Netzempfindlichkeit; beide α-Fälle sind immer gemeinsam zu bewerten, zusätzlich $C_L(10°)$ und finite/stationäre Historien verlangen. `LIMITER_ITER` vorerst nicht weiterverwenden. falls der Abgleich keine ausreichende Korrektur liefert, auf `BIC_10` eine kleine, gegengeprüfte Matrix mit `NONE`/Barth–Jespersen als Limiter-Alternative und zweiter Ordnung auch für die SA-Turbulenz (`MUSCL_TURB=YES`) bei festen 5.000/8.000 Iterationen prüfen. Ziel ist geringe Limiter-/Netzempfindlichkeit; beide α-Fälle sind immer gemeinsam zu bewerten, zusätzlich $C_L(10°)$ und finite/stationäre Historien verlangen. `LIMITER_ITER` vorerst nicht weiterverwenden.
 4. **P0-Code-Fixes unverändert nach §8:** Bouncer-Schalter → `ResultMetrics`-Replace-Merge → SU2-Slope-/Grenzzyklus-Konvergenz mit Plateau-Abbruch → OpenFOAM-Totaldruck → Mesh-Qualitätsgate; anschließend Tests/Build/Doku. Alle künftigen Re-Runs ausschließlich auf `BIC_10` in einem separaten Remote-Ordner.
 5. Betriebs-Hinweis: Server-Hintergrundstart aus PowerShell nur über Skript + `ssh -f … > out 2>&1 < /dev/null`; Skripte per `scp` hochladen. Auf `BIC_09` gibt es kein numpy → Auswertung lokal.
+
+---
+
+## 10. AP 6 — Nachtsitzung 28.11.2026 (autonom; Server `BIC_12`, Worktree `.worktrees/ap6`, Branch `feat/phase4-ap6-preset-robustness`)
+
+> **Server-Vorgabe (Nutzer, 28.11. nachts):** Physik-Benchmarks auf **`BIC_12`**, Vascular auf `BIC_10` (kehrt die Vorgabe aus §9 um). Diagnose-Läufe unter `~/Documents/FluidForge_ap6_diag/`, Pipeline-Deploys unter `~/Documents/FluidForge_ap6*/`.
+
+### 10.1 Umgesetzte P0-Core-Fixes (Commits im Worktree, Tests 1223/1225 grün, Rest vorbestehend/lastabhängig)
+
+| Commit | Inhalt |
+| :--- | :--- |
+| `d2620c1` | **P0-1:** Champion-Stabilitätsprüfung („Bouncer“, Var 99) entfällt bei Einzelläufen (`MaxIterations == 1 && VariantsPerIteration == 1`) → halbiert jede Benchmark-Laufzeit |
+| `519067e` | **P0-2:** `ResultMetrics` aus der Projekt-JSON **ersetzt** den Default (kein Vereinigen mehr); `PressureDrop` ist in `External3D` nie driftrelevant |
+| `0d6f996` | **P0-3a–c:** SU2 `CONV_FIELD` aus `ResultMetrics` (`DRAG, LIFT`), Drift über lineare Steigung eines 1000-It.-Fensters, absolute Oszillationstoleranz (kein Fehlalarm für $C_L(0°)$), Plateau-Entscheider |
+| `3d1e5e8` | **P0-3d:** Plateau-Stopp per Chunking (`PlateauChunkIterations = 1000`, nur in den `*:VerificationFine`-Presets aktiv) |
+| `fc624c6` | **P0-4:** OpenFOAM `PressureDrop` = massenstromgewichteter Totaldruck (`PressureDropAreaMean` bleibt als Vergleich), `ReynoldsNumber` mit dem Auto-Mesher-$D_h$ |
+| `d608d4e` | **P0-5:** snappy-Layerplanung begrenzt das Verhältnis erste Schicht : Oberflächenzelle (`MinFirstLayerToSurfaceCellRatio`, Default 1/30; Log „TargetYPlus raised from X to Y“), Layerabdeckungs-Gate (`LayerCoverageGate`, Default Fail < 85 %), $y^+$-P95-Warnung |
+| `856edc2`, `7d4cb75` | B2: Option `StraightTwin` (Differenzmethode), Tangenten 20 D / 30 D |
+
+**Bestätigt auf `BIC_12`:** Die neuen OpenFOAM-Function-Objects (`magSqr`, `surfaceFieldValue weightedAverage`) laufen unter `openfoam2506` fehlerfrei (B2: 82 s Gesamtlauf ohne Bouncer; Totaldruck-Differenz 2498 Pa ≈ 2485 Pa aus der VTK-Nachrechnung in §7).
+
+### 10.2 Diagnose B1 (NACA 0012, SU2, Produktionsnetz 475k) — warum kein einzelnes $K$ beide Anstellwinkel trifft
+
+Alle Läufe: gleiches Netz, gleiche Basis-Config, Stage-1 `VENKAT 0.5` 2.500 It., Stage 2 Neustart mit Variation (2.500 It.); Mittel der letzten 500 It.; Referenz NASA TMR ($C_D(0°) = 0{,}00819$, $C_D(10°) = 0{,}01231$, $C_L(10°) = 1{,}0786$ PG).
+
+| Schema | $C_D(0°)$ | $C_D(10°)$ | $C_L(10°)$ | Befund |
+| :--- | ---: | ---: | ---: | :--- |
+| `VENKAT 0.05` (alter Default, BIC_09-A/B) | 0,00692 (**−15,6 %**) | 0,01223 (−0,6 %) | 1,0815 | trifft nur 10° |
+| `VENKAT 0.5` (aktuelles Preset) | 0,00823 (**+0,5 %**) | 0,01350–0,01361 (**+9,6…10,5 %**) | 1,0535 (−2,3 % PG) | trifft nur 0° |
+| `VENKAT 0.5` + `MUSCL_TURB = YES` | 0,00824 (+0,6 %) | 0,01352 (+9,9 %) | 1,0641 | $C_L$ etwas besser, $C_D$ unverändert |
+| `VENKAT 0.5` + `WLS`-Gradient | 0,00823 (+0,5 %) | 0,01343 (+9,1 %) | 1,0533 | keine Wirkung |
+| `BARTH_JESPERSEN` | 0,00838 (+2,3 %) | 0,01414 (+14,9 %) | 1,0712 | schlechter |
+| `NONE` (ohne Limiter, Neustart aus 0,5) | divergiert nach 15 It. | divergiert | — | nicht verwendbar |
+| `JST` (zentral) | 0,0093 (+13,7 %, nicht konvergiert) | 0,0156 (+26,7 %) | 1,069 | Grenzzyklus, nicht verwendbar |
+
+**Kernbefund aus der früheren Netzstudie (`docs/report/00_vorarbeiten/2026-11-25_naca0012_netzstudie`):** Mit `K = 0.05` sinkt $C_{D,p}(0°)$ über alle sechs Netze **monoton gegen null** (0,00167 → 0,00010, Ordnung ≈ 1) und $C_D(10°)$ fällt monoton von 0,0206 auf 0,01177. Die Übereinstimmung von `K = 0.05` bei 10° auf dem 475k-Netz ist daher ein **Netz-Zufallstreffer beim Durchgang durch den Referenzwert**, kein konvergiertes Ergebnis. Die Abhängigkeit von $K$ ist also kein Einstellproblem, sondern ein Diskretisierungsfehler im Druckwiderstand, der vom Netz und vom Limiter gemeinsam bestimmt wird. Nur eine **Netzkonvergenz bei festem $K$** kann entscheiden (§10.3).
+
+### 10.3 Diagnose B1 Netzstudie bei `K = 0.5`
+*(läuft; Ergebnis siehe unten)*
+
+### 10.4 Diagnose B2 (Rohrkrümmer, OpenFOAM) — Differenzmethode
+
+$\zeta_b = (\Delta p_{t,\mathrm{Bogen}} - \Delta p_{t,\mathrm{gerade}}) / q$ mit identischer Mittellinienlänge, massenstromgewichtetem Totaldruck, $q = 5568$ Pa:
+
+| Tangenten (Einlauf / Auslauf) | Zellen | $\Delta p_\mathrm{Bogen}$ | $\Delta p_\mathrm{gerade}$ | $\zeta_b$ | Literatur (Idelchik 0,171 / Ito 0,185) |
+| :--- | ---: | ---: | ---: | ---: | :---: |
+| 5 D / 10 D (alt) | 102k | 2500 Pa | 1755 Pa | **0,134** | −22…−28 % |
+| **20 D / 30 D** | 289k | 6180 Pa | 5171 Pa | **0,181** | **im Band** |
+
+Die Reibung im geraden Zwilling beträgt $\lambda = 0{,}0182$ (Blasius 0,0178) — der Solver ist in Ordnung; die frühere Abweichung kam aus nicht entwickelter Zuströmung und abgeschnittenem Nachlauf. **Maßnahme (allgemeingültig, Benchmark-Projekt, kein Preset-Hack):** `BenchmarkPipeBend90` verwendet 20 D / 30 D Tangenten und wertet mit der Differenzmethode aus.
+
+### 10.5 B3a / B3b
+*(läuft)*
+

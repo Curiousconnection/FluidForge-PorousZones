@@ -40,8 +40,8 @@ public static class VascularHydraulics1D
         VascularSynthesisOptions opt = options ?? VascularSynthesisOptions.Default;
         VascularFluidProperties fl = fluid ?? VascularFluidProperties.WaterDefault;
         float gain = Math.Clamp(opt.HydraulicBalanceGain, 0f, 1.0f), tilt = Math.Clamp(opt.ResidualThroatTilt, -0.5f, 0.5f);
-        // No early return for gain = tilt = 0: the terminal radii are always rebuilt (scale 1), otherwise gain -> 0+ did not
-        // converge to gain = 0 (measured K4 jump of 16-23 % in dP and +0.18 in Cv between gain 0 and 0.0001, plan 9.9).
+        // No early return for gain = tilt = 0: one pass with scale 1 keeps gain = 0 the exact limit of gain -> 0+ (plan 9.9 K4 fix;
+        // with the additive correction below the pass returns the synthesis profile unchanged).
         bool passive = gain <= 1e-5f && MathF.Abs(tilt) <= 1e-5f;
 
         VascularHardLimits limits = problem.Limits ?? VascularHardLimits.Default;
@@ -79,10 +79,42 @@ public static class VascularHydraulics1D
                 double scale = gain > 1e-5f ? Math.Pow(1.0 / Math.Clamp(qNorm[slot] / meanNorm, 0.2, 5.0), 0.25 * gain) : 1.0;
                 if (pass == 0 && MathF.Abs(tilt) > 1e-5f) scale *= 1.0 + 0.15 * tilt * (2.0 * slot / (outlets.Count - 1) - 1.0);
                 float minR = limits.MinChannelRadiusMm, maxR = MathF.Max(minR, MathF.Min(e.StartRadiusMm, 1.35f * origNomR[eIdx]));
-                edges[eIdx] = RebuildEdgeRadii(e, Math.Clamp((float)(e.EndRadiusMm * scale), minR, maxR), minR, maxR, limits.MaxTaperSlope);
+                float target = Math.Clamp((float)(e.EndRadiusMm * scale), minR, maxR);
+                edges[eIdx] = ShiftEdgeRadii(graph.Edges[eIdx], target, minR, maxR, limits.MaxTaperSlope);
             }
         }
         return new VascularTopologyGraph(graph.Nodes, edges, graph.IsTree);
+    }
+
+    /// <summary>
+    /// Additive pre-balancing (plan 9.10): keeps the synthesis radius profile of the terminal edge (start taper, Murray
+    /// nominal radius, end taper) and adds a smooth correction <c>Δ·SmoothStep(s/L)</c> towards the balanced end radius;
+    /// Δ is limited so that the taper slope stays below the hard limit, Δ = 0 returns the profile unchanged (gain 0 is the
+    /// exact limit). Rebuilding the profile from start to end radius instead replaced the Murray nominal radius by the mean
+    /// of start and end radius and balanced worse (Halton-200 reference domains: Cv 0.55 vs 0.37 on the 1-to-12 ring). Edges without a per-sample
+    /// radius profile fall back to <see cref="RebuildEdgeRadii"/>.
+    /// </summary>
+    private static VascularGraphEdge ShiftEdgeRadii(VascularGraphEdge orig, float targetEndR, float minR, float maxR, float maxTaperSlope)
+    {
+        IReadOnlyList<Vector3> pts = orig.Points; IReadOnlyList<float> r0 = orig.RadiiMm; int n = pts.Count;
+        if (n < 2 || r0.Count != n) return RebuildEdgeRadii(orig, targetEndR, minR, maxR, maxTaperSlope);
+        var arcs = new float[n]; var w = new float[n];
+        for (int k = 1; k < n; k++) arcs[k] = arcs[k - 1] + Vector3.Distance(pts[k - 1], pts[k]);
+        float len = MathF.Max(1e-5f, arcs[n - 1]);
+        for (int k = 0; k < n; k++) w[k] = CrossSectionSpec.SmoothStep(arcs[k] / len);
+        double lo = double.NegativeInfinity, hi = double.PositiveInfinity, lim = 0.98 * maxTaperSlope;
+        for (int k = 1; k < n; k++)
+        {
+            double ds = arcs[k] - arcs[k - 1]; if (ds < 1e-6) continue;
+            double s0 = (r0[k] - r0[k - 1]) / ds, c = (w[k] - w[k - 1]) / ds; if (Math.Abs(c) < 1e-12) continue;
+            double a = (-lim - s0) / c, b = (lim - s0) / c; lo = Math.Max(lo, Math.Min(a, b)); hi = Math.Min(hi, Math.Max(a, b));
+        }
+        double delta = targetEndR - r0[n - 1];
+        delta = lo <= hi ? Math.Clamp(delta, Math.Min(lo, 0.0), Math.Max(hi, 0.0)) : 0.0;
+        var radii = new float[n];
+        for (int k = 0; k < n; k++)
+            radii[k] = Math.Clamp(r0[k] + (float)delta * w[k], MathF.Min(minR, r0[k]), MathF.Max(maxR, r0[k]));
+        return orig with { StartRadiusMm = radii[0], EndRadiusMm = radii[n - 1], RadiiMm = radii };
     }
 
     private static VascularGraphEdge RebuildEdgeRadii(VascularGraphEdge edge, float targetEndR, float minR, float maxR, float maxTaperSlope)

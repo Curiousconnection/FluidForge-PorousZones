@@ -153,7 +153,11 @@ namespace FluidForge.Solvers.Cfd
 
             SimulationConfig effectiveConfig = config ?? new SimulationConfig();
             var metricCols = wanted.Values.Distinct().ToList();
-            var historyOptions = new Su2HistoryOptions(effectiveConfig.Su2MaxIterations, effectiveConfig.CauchyElements, metricCols);
+            var historyOptions = new Su2HistoryOptions(effectiveConfig.Su2MaxIterations, effectiveConfig.CauchyElements, metricCols)
+            {
+                DriftWindowRows = _options.DriftWindowIterations,
+                DriftSlopeRtolPer1000 = _options.DriftSlopeRtolPer1000,
+            };
             Su2HistoryResult historyResult = Su2HistoryAnalyzer.Evaluate(lines, historyOptions);
 
             Su2ConvergenceVerdict verdict = config != null
@@ -179,6 +183,7 @@ namespace FluidForge.Solvers.Cfd
             }
 
             LogConvergenceAndOscillations(record, wanted, effectiveConfig, historyResult, verdict, converged, unsteadyStationary);
+            if (config != null) ReportEarlierPlateau(lines, wanted, effectiveConfig, historyResult);
 
             bool complete = ExtractWantedMetrics(record, wanted, headers, finalValues, historyResult, controlRun, unsteadyStationary);
             if (!complete) record.SimulationFailed = true;
@@ -251,7 +256,9 @@ namespace FluidForge.Solvers.Cfd
             {
                 string metricName = (entry.Key ?? string.Empty).Trim();
                 string columnName = (entry.Value ?? string.Empty).Trim();
-                if (OscillationFor(historyResult, columnName, out float osc) && osc > _options.OscillationWarnLimit)
+                if (OscillationFor(historyResult, columnName, out float osc)
+                    && OscillationAlarm(historyResult, metricName, columnName, _options.OscillationWarnLimit,
+                        effectiveConfig.MeshCalibration.AbsoluteTolerances))
                 {
                     float percent = osc * 100f;
                     string shownName = metricName.Length > 0 ? metricName : columnName;
@@ -359,6 +366,67 @@ namespace FluidForge.Solvers.Cfd
             }
 
             return lastValue;
+        }
+
+        /// <summary>
+        /// Vortex-shedding alarm with an absolute floor: the peak-to-peak range must exceed
+        /// <c>rtol * |mean| + atol</c>. A pure relative limit fires falsely for set points near zero
+        /// (CL at 0 deg oscillates by +-900 % around a mean of ~1e-4 while the absolute range is negligible).
+        /// </summary>
+        internal static bool OscillationAlarm(
+            Su2HistoryResult history, string metricName, string column, float relativeLimit,
+            IReadOnlyDictionary<string, float>? absoluteOverrides)
+        {
+            float peakToPeak;
+            float mean;
+            if (history.TailRows >= Su2ConvergenceJudge.MinTailRows
+                && history.DetrendedPeakToPeak.TryGetValue(column, out peakToPeak)
+                && history.TailMeans.TryGetValue(column, out mean))
+            {
+                // detrended tail window
+            }
+            else if (history.PeakToPeak.TryGetValue(column, out peakToPeak)
+                     && history.WindowMeans.TryGetValue(column, out mean))
+            {
+                // raw Cauchy window
+            }
+            else
+            {
+                return false;
+            }
+
+            string name = metricName.Length > 0 ? metricName : column;
+            float atol = MetricTolerance.AbsoluteFor(name, absoluteOverrides);
+            return Su2PlateauDetector.ExceedsOscillationTolerance(peakToPeak, mean, relativeLimit, atol);
+        }
+
+        /// <summary>
+        /// Advisory only: when SU2 ran to <c>ITER</c>, reports at which iteration the metrics had already plateaued
+        /// (<see cref="Su2PlateauDetector.ShouldStopOnPlateau"/>), i.e. how much compute an early stop would save.
+        /// </summary>
+        private void ReportEarlierPlateau(
+            string[] lines, Dictionary<string, string> wanted, SimulationConfig effectiveConfig, Su2HistoryResult historyResult)
+        {
+            if (_options.DriftWindowIterations <= 0 || (_options.TimeDomain != null && _options.TimeDomain.Enabled)) return;
+            if (historyResult.Iterations < effectiveConfig.Su2MaxIterations) return;
+
+            var plateauOptions = new Su2PlateauOptions
+            {
+                WindowRows = _options.DriftWindowIterations,
+                ConsecutiveWindows = Math.Max(1, _options.PlateauConsecutiveWindows),
+                SlopeRtolPer1000 = _options.DriftSlopeRtolPer1000,
+                AbsoluteScale = effectiveConfig.IterativeToleranceFraction,
+            };
+
+            int? plateauRow = Su2PlateauDetector.FindFirstPlateauRow(
+                Su2PlateauDetector.ParseSeries(lines, wanted), plateauOptions,
+                effectiveConfig.MeshCalibration.AbsoluteTolerances);
+            if (plateauRow.HasValue && plateauRow.Value < historyResult.Iterations)
+            {
+                int saved = historyResult.Iterations - plateauRow.Value;
+                SimulationLog.Detail($"[INFO] SU2 metrics were already on a plateau after {plateauRow.Value} of {historyResult.Iterations} iterations "
+                    + $"({saved} iterations, {(100.0 * saved / historyResult.Iterations).ToString("0", CultureInfo.InvariantCulture)}% could have been saved by an early stop).");
+            }
         }
 
         internal static bool IsStationary(Su2HistoryResult history, IReadOnlyDictionary<string, string> wanted)

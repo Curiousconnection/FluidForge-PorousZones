@@ -426,7 +426,8 @@ namespace FluidForge.Solvers.Cfd
 
                     if (!Su2RestartController.TryCheckNeedsSteadyRestart(
                             currentLines!, originalEffectiveConfig, runOptions.ResultMetrics,
-                            out int totalIterations, out float worstNormalized))
+                            out int totalIterations, out float worstNormalized,
+                            runOptions.DriftWindowIterations, runOptions.DriftSlopeRtolPer1000))
                         break;
 
                     string? steadyRestartFile = FindSteadyRestartFile(workingDirectory);

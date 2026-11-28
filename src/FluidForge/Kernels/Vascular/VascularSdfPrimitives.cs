@@ -120,6 +120,9 @@ namespace FluidForge.Kernels.Vascular
     /// <summary>
     /// General 3D annular ring keep-in envelope defined by center, axis, radial bounds, and axial bounds,
     /// with optional local exemption predicates (e.g. port corridors or landing funnels).
+    /// <c>minInnerRadiusMm = 0</c> gives a solid finite cylinder. Exact Euclidean distance inside and outside
+    /// (the hollow core makes the annulus non-convex); exemption predicates replace the distance by a constant
+    /// (no longer a distance field there, by design of the caller).
     /// </summary>
     public sealed class AnnularRingKeepIn : ISdfKeepIn
     {
@@ -186,7 +189,8 @@ namespace FluidForge.Kernels.Vascular
                 radialUnit = Vector3.Normalize(Vector3.Cross(_axis, refAxis));
             }
 
-            float dIn = r - _minInnerR;
+            // Inner radius 0 = solid cylinder: the axis is not a wall (an inner distance r would make it one).
+            float dIn = _minInnerR > 0f ? r - _minInnerR : float.MaxValue;
             bool outerExempt = _outerRadiusExempt != null && _outerRadiusExempt(pos);
             float dOut = outerExempt ? 100.0f : _maxOuterR - r;
             float dR;

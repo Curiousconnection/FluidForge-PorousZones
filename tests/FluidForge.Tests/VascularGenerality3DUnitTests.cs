@@ -7,7 +7,11 @@ using KV = FluidForge.Kernels.Vascular;
 
 namespace FluidForge.Tests
 {
-    /// <summary>Regression tests for the kernel fixes found by the 3D generality stress test (plan 9.9).</summary>
+    /// <summary>
+    /// Regression tests for the kernel fixes found by the 3D generality stress test (plan 9.9). Runs in the sequential
+    /// collection: its multi-threaded engine builds must not overlap the timing-sensitive runtime test of VascularKernelTests.
+    /// </summary>
+    [Collection(ProcessWideStateCollection.Name)]
     public sealed class VascularGenerality3DUnitTests
     {
         // ---------------------------------------------------------------- SDF primitives (9.9 a)

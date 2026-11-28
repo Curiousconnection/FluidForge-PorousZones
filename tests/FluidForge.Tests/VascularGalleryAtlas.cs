@@ -431,7 +431,7 @@ namespace FluidForge.Tests
             File.WriteAllText(path, sb.ToString());
         }
 
-        private static double Halton(int index, int dim)
+        internal static double Halton(int index, int dim)
         {
             int[] primes = { 2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41 };
             int b = primes[dim % primes.Length];

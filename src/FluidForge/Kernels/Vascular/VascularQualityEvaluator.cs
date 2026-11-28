@@ -130,6 +130,8 @@ namespace FluidForge.Kernels.Vascular
                 VascularPort outletPort = hasOutletPort ? problem.Outlets[endNode.PortIndex] : default;
                 Vector3 inletTan = hasInletPort && inletPort.InwardTangent.LengthSquared() > 1e-8f ? Vector3.Normalize(inletPort.InwardTangent) : Vector3.UnitX;
                 Vector3 outletTan = hasOutletPort && outletPort.InwardTangent.LengthSquared() > 1e-8f ? Vector3.Normalize(outletPort.InwardTangent) : Vector3.UnitZ;
+                VascularPortOpening inOpen = hasInletPort ? VascularPortOpening.Create(inletPort, problem.KeepIn) : default;
+                VascularPortOpening outOpen = hasOutletPort ? VascularPortOpening.Create(outletPort, problem.KeepIn) : default;
 
                 for (int k = 0; k < n; k++)
                 {
@@ -141,15 +143,20 @@ namespace FluidForge.Kernels.Vascular
                     {
                         float dKeepIn = problem.KeepIn.EvaluateDistanceAndGradient(pos, out Vector3 inwardGrad);
                         float outerR = problem.EvaluateOuterRadius(rFluid, -inwardGrad, tangent, endFade);
-                        bool inPortEntry = (hasInletPort && arcs[k] <= MathF.Max(inletPort.StraightLeadInMm, outerR) + 1.0f && Vector3.Dot(inwardGrad, inletTan) > 0.5f)
-                            || (hasOutletPort && (total - arcs[k]) <= MathF.Max(outletPort.StraightLeadInMm, outerR) + 1.0f && Vector3.Dot(inwardGrad, outletTan) > 0.5f);
-                        if (inPortEntry)
+                        bool inInletEntry = hasInletPort && arcs[k] <= inOpen.EntryLength(inletPort.StraightLeadInMm, outerR) + 1.0f && Vector3.Dot(inwardGrad, inletTan) > 0.5f;
+                        bool inOutletEntry = hasOutletPort && (total - arcs[k]) <= outOpen.EntryLength(outletPort.StraightLeadInMm, outerR) + 1.0f && Vector3.Dot(inwardGrad, outletTan) > 0.5f;
+                        float allowance = 0f;
+                        if (inInletEntry || inOutletEntry)
                         {
                             Vector3 effTan = (k == 0 && hasInletPort) ? inletTan : (k == n - 1 && hasOutletPort) ? -outletTan : tangent;
                             float dotNT = Math.Clamp(Vector3.Dot(inwardGrad, effTan), -1f, 1f);
+                            float fullR = outerR;
                             outerR *= MathF.Sqrt(MathF.Max(0f, 1f - dotNT * dotNT));
+                            if (inInletEntry) allowance = inOpen.Allowance(fullR, inOpen.Depth(pos));
+                            if (inOutletEntry) allowance = MathF.Max(allowance, outOpen.Allowance(fullR, outOpen.Depth(pos)));
                         }
-                        if (dKeepIn - outerR < minKeepInClearance) { minKeepInClearance = dKeepIn - outerR; loc.KeepIn = pos; }
+                        float keepClr = (dKeepIn - outerR) + allowance;
+                        if (keepClr < minKeepInClearance) { minKeepInClearance = keepClr; loc.KeepIn = pos; }
                     }
                     if (problem.Obstacles != null)
                     {

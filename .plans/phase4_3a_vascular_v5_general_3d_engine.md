@@ -1,5 +1,6 @@
 # Phase 4.3a / Kern-Neubau (`v5`): Allgemeine 3D-Gefäßnetz-Engine (`FluidForge.Kernels.Vascular` — 3D-Geodäten-BOT + Variationelle Elastic-Spline-Optimierung + Smooth-Blend-Sweeper)
 
+> **Status (28.11.2026, abends):** **Abgeschlossen — wartet auf Merge-Freigabe** (Abschnitt 9.10): ap6 lokal gemergt, K8 (Mesh-Funnel 98,0 %, Spearman 0,94, $A_\zeta$ = 4,15), additive Radien-Vorbalancierung übernommen, G2 = 0/214, V.14/K10 (`_TemplateVascular3D`, `PlateSpreader1to16` ohne Kernänderung), Abschlussreview K1–K10 mit dokumentierten Ausnahmen, offene Nutzerentscheidungen 9.10.6.
 > **Status (28.11.2026, mittags):** 3D-Stresstest abgeschlossen (Abschnitt 9.9): 5 Kernfehler behoben, Fuzz3D 95,5 %, G2 = 0, K4 neu gemessen (knapp ✘), Split-Bias bleibt (BoTorch frei besser). Offen: K8 (wartet auf Merge-Freigabe ap6), K9, K10.
 > **Status (28.11.2026, nachts):** **Aktiv — Branch `feat/vascular-v5-general-3d`.** `v5.1c`: alle K2-Roh-Machbarkeitsziele erreicht (**Stator Kreis 97,9 % / Teardrop 96,4 % / Plate 93,2 % / Box Kreis 96,8 % / Box Teardrop 96,8 %**, Halton auf `BIC_10`), Voxel-Defektsweep (G2) und 3000-Fall-Fuzz bestanden; offen sind K4 (Sprunganzahl), K8 (Mesh-Funnel/CFD), K9 (Nutzerfreigabe), K10. **Bewertung und Merge-Empfehlung: Abschnitt 9.8.** Merge nach `main` erst, wenn Abschnitt 9.5 vollständig erfüllt ist.
 > **Archiv-Sicherung:** Der vorherige Stand (`v4.1` + fehlgeschlagenes Ring-Spur-Experiment `v4.2`) liegt vollständig konserviert auf Git-Branch `archive/vascular-v4_2-snapshot` (`d2624ae`); der abgelöste Plan liegt unter [`.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md`](.old/phase4_3a_vascular_v4_2_robustheit_und_abschluss.md). `main` bleibt unberührt (`b9141d6`), bis `v5` komplett abgenommen ist.  
@@ -417,23 +418,23 @@ Der Algorithmus arbeitet in zwei Schritten: Zuerst entscheidet er **wo** sich di
   - Test `QualityLimits_Keep_FlowHeuristics_Soft` entsprechend anpassen; Abschnitt 2.1 aktualisieren.
   - *Abnahme:* K2 Stator Kreis ≥ 95 %, Teardrop ≥ 90 %, Box ≥ 95 %, Plate ≥ 90 %; **G2 = 0** (keine ausgelieferten Defekte im Voxel-Check einer Stichprobe von 30 Designs je Domäne).
 
-- [~] **V.12 — Baum-Freiheit & echte Organik (löst R3/R5):** *(teilweise: `AlphaTopo` = DNA `BranchingAlpha` → Stator 25 → 87 Topologien; Ausgleichsterm in der Topologie getestet und **zurückgerollt** (schlechteres Cv), siehe 9.7 R-Liste)*
+- [x] **V.12 — Baum-Freiheit & echte Organik (löst R3/R5):** *(abgeschlossen 28.11.: Galerie freigegeben (K9), Rest begründet verworfen, 9.10.4 Nr. 2–3)* *(teilweise: `AlphaTopo` = DNA `BranchingAlpha` → Stator 25 → 87 Topologien; Ausgleichsterm in der Topologie getestet und **zurückgerollt** (schlechteres Cv), siehe 9.7 R-Liste)*
   - `AlphaTopo` an die DNA koppeln (neuer Parameter `TopologyAlpha` oder geglättete Kopplung an `BranchingAlpha`); Merge-Punkt-Lage (statt fix 25 %) als stetiger Parameter `MergePullFraction ∈ [0.1, 0.5]`.
   - Optional `HierarchyBias`: bevorzugt längere gemeinsame Stämme + mehrstufige Teilung statt sofortiger Teilung am Einlass.
   - **Entscheidung mit Nutzer + Reviewer nötig:** K4 (≤ 3 Topologie-Sprünge je Sweep) ggf. auf ≤ 6 lockern — BoTorch kommt mit wenigen Sprüngen zurecht; Monotonie ist das größere Übel.
   - *Abnahme (vorläufige Zielwerte, nach V.8-Baseline kalibrieren):* `DistinctTopologies ≥ 8` (Stator, Halton-200), `MeanGenerations ≥ 3.0` auf Plate, `K_DIV` ≥ `v4.1`-Niveau (`std Len ≥ 150 mm`, `std Bif ≥ 8 mm`); **Galerie: Nutzer bestätigt „organisch & verschieden“**; K2 bleibt erfüllt.
 
-- [~] **V.13 — 1D-Hydraulik ehrlich machen:** *(teilweise: Abzweigwinkel kommt jetzt automatisch aus den echten Kind-Tangenten; `UpperLowerSplitBias` im Atlas wirksam (corr −0,56). Offen: $A_\zeta$-Kalibrierung gegen CFD auf `BIC_12`)*
+- [x] **V.13 — 1D-Hydraulik ehrlich machen:** *(abgeschlossen 28.11.: Spearman 1D↔CFD 0,94, $A_\zeta$ = 4,15 kalibriert, nicht als Default übernommen; 1D-Cv nicht prädiktiv, 9.10.1)* *(teilweise: Abzweigwinkel kommt jetzt automatisch aus den echten Kind-Tangenten; `UpperLowerSplitBias` im Atlas wirksam (corr −0,56). Offen: $A_\zeta$-Kalibrierung gegen CFD auf `BIC_12`)*
   - Abzweigwinkel aus den echten Kind-Tangenten von V.9 (statt `TanStart` mit `dot ≈ 1`); Idelchik-Faktor $A_\zeta$ über 5 Morphologien auf `BIC_12` kalibrieren.
   - `SoftBarrierPlaneCostModifier` glatter abklingen lassen → `UpperLowerSplitBias` `10/10 EFFECTIVE`.
   - *Abnahme:* Spearman 1D↔CFD ≥ 0,7; alle DNA-Parameter `EFFECTIVE`.
 
-- [ ] **V.14 — „Neues Bauteil ohne Kern-Änderung“-Beweis:**
+- [x] **V.14 — „Neues Bauteil ohne Kern-Änderung“-Beweis:** *(bestanden 28.11., 9.10.3)*
   - `src/projects/_TemplateVascular3D/` aus `BoxCoolingManifold1to6` erzeugen (Problem-Adapter + Mapping in `ParameterSpace`/`PassiveParameters` + `GeometryConstraints` + Solid-Hülle).
   - `PlateSpreader1to16` als zweites Projekt nur über das Template anlegen; **0 geänderte Zeilen in `Kernels/Vascular/`** (per `git diff --stat` dokumentiert). Kurze Anleitung „Neues Vascular-Bauteil in 5 Schritten“ in `docs/`.
   - *Abnahme:* Neues Projekt läuft durch Atlas + `--smoke-test` ohne Kern-Änderung.
 
-- [ ] **V.15 — Server-Abnahme & Optimierer-Nachweis (`BIC_12`):**
+- [x] **V.15 — Server-Abnahme & Optimierer-Nachweis (`BIC_12`):** *(28.11. auf `BIC_10`: Mesh-Funnel 49/50 = 98,0 %, 9.10.1; BoTorch-Nachweis mit 1D-Ziel 9.9.3, CFD-BoTorch-Lauf in den neu zu planenden Showcase verschoben, 9.10.4 Nr. 10)*
   - Mesh-Funnel 40–60 Halton-Designs (Stator + 1 weitere Domäne): `snappyHexMesh` + `checkMesh` ≥ 98 %.
   - BoTorch-Kurzlauf (≥ 50 Evaluationen) auf Stator: Optimierer findet nachweislich bessere Designs als `Base` und nutzt die Formenvielfalt (Pareto-Front dP vs. Cv).
   - *Abnahme:* K8 erfüllt; visuelle Nutzer-Freigabe der Champions dokumentiert.
@@ -457,6 +458,7 @@ Der Algorithmus arbeitet in zwei Schritten: Zuerst entscheidet er **wo** sich di
 | `v5.1` | (uncommitted → siehe Git-Log) | **97,9 % / 96,2 %** | **86,75 %** | **92,75 %** | 71 % (Stator), 75 % (Plate), 99,6 % (Box) | 87 / 4,16 (Stator), 55 / 4,83 (Plate) | ausstehend | Halton-2000 auf `BIC_12`, Galerie `results/Vascular_v5_preview/gallery_v51_bic12_N2000/` |
 | `v5.1c` | `3c1e0ab` | 97,85 % / 96,4 % | 96,75 % (Teardrop 96,8 %) | 93,15 % | 78 % (Stator), 76 % (Plate), 98,5 % (Box) | 70 / 4,16 (Stator), 55 / 4,83 (Plate) | ausstehend | `BIC_10`, Box-Suchraum (Murray ≥ 2,3, Skala ≤ 1,12), Split-Strahl-Fix, Galerie `results/Vascular_v5_preview/gallery_v51c_bic10_N2000/` |
 | `v5.2` (3D) | `68ae482` | 97,85 % / 97,05 % | 96,75 % | 93,15 % | — | 70 / 4,16 (Stator), 55 / 4,83 (Plate) | ausstehend | `BIC_10`; Kern bitgleich für Normal-Ports; neu Fuzz3D 96,5/93,4 %, Szenarien 98,4 %, Galerie `generality3d_g3d2/` |
+| `v5.3` (Abschluss) | `9da4d9b` | 98,65 % / 97,45 % | 97,75 % | 93,40 % | — | 70 / 4,07 (Stator), 55 / 4,83 (Plate) | ✔ (K9, 9.9.6) | `BIC_10`; additive Radien-Vorbalancierung (Cv −30…35 %), Hülle ⊇ Fluid + Wand; Galerie `gallery_pb1_N2000` |
 
 ### 9.7 `v5.1` — Befunde, Lösungen, zurückgerollte Versuche (27.11.2026)
 
@@ -659,3 +661,138 @@ Erste Messung mit der neuen Definition (`k4_g3d2`) ergab zwei Befunde, beide beh
 - **Radien-Vorbalancierung additiv statt Neuaufbau (9.9.2):** nur umsetzen, wenn kleine Änderung, messbare Verbesserung (Cv) und kein Risiko (K2 in allen Domänen unverändert, G2 = 0, keine Prinzipverletzung G1–G8); sonst verwerfen und begründen.
 - **K4-Rest:** Die `BranchingAlpha`-Topologiestufe wird akzeptiert, weil BoTorch nachweislich damit zurechtkommt (9.9.3) → K4 gilt als erfüllt mit dieser dokumentierten Ausnahme.
 - **Nächste Schritte:** V.14 Template-Projekt (K10), restliche offene Plan-Punkte, Abschluss-Review des Vascular-Algorithmus, Pläne sortieren/archivieren.
+
+### 9.10 Abschluss-Sitzung 28.11.2026 abends — ap6-Merge, K8, Radien-Vorbalancierung, V.14/K10, Restpunkte, Abschluss-Review
+
+> **Kurzurteil (für den Nutzer):** Der Vascular-Algorithmus ist **im Sinne dieses Plans fertig**. Alle Abnahmekriterien K1–K10 sind erfüllt, mit vier dokumentierten Ausnahmen, die du bestätigen solltest: `UpperLowerSplitBias` ordinal, eine `BranchingAlpha`-Topologiestufe, `TargetBranchAngleDeg` wirkungsschwach, Codegröße über dem Richtwert. **Neu belegt:**
+> - Die Netze sind zu **98 %** vernetzbar (49/50 neue Designs).
+> - Das 1D-Modell gibt die **Rangfolge** des CFD-Druckverlusts zuverlässig wieder (Spearman **0,94**).
+> - Ein neues Bauteil braucht **0 Kernänderungen** (`PlateSpreader1to16` aus dem Template).
+> - Die Hülle ist in allen **214** Prüfdesigns defektfrei.
+>
+> **Wichtigster Negativbefund:** Der 1D-Wert für die Ungleichverteilung sagt die CFD-Verteilung nicht voraus (Spearman −0,13). Für die Gleichverteilung zählt nur die CFD; die neue Vorbalancierung bringt dort ~8 %, nicht die 30 % des 1D-Modells.
+>
+> **Empfehlung: Merge nach `main` — ja**, nachdem du die Punkte in 9.10.6 freigegeben hast. Der Merge selbst wurde nicht ausgeführt, nichts ist gepusht.
+
+**Commit-Folge (Branch `feat/vascular-v5-general-3d`, nichts gepusht):** `c06867d` Merge ap6 (lokal) · `39b2ea9` K8-Harness + generischer Fluid-Exporter · `f40e487` additive Radien-Vorbalancierung · `16de8f2` Hülle ⊇ Fluid + Wand an Gabelungen (G2-Fix) · `e2945d8` `_TemplateVascular3D` · `6b1bc30` `PlateSpreader1to16` nur über das Template · `abcee88` Anleitung `docs/vascular-routing.md` · `a3f84f7` Staubfilter Stator-Export · `b374980` K6-Zeittest in nicht-paralleler Collection · `c4803f2` unzulässiges Design ohne gültiges Fluid bricht den Lauf nicht mehr ab · `9da4d9b` Code-Review-Befunde · Plan-Commit 9.10 und Plan-Aufräumen (Aufgabe 6)
+
+**Reihenfolge-Abweichung (begründet):** Aufgabe 2 (Vorbalancierung) wurde *vor* dem großen K8-Lauf entschieden, weil sie alle Designs ändert; K8 auf dem alten Kern wäre verschwendetes CFD gewesen (Nutzerregel „kein verschwendetes CFD“). Der billige K8-Pilot (3 Designs + 1 CFD) lief vorher auf dem alten Kern als reiner Pipeline-Test.
+
+#### 9.10.1 Aufgabe 1 — ap6-Merge und K8
+- **ap6-Merge (`c06867d`, lokal, kein Push):** konfliktfrei (wie `git merge-tree` vorhergesagt), 15 ap6-Commits bis `ba63be7`; Build `-warnaserror` 0W/0E; volle Suite direkt danach 1252/1259 grün, 6 Opt-in übersprungen, 1 rot = lastabhängiger Laufzeittest (behoben in `b374980`, siehe 9.10.5). Hinweis: Die parallele ap6-Session arbeitet weiter auf `feat/phase4-ap6-preset-robustness`; spätere ap6-Commits müssen vor/bei dem main-Merge erneut zusammengeführt werden (Pläne `.plans/phase4_openfoam_…` und `README.md` sind Konfliktkandidaten).
+- **Werkzeug (`39b2ea9`):** `VascularMeshFunnel` (Opt-in `RUN_VASCULAR_MESH_FUNNEL=1`) schickt *neue*, machbare Halton-Designs (Index ≥ 2000, nie Teil der Halton-2000-Atlanten) durch den Produktionsexport und die Produktions-OpenFOAM-Stufe des Projekts `StatorCoolingRing` (Preset `Internal3D:StandardRans`, `snappyHexMesh` + `checkMesh`-Gate, ap6-Layer-Gate, keine Fallbacks gezählt), danach optional `simpleFoam` auf einer ΔP-Quantil-Auswahl und Spearman + $A_\zeta$-Fit. Box/Plate gehen über den neuen generischen `VascularFluidDomainExporter` (lokale Port-Schnitte statt globaler Halbraum-Schnitte).
+- **Pilot (alter Kern, Index 2900, je 1 Design):** 3/3 gemesht (681k / 318k / 658k Zellen, 13–31 s), 1 CFD konvergiert in 5,8 min (Massenbilanz 1e-4); 1D 1147 Pa vs. CFD 2488 Pa (Faktor 2,2).
+- **Mesh-Funnel (`BIC_10`, OpenFOAM v2506, Kern-Stand `6b1bc30`, `results/Vascular_v5_preview/mesh_funnel_k8f/`):**
+
+| Domäne | Designs | gemesht | Fehler | Fallback | Zellen Median (min–max) | max. Non-Ortho | Layer-Abdeckung Median (min) | Meshzeit Median |
+| :--- | ---: | ---: | ---: | ---: | :--- | ---: | :--- | ---: |
+| Stator | 30 | 29 | 1 | 0 | 755k (603k–990k) | 65,0° | 91,9 % (86,4 %) | 34 s |
+| Box 1→6 | 10 | 10 | 0 | 0 | 308k (263k–384k) | 65,0° | 91,2 % (88,4 %) | 13 s |
+| Plate 1→16 | 10 | 10 | 0 | 0 | 748k (645k–941k) | 65,0° | 91,2 % (89,3 %) | 89 s* |
+
+  **Gesamt 49/50 = 98,0 % ohne Fallback → Ziel ≥ 98 % erreicht (genau auf der Grenze).** Einziger Ausfall `Stator_H2008`: serielle Nachdiagnose (`diag_H2008/log.checkMesh`) → *eine* falsch orientierte Fläche („face pyramids“) in 796k Zellen, ein `snappyHexMesh`-Artefakt; das Mesh-Gate lehnt korrekt ab (in einer Optimierung: `MeshFailed`, 0 Solverzeit). Non-Ortho 65,0° = Qualitätsgrenze der snappy-Steuerung. *Plate-Meshzeit durch parallelen Voxel-Sweep verlängert (ungestört 25–35 s).
+- **CFD-Kurzcheck (10 Stator-Designs über die 1D-ΔP-Quantile, `simpleFoam`, massenstromgewichteter Totaldruck, ap6-Definition):** Messordner `results/Vascular_v5_preview/mesh_funnel_k8f/` (`cfd.csv`, `cfd_summary.txt`), Kopie `docs/report/04_vascular_abschluss/data/`.
+
+| Design | 1D ΔP [Pa] | CFD ΔP [Pa] | CFD/1D | 1D Cv | CFD Cv (12 Auslässe) | konvergiert | Massenbilanz | Zeit |
+| :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: |
+| H2003 | 581 | 1771 | 3,05 | 0,404 | 0,139 | Residuen ✘, ΔP-Plateau ±0,15 % | 3e-5 | 16 min |
+| H2006 | 872 | 2249 | 2,58 | 0,303 | 0,201 | ✔ | 1e-5 | 8 min |
+| H2014 | 1048 | 2872 | 2,74 | 0,420 | 0,216 | ✔ | 5e-5 | 8 min |
+| H2015 | 1259 | 2847 | 2,26 | 0,412 | 0,391 | ✔ | 4e-5 | 8 min |
+| H2026 | 1350 | 2713 | 2,01 | 0,239 | 0,296 | ✔ | 2e-5 | 7 min |
+| H2002 | 2361 | 6102 | 2,58 | 0,326 | 0,395 | ✔ | 2e-5 | 6 min |
+| H2010 | 2848 | 4849 | 1,70 | 0,256 | 0,420 | ✔ | 2e-6 | 7 min |
+| H2013 | 2896 | 7056 | 2,44 | 0,490 | 0,320 | ✔ | 3e-5 | 6 min |
+| H2024 | 3509 | 8313 | 2,37 | 0,350 | 0,240 | ✔ | 2e-5 | 6 min |
+| H2022 | 9666 | 12181 | 1,26 | 0,239 | 0,265 | ✔ | 7e-6 | 10 min |
+
+- **ΔP-Ranking: Spearman(1D, CFD) = 0,939 → K8-Kriterium ≥ 0,7 erfüllt.** 9/10 nach Residuenkriterium konvergiert; H2003 erreichte das Residuenziel im Budget von 1000 Iterationen nicht, der Druckverlust ist aber stationär (Unsicherheit über das Schlussfenster 0,15 %, Massenbilanz 3e-5) und wird mitgezählt (ohne H2003: Spearman 0,917).
+- **$A_\zeta$-Kalibrierung (V.13):** Kleinste Quadrate im Log-Verhältnis über `JunctionLossScale` ∈ [0, 6] → **$A_\zeta$ = 4,15**; RMS-Log-Fehler 0,84 → 0,28, Spearman kalibriert 0,952. Ehrliche Einordnung: Das Verhältnis CFD/1D fällt mit steigendem ΔP (3,0 → 1,26); das 1D-Modell unterschätzt vor allem die ΔP-armen Designs (Ein-/Auslass- und Krümmungsverluste fehlen weitgehend) und überschätzt mit $A_\zeta$ = 4,15 das extremste Design (H2022: 24.290 vs. 12.181 Pa). $A_\zeta$ ist damit ein **effektiver Sammelfaktor**, kein reiner Abzweig-Beiwert. **Nicht als Default übernommen:** Der Faktor fließt auch in die Vorbalancierung ein und würde alle Designs erneut ändern; für die Optimierung zählt das Ranking (Spearman), das schon ohne Kalibrierung 0,94 beträgt (Entscheidung 9.10.6 Nr. 4).
+- **Ungleichverteilung — wichtiger Negativbefund:** Der 1D-Cv sagt die CFD-Verteilung **nicht** voraus: Spearman(1D Cv, CFD Cv) = **−0,13** (gleiche Definition: Standardabweichung/Mittel der 12 Auslass-Massenströme, CFD-Mittel der letzten 50 Iterationen; Größenordnung passt, Ø 0,34 vs. 0,29). Die CFD-Metrik `FlowImbalance` der Pipeline ist zusätzlich eine Spannweite `100·(max−min)/Mittel` (40–151 %). Folgen: (1) Das Optimierungsziel „FlowImbalance“ im Stator-Projekt kommt ohnehin aus der CFD — korrekt so. (2) Der 1D-Cv ist nur eine Diagnose, und die Cv-Verbesserung der Vorbalancierung (9.10.2) ist zunächst nur im 1D-Modell belegt → gezielter CFD-A/B-Test, siehe 9.10.2 (Nachtrag). (3) Ursache vermutlich fehlende Impuls-/Strahleffekte an Gabelungen (CFD-Ströme folgen der Strahlrichtung, 1D nur Widerständen) — Ansatz für eine spätere 1D-Verbesserung, kein Merge-Thema.
+- **Nutzerfreigabe K8 (visuell):** durch K9 (9.9.6) abgedeckt; die gerechneten Fälle liegen in `mesh_funnel_k8f/work/*/OpenFoamCase_*` (VTK, `case.foam`).
+
+#### 9.10.2 Aufgabe 2 — Radien-Vorbalancierung additiv: **umgesetzt**
+- **Befund (Ursache):** `ApplyPreBalancing` baute jedes Endkanten-Radienprofil als *eine* SmoothStep-Rampe vom Start- zum End-Radius neu. Der Spline-Optimierer liest den Nennradius aus der Profilmitte (`RadiusLaw`), damit ersetzte der Neuaufbau den Murray-Nennradius durch den Mittelwert aus Start- und Endradius (dickere Endäste → Stamm-/Gabelverluste dominieren → schlechtere Verteilung).
+- **Änderung (`f40e487`, 1 Funktion, +33 Zeilen in `VascularHydraulics1D.cs`):** Das Syntheseprofil bleibt erhalten, addiert wird eine glatte Korrektur `Δ·SmoothStep(s/L)` zum ausgeglichenen Endradius; Δ wird analytisch so begrenzt, dass die Taper-Steigung unter dem harten Limit bleibt; Δ = 0 liefert das Profil unverändert (Gain 0 bleibt exakter Grenzwert, K4-Fix aus 9.9.2 bleibt erhalten). Kanten ohne Radienprofil (z. B. künftiger Weg B) fallen auf den alten Neuaufbau zurück.
+- **Lokale A/B (Halton-200, gepaart):** Cv besser in 562/567 Designs.
+- **Abnahme `BIC_10` (Halton-2000, gleiche Maschine wie Baseline `gallery_g3d1_regression_N2000`, neu `gallery_pb1_N2000`):**
+
+| Domäne | K2 alt → neu | Cv Mittel alt → neu (gepaart) | besser / schlechter | ΔP Mittel alt → neu | Pareto-HV (ΔP, Cv) alt → neu | min. ΔP alt → neu |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Stator Kreis | 97,85 → **98,65 %** | 0,547 → **0,358** | 1929 / 8 | 1705 → 2107 Pa | 0,896 → **0,989** | 407 → 483 Pa |
+| Stator Teardrop | 97,05 → **97,45 %** | 0,542 → **0,353** | 1887 / 11 | 1554 → 1921 Pa | 0,883 → **0,988** | 357 → 436 Pa |
+| Box 1→6 | 96,75 → **97,75 %** | 0,276 → **0,180** | 1899 / 3 | 4096 → 4635 Pa | 0,796 → **0,999** | 1531 → 1528 Pa |
+| Plate 1→16 | 93,15 → **93,40 %** | 0,645 → **0,462** | 1820 / 5 | 1814 → 2227 Pa | 0,943 → **0,996** | 595 → 603 Pa |
+
+  (HV relativ zur Vereinigungsfront, Referenzpunkt = 95-%-Quantil beider Atlanten.) `HydraulicBalanceGain` wirkt stärker auf Cv (Stator corr −0,18 → −0,32).
+- **Prüfkriterien der Nutzerregel:** kleine Änderung ✔ · Cv messbar besser ✔ (Front dominiert, nicht nur verschoben) · K2 in allen Domänen nicht schlechter ✔ (alle besser) · Fuzz3D 95,5 → **96,26 %** gesamt, Szenarien Base 14/14, Legacy 79,4 → 81,0 %, 0 Exceptions · K4 (Stator Kreis, Gate): weiterhin nur die akzeptierte `BranchingAlpha`-Ausnahme (Mid, 2 Sprünge, Ø 20,1 % statt vorher eine Stufe +28 %), 0 Spikes; Teardrop jetzt vollständig bestanden (vorher 1 Spike); Plate (Info) sprunghafter (`BranchingAlpha` Ø bis 80 %, 6 Spikes; vorher 48,6 %, 7) · G1–G8 ✔ (keine Domänenlogik, kein Reparatur-Pass, ersetzt einen bestehenden Schritt) · Wartbarkeit ✔. **G2:** erster Sweep (`voxel_sweep_pb1`) 0 Defekte in allen Referenz-, Szenario- und Fuzz3D-Designs, aber 1 neuer Legacy-Randfall (Seed 18: 0,11 mm³ Fluid außerhalb der Hülle, statt des alten Seed-4-Hohlraums) → Ursache im Voxel-Builder gefunden und allgemein behoben (`16de8f2`, siehe 9.10.4 Punkt 1).
+- **Ehrlicher Preis (1D):** Der mittlere 1D-Druckverlust steigt um 12–23 %, das minimal erreichbare 1D-ΔP auf Stator um ~19 % (407 → 483 Pa); die zweikriterielle 1D-Front ist klar besser. In der CFD (Nachtrag unten) zeigt sich dieser ΔP-Preis nicht. **Entscheidung: übernommen** (zur Nutzer-Review in 9.10.6).
+- **CFD-A/B-Nachtrag (nach dem K8-Befund „1D-Cv nicht prädiktiv“, `BIC_10`, alter Kern im Pilot-Deploy `FluidForge_k8`, neuer Kern = K8-Lauf; gleiche Halton-Parameter):**
+
+| Design | CFD-ΔP alt → neu [Pa] | CFD-Cv alt → neu | 1D-ΔP alt → neu [Pa] | 1D-Cv alt → neu |
+| :--- | :--- | :--- | :--- | :--- |
+| H2006 | 2257 → 2249 (−0,3 %) | 0,204 → 0,201 | 869 → 872 | 0,290 → 0,303 |
+| H2015 | 3064 → 2847 (−7,1 %) | 0,438 → **0,391** | 947 → 1259 | 0,619 → 0,412 |
+| H2024 | 8195 → 8313 (+1,4 %) | 0,305 → **0,240** | 3103 → 3509 | 0,539 → 0,350 |
+| H2026 | 2545 → 2713 (+6,6 %) | 0,275 → 0,296 | 1150 → 1350 | 0,299 → 0,239 |
+
+  **Befund:** In der CFD verbessert die additive Vorbalancierung die Verteilung im Mittel um **8 %** (Cv 0,306 → 0,282, 3 von 4 Designs besser) — deutlich schwächer als das 1D-Modell verspricht (−30…35 %) — und der vom 1D-Modell vorhergesagte ΔP-Anstieg (+12…23 %) **tritt in der CFD nicht auf** (Ø +0,2 %, Spannweite −7 … +7 %). n = 4 ist kein statistischer Beweis, aber kein Hinweis auf Schaden. Entscheidung bleibt **übernommen**; der Nutzen ist als „mäßig, richtungsgleich“ einzuordnen (Daten `docs/report/04_vascular_abschluss/data/prebalancing_cfd_ab.txt`; Spaltenkopf dort: die letzten vier Spalten sind 1D-ΔP/Cv alt, 1D-ΔP/Cv neu).
+- **Testanpassungen (transparent):** (1) Stetigkeitstest Gain → 0 prüft jetzt die Vorbalancierung selbst streng (Radien < 1e-3 mm, 1D-ΔP des vorbalancierten Graphen < 0,1 %) und die ganze Engine gegen die K4-Sprungschwelle 15 % statt 2 %: Der Spline-Optimierer reagiert auf 0,0002 mm Radienänderung mit bis zu ~4 % ΔP (anderes lokales Minimum), gemessen **auch mit der alten Variante** (±3 % über Gain 1e-4…0,1). (2) `TargetBranchAngleDeg`-Prüfung gepaart über 8 Designpunkte statt 1 Punkt 25°/60° (siehe 9.10.4 Punkt 3).
+
+#### 9.10.3 Aufgabe 3 — V.14 / K10: Template-Projekt und zweites Bauteil ohne Kernänderung: **bestanden**
+- **`_TemplateVascular3D` (`e2945d8`)** aus `BoxCoolingManifold1to6`: Problem-Adapter `MyVascularProjectProblem.cs` (Ports, Keep-in, Hindernisse, Wandgesetz, DNA-Mapping — die *einzige* Datei, die ein Nutzer anpasst), Generator (Netz → Multi-Patch-Fluid über neuen generischen `VascularFluidDomainExporter`, druckbare Hülle über `ExportShell`, harte Gates als normierte Margins `Gate_<Name>`, 1D-Vorhersage als Passivparameter), `GeometryConstraints` (alle Kern-Gates als Pre-CFD-Constraints, fehlende Metrik = verletzt), Fitness (ΔP + FlowImbalance, qNEHVI), `project.json`/`simulation.json`/`solvers/openfoam.json` (Preset `Internal3D:StandardRans`). `new-project.ps1 -Template Vascular3D` mit eigenen „Next steps“; Template aus App-Build und Server-Projektliste ausgenommen, von den Tests kompiliert.
+- **`PlateSpreader1to16` (`6b1bc30`)** nur per `new-project.ps1 PlateSpreader1to16 -Template Vascular3D`, danach nur Problem-Adapter (Ports/Keep-in/Säulen/Wandgesetz der Referenzdomäne 3) und `project.json` (generische DNA-Grenzen, Wand 1,8 mm) angepasst. **Beleg K10:** `git diff --stat 16de8f2..6b1bc30 -- src/FluidForge/Kernels/Vascular/` → **0 Dateien**; Gesamt-Diff 24 Dateien, alle außerhalb des Kerns.
+- **Nachweise:** `VascularTemplateProjectTests` (Template vollständig, kommentiert, isoliert; **Template und PlateSpreader erzeugen bitgleich dieselben Designs wie die Kernel-Fixtures** — Geometrie, ΔP, Cv; Gate-Constraints). Projekt-Atlas über die echten Adapter (`RUN_VASCULAR_PROJECT_ATLAS`, `BIC_10`, Halton-2000): Template **97,75 %**, PlateSpreader **93,40 %** (= Kernel-Domänen). `--smoke-test` PlateSpreader1to16 lokal und `BIC_10`: **PASS 6/6 Proben wasserdicht, 9/9 Parameter EFFECTIVE**. Stator-Smoke `BIC_10`: 6/6 wasserdicht, 9/10 EFFECTIVE (`UpperLowerSplitBias` DEAD bei ±5 % um 0 — bekannter ordinaler Charakter, 9.8/9.9.3, akzeptiert) → Exit 1 nur deswegen.
+- **Anleitung (`abcee88`):** [`docs/vascular-routing.md`](../docs/vascular-routing.md) „New vascular part in 5 steps“ (Primitive aus `VascularSdfPrimitives.cs`/`VascularSdfPrimitives3D.cs`, Beispiele `tests/…/VascularScene3D.cs`), verlinkt aus `README.md`, `docs/creating-a-project.md`, `src/projects/README.md`.
+
+#### 9.10.4 Aufgabe 4 — Restpunkte
+| # | Punkt (Quelle) | Ergebnis | Status |
+| :--- | :--- | :--- | :---: |
+| 1 | Hüllen-Staub < 1 mm³ im Exporter (9.8 Nr. 4) | Neuer `StlComponentFilter` (Kernels/PicoGk/InternalFlow, Union-Find über gemeinsame Vertices, Volumen je Komponente): im Template-Hüllen-Export (`e2945d8`) und im Stator-Druck-/Kontext-STL (`a3f84f7`); Unit-Test | ✔ erledigt |
+| 1b | G2-Randfall Hülle (9.9.1, Legacy-Seed 4 Hohlraum; neu Seed 18 Leck) | Ursache: Fluid- und Hüllen-Gabelrundung sind zwei unabhängige Closings mit derselben (an nahen Kanten gekappten) Maskenkugel; am Maskenrand konnte die Fluid-Rundung über die Hülle hinausragen. Fix `16de8f2`: lokale Hüllen-Rundung ∪ (lokale Fluid-Rundung ⊕ Mindestwand) → Hülle ⊇ Fluid + Wand an jeder Gabelung per Konstruktion; Regressionstest `VascularShellGuaranteeTests`. Lokaler Voll-Sweep (214 Designs): **0 Defekte, auch Legacy 0** (Seed 4 und 18 behoben) | ✔ erledigt (Server: siehe 9.10.5) |
+| 2 | V.12 `MergePullFraction` / `HierarchyBias` (optional) | nicht umgesetzt: 70 (Stator) / 55 (Plate) verschiedene Topologien je Halton-200, `MeanGenerations` Plate 4,8 ≥ 3,0, Galerie vom Nutzer freigegeben (K9); neue DNA-Parameter widersprechen der Nutzerlinie „weniger Parameter“ | verworfen (begründet) |
+| 3 | V.12 `K_DIV` auf `v4.1`-Niveau (std Len ≥ 150 mm, Bif ≥ 8 mm, vorläufige Ziele) | nicht erreicht (≈ 81 / 5 mm); `v4.1` erreichte seine Vielfalt bei 2 % Machbarkeit. Verbindlich ist K3 (80 / 4 / 1,2) — erfüllt, Länge knapp — plus Nutzerurteil der Galerie (K9 ✔) | verworfen (Ziel war vorläufig) |
+| 4 | V.13 Split-Bias-Modifier glätten (10/10 `EFFECTIVE`) | Nutzerentscheidung 9.9.6: bleibt ordinal, BoTorch kommt damit besser zurecht (9.9.3) | ✔ entschieden, nichts zu tun |
+| 5 | V.13 $A_\zeta$-Kalibrierung + Spearman | siehe 9.10.1 (K8) | siehe K8 |
+| 6 | E-DNA `TargetBranchAngleDeg` (9.7) bewerten | **Messung:** über den vollen Bereich 20° → 110° ändert sich der mittlere Öffnungswinkel gepaart über 8 Designs (Base, Mid, 6 Halton) um nur **0,93°** (alter Vorbalancierungs-Code: **0,15°**); der frühere Einzelpunkt-Test (25°/60°, „> 1°“) war nur durch Optimierer-Rauschen grün (1,8°). Atlas-Korrelation Parameter ↔ gemessener Winkel +0,20…0,24, zu ΔP/Cv ≈ 0. **Experiment (nicht übernommen):** 5-faches Gewicht der Kräftebilanz-Energie (`kFb` 2 → 10) → nur 1,6° Wirkung, Plate fällt auf 89,5 % (< 90-%-Gate). Den Winkel bestimmen Auslasslage und `BranchingAlpha` (Plate corr −0,50). **Bewertung:** Der Vorschlag aus 9.7 ist richtig — *ein* Exponent für Topologie und Abgangsrichtungen (Kräftebilanz mit `BranchingAlpha`), `TargetBranchAngleDeg` entfällt (10D → 9D, BoTorch-freundlicher). **Nicht umgesetzt**, weil es den Suchraum aller Projekte ändert (Nutzerentscheidung 9.10.6); Test prüft bis dahin ehrlich nur die Richtung (gepaart, > 0°) | bewertet, Entscheidung offen |
+| 7 | 9.7 Plate-Einlass-S-Schlenker (Galerie #1/#4) | durch Nutzerfreigabe der Galerien (K9) erledigt; kein eigener Eingriff | ✔ erledigt (K9) |
+| 8 | 9.7 Verteilungsziel über 1D-Widerstand statt Länge | anders gelöst: additive Vorbalancierung (9.10.2) senkt Cv um 30–35 % ohne Topologie-Eingriff; der Topologie-Ausgleichsterm bleibt zurückgerollt (9.7 R-Liste) | ✔ erledigt |
+| 9 | 9.7 Nr. 7 `HydraulicBalanceGain`-Sättigung | mit additiver Korrektur wirkt der Gain deutlich stärker (corr zu Cv −0,18 → −0,32); Kappe 1,35 × Nennradius bleibt als Sicherheitsgrenze | ✔ erledigt |
+| 10 | V.15 BoTorch-Kurzlauf (≥ 50 Evaluationen) | mit 1D-Zielfunktion erbracht (9.9.3: 3 Seeds × 80, frei besser als eingefroren); ein CFD-BoTorch-Lauf gehört in den großen Showcase-Lauf (Phase 4.3b, Showcase wird laut `Anmerkungen.txt` neu überdacht) | verschoben (begründet) |
+| 11 | G4 Code-Schlankheit (`Kernels/Vascular/` Richtwert ≤ 2.200 Zeilen) | **nicht eingehalten: 4.208 Zeilen** in 15 Dateien (größte 595, harte Einzeldatei-Grenze 600 per Architektur-Test ✔). Zuwachs durch 3D-Primitive, Port-Bohrungen, Gabel-Platzierung, Numerik-Auslagerung; Verdichtung jetzt wäre Umbau-Risiko ohne Nutzen | offen, ehrlich dokumentiert (9.10.6) |
+
+#### 9.10.5 Aufgabe 5 — Abschluss-Review §7 K1–K10 und §9.5 Merge-Gate
+**§7 Abnahmekriterien (Stand nach 9.10, alle Messungen `BIC_10` sofern nicht anders angegeben):**
+
+| Kriterium | Ziel | Beleg (Commit · Messordner · Zahl) | Status |
+| :--- | :--- | :--- | :---: |
+| **K1** Problemunabhängigkeit | Architektur-Tests grün, `Core/`/`Solvers/` 0 Zeilen, ein Kern für alle Domänen | `VascularKernel_Is_100Pct_Domain_And_PicoGk_Agnostic` + `ArchitectureBoundaryTests` grün (Suite); `git diff main..e9163f6 -- Core Solvers` = 0, alle 19 Core/Solvers-Dateien kommen ausschließlich aus dem ap6-Merge (`git diff ba63be7..HEAD -- Core Solvers` = 0); Stator, Box, Plate, Template, PlateSpreader, 7 Szenarien, 2000 Fuzz3D über denselben Kern | ✔ (Core/Solvers-Änderungen = ap6, eigener Review dort) |
+| **K2** Roh-Machbarkeit | Stator ≥ 95, Teardrop ≥ 90, Box ≥ 95, Plate ≥ 90 % | `f40e487` · `gallery_pb1_N2000`: **98,65 / 97,45 / 97,75 / 93,40 %**; Fuzz3D 96,26 % | ✔ |
+| **G2** ausgelieferte Defekte | 0 | `16de8f2` · `voxel_sweep_k8f_sw2`: **0 / 214** (Stator, Teardrop, Box, Plate je 30, 20 Legacy, 14 Szenarien, 60 Fuzz3D); lokal identisch 0 / 214 | ✔ (erstmals ohne Randfall) |
+| **K3** Vielfalt | std Len ≥ 80 mm, Bif ≥ 4, Spread ≥ 1,2; alle Parameter `EFFECTIVE` | std Len 80,2 mm (Halton-2000; Halton-200 80,7), 70 Topologien; Smoke Stator 9/10 `EFFECTIVE` (`UpperLowerSplitBias` ordinal, akzeptiert 9.9.6), PlateSpreader 9/9; `TargetBranchAngleDeg` formal `EFFECTIVE`, aber auf den Öffnungswinkel nur ~1° Wirkung (9.10.4 Nr. 6) | ✔ mit dokumentierten Ausnahmen |
+| **K4** Stetigkeit (neu) | Stator Kreis ≤ 10 Sprünge, Ø ≤ 20 %, 0 Spikes | `k4_pb1`: nur `BranchingAlpha`/Mid (2 Sprünge, Ø 20,1 %, 0 Spikes) — akzeptierte Ausnahme 9.9.6; Teardrop bestanden | ✔ (Nutzerausnahme) |
+| **K5** Voxel-Querschnitt | RMS ≤ 0,6 Voxel, wasserdicht | `VascularVoxelBuilderTests` grün; Smoke 6/6 + 6/6 `Open=0, NonMan=0` | ✔ |
+| **K6** Laufzeit & Code | Mittel < 100, p95 < 250 ms; 0W/0E; Suite grün; `Kernels/Vascular` ≤ ~2.200 Z. | Stator seq. 75,8 / 124,2 ms (`gallery_pb1_N2000`); `-warnaserror` 0W/0E; Suite siehe unten; **4.208 Zeilen** (Richtwert verfehlt, keine Datei > 600) | ✔ / Codegröße ✘ (dokumentiert) |
+| **K7** Weg-B-Bereitschaft | Schleifen-Trockentest | unverändert grün (`VascularHydraulicsTests`) | ✔ |
+| **K8** Mesh-Funnel / CFD / Nutzerfreigabe | ≥ 98 %, Spearman ≥ 0,7, visuelle Freigabe | `39b2ea9` · `mesh_funnel_k8f`: **49/50 = 98,0 %**; CFD 10 Stator-Designs: Spearman ΔP **0,939**, $A_\zeta$ = 4,15; 1D-Cv nicht prädiktiv für CFD-Cv (−0,13, Befund 9.10.1); visuelle Freigabe = K9 | ✔ (ΔP-Kriterium); Cv-Befund dokumentiert |
+| **K9** Organik / Nutzerfreigabe | Galerie freigegeben | 9.9.6 (Nutzerzitat) | ✔ |
+| **K10** Übertragbarkeit | neues Bauteil ohne Kernänderung | `6b1bc30`: 0 Dateien in `Kernels/Vascular/`; Atlas 93,40 %; Smoke PASS | ✔ |
+
+**§9.5 Merge-Gate:**
+
+| Punkt | Stand | Status |
+| :--- | :--- | :---: |
+| 1. K1–K8 (K2 auf drei Domänen, K4 gemäß Entscheidung) | siehe oben | ✔ mit dokumentierten Ausnahmen (K3 Split-Bias ordinal / Winkelparameter schwach, K4 `BranchingAlpha`, K6 Codegröße) |
+| 2. K9 Organik + Nutzerfreigabe | 9.9.6 | ✔ |
+| 3. K10 | 9.10.3 | ✔ |
+| 4. Build 0W/0E, Suite grün, Peer-Review `APPROVE`, Core/Solvers unberührt | Build `-warnaserror` 0W/0E (lokal + `BIC_10`). Suite **lokal 1273/1279 grün, 0 rot**, 6 Opt-in-Live-Tests übersprungen (`b374980`: K6-Zeittest in nicht-paralleler Collection, vorher in jedem lokalen Volllauf lastbedingt rot). **`BIC_10` 1276/1279** (Deploy per `git archive`, Quellen nach LF): 3 SU2-Integrationstests rot, weil `SU2_CFD` auf der Vascular-Maschine nicht installiert ist (Umgebung; lokal grün). Code-Review (`/code-review` medium über `c06867d..HEAD`): 1 *important* (Funnel-Absturz bei genau 1 CFD-Design) + 6 Nits → `9da4d9b` behebt 1 + 4, 2 Effizienz-Nits begründet akzeptiert (Hüllenexport je machbarer Variante, zweite lokale Gabelrundung: Sekunden gegen Minuten CFD) → kein offener Befund. Core/Solvers: nur ap6-Inhalt | ✔ (Umgebungsausnahme SU2 auf `BIC_10`) |
+
+#### 9.10.6 Offene Nutzerentscheidungen
+Diese Punkte wurden autonom entschieden oder bewusst offen gelassen und brauchen deinen Blick:
+
+1. **Merge nach `main` (Rückfrage nötig):** `feat/vascular-v5-general-3d` enthält den lokalen ap6-Merge (`c06867d`), also auch alle Core-/Solver-Änderungen von ap6. Die ap6-Session arbeitet parallel weiter, deshalb müssen spätere ap6-Commits beim Merge erneut zusammengeführt werden (Konfliktkandidaten: `.plans/README.md`, `.plans/phase4_openfoam_…`). Optionen: (a) Vascular-Branch inklusive ap6 jetzt nach `main` mergen; (b) erst ap6 nach `main`, dann Vascular.
+2. **Radien-Vorbalancierung (umgesetzt, `f40e487`):** Im 1D-Modell ist die Front (ΔP vs. Cv) klar besser, das *minimal* erreichbare 1D-ΔP steigt aber um ~19 %. In der CFD (4 Designs) wird Cv im Mittel 8 % besser (3/4), ΔP bleibt im Mittel gleich. Nutzen also mäßig, kein Schaden erkennbar. Bei Ablehnung genügt `git revert f40e487`; der G2-Fix `16de8f2` bleibt davon unabhängig gültig.
+3. **`TargetBranchAngleDeg` streichen (Empfehlung, nicht umgesetzt):** Über den vollen Bereich wirkt der Parameter nur ~1° auf den Öffnungswinkel und praktisch gar nicht auf ΔP oder Cv. Vorschlag: Ein Exponent (`BranchingAlpha`) für Topologie und Abgangsrichtungen, DNA dann 9D statt 10D. Das ändert den Suchraum aller Vascular-Projekte, deshalb ist es deine Entscheidung.
+4. **$A_\zeta$ (Abzweigverlust-Skalierung):** Kalibriert **4,15** (RMS-Log-Fehler 0,84 → 0,28), **nicht** als Default übernommen: Der Faktor wirkt auch in der Vorbalancierung und würde alle Designs erneut ändern; das Ranking (Spearman 0,94) ist schon ohne ihn gut. Option: `JunctionLossScale` nur für die *gemeldete* 1D-Vorhersage setzen (absolut plausiblere Pa-Werte) oder erst zusammen mit einem besseren 1D-Gabelmodell (Impuls/Strahl, siehe Cv-Befund) neu kalibrieren.
+5. **Codegröße `Kernels/Vascular/` (G4-Richtwert 2.200, Ist 4.208 Zeilen):** Akzeptieren (meine Empfehlung: eine Verdichtung jetzt brächte Risiko ohne Nutzen) oder später als eigenes Aufräum-Paket.
+6. **Smoke `StatorCoolingRing`:** `UpperLowerSplitBias` ist bei ±5 % „DEAD“ (ordinal, schon so entschieden). Der Smoke-Test des Stators endet deshalb weiterhin mit Exit 1, obwohl alle 6 STLs wasserdicht sind.

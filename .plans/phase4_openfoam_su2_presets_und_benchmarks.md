@@ -262,6 +262,15 @@ Die Reibung im geraden Zwilling beträgt $\lambda = 0{,}0182$ (Blasius 0,0178) �
 
 Die Mesh-Robustheit ist gelöst (kein stilles Rechnen mit gescheiterten Layern mehr, Gate und Logik greifen). Der $C_T$-Fehler bleibt, ist aber jetzt **eindeutig zerlegt**: (i) Reibung mit Wandfunktion bei $y^+ pprox 32$ liegt +12 % über ITTC-57 (0,00291; SU2 wandaufgelöst $y^+ pprox 1$: 0,00280), (ii) der Druckwiderstand (0,00084) ist in **beiden** Codes ≈ 3× der aus Literaturformfaktor 1+k = 1,08 erwarteten ≈ 0,0002–0,0003 (SU2: 0,00068). Beide Solver mit SST liefern also dieselbe Druckwiderstands-Überhöhung → kein OpenFOAM-spezifischer Fehler; Kandidaten: SST-Vorhersage der Heckablösung/Rückströmung am Ellipsoidheck, Referenzwert-Definition (die Primärquelle von $C_T = 0{,}00314$ ist weiterhin nicht verifiziert). Ein sauberer Gegencheck wäre die gemessene $C_p$-Verteilung (Huang et al. 1992) gegen `wall.vtp`.
 
-### 10.6 B3b — SUBOFF SU2 (4,53 Mio. Zellen)
-*(Restart-Test mit `VENKAT 0.5` + `MUSCL_TURB = YES` aus der konvergierten Lösung von Run 2 auf der Var-99-Netzdatei läuft; ein Neu-Lauf der Pipeline (≈ 1,7 h bei 18 Kernen) passte nicht mehr ins Zeitfenster.)*
+### 10.6 B3b — SUBOFF SU2 (4,53 Mio. Zellen): Schema-Tests per Restart aus der konvergierten Run-2-Lösung (Var-99-Netz, 8–12 Kerne)
+
+Ein vollständiger Pipeline-Neulauf (≈ 1,7 h bei 18 Kernen) passte nicht mehr ins Zeitfenster; stattdessen wurden zwei Schemaänderungen als Restart auf der Lösung von Run 2 ($C_T = 0{,}00346$) getestet. **Falle:** Die Restart-Datei von Run 2 gehört zum Var-99-Netz (1.615.386 Punkte), nicht zum Var-1-Netz (1.602.600) — mit dem falschen Netz startet SU2 still von der Anströmung.
+
+| Variante | $C_T$ nach ≈ 150–250 It. | Befund |
+| :--- | ---: | :--- |
+| Run 2: `VENKAT 0.05`, Turbulenz 1. Ordnung | 0,00346 (+10,2 %) | Ausgangslage |
+| `VENKAT 0.5` + `MUSCL_TURB = YES` | **0,00227 (−28 %)** | unphysikalisch (unter ITTC-Reibung 0,00291): zweite Ordnung in $k$/$\omega$ lässt die Grenzschicht auf dem Tet/Prisma-Netz verarmen → **für 3D nicht verwenden** |
+| `VAN_ALBADA_EDGE` (Fluss 2. Ordnung) | 0,00357 (+13,7 %), noch leicht steigend | **keine Verbesserung** gegenüber `VENKAT 0.05` |
+
+**Entscheidung:** `External3D:VerificationFine` bleibt bei `VENKAT 0.05`; die 3D-Druckwiderstandsüberhöhung (SU2 0,00068, OpenFOAM 0,00084 gegenüber ≈ 0,0002–0,0003 aus dem Formfaktor) ist **kein Limiter-Effekt** — beide unabhängigen Codes liefern sie. B3b bleibt **WARN** ($C_T$ +10,6 %, +5,3 % über der Bandgrenze). Nächste Schritte: gemessene $C_p$-Verteilung (Huang et al. 1992) gegen `wall.vtp`/`surface.csv` legen und die Primärquelle des Sollwerts prüfen, danach Netzstudie (Heck-Tet-Kern → Prismen/Hexa).
 

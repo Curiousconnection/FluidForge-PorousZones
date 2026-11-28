@@ -245,6 +245,7 @@ namespace FluidForge.Solvers.OpenFoam
         /// <summary>
         /// Maps output metric names in <see cref="ModelRecord.PassiveParameters"/> to post-processed keys
         /// (e.g. <c>{ "PressureDrop": "PressureDrop" }</c> or <c>{ "Drag": "Drag", "Lift": "Lift" }</c>).
+        /// A layer that sets <c>ResultMetrics</c> replaces the default entirely (no key-wise merge).
         /// </summary>
         public Dictionary<string, string> ResultMetrics { get; set; } = new() { ["PressureDrop"] = "PressureDrop" };
 

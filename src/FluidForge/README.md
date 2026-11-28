@@ -216,7 +216,7 @@ Every run records its `RandomSeed`, Git/deploy hash, tool versions, and a source
   2. `src/projects/<Project>/….json` (checked-in project configuration)
   3. `config/….local.json` (gitignored machine-wide escape hatch)
   4. `src/projects/<Project>/….local.json` (gitignored per-project machine escape hatch)
-  Nested objects and dictionaries (such as `ResultMetrics` or `AbsoluteTolerances`) merge **additively**; scalar values and arrays are overwritten.
+  Nested objects and dictionaries (such as `AbsoluteTolerances`) merge **additively**; scalar values and arrays are overwritten. The one exception is the top-level `ResultMetrics` dictionary: a layer that sets it **replaces** the default entirely, so dropped defaults (e.g. OpenFOAM `PressureDrop`) cannot leak into the monitored metrics.
 - **Typo protection (`ConfigSchema`):** Validates every JSON key against the target C# type's properties before deserialization (excluding free-form dictionaries such as parameter names under `BaseParameters`). Any unknown key aborts immediately and suggests the closest valid name by Levenshtein distance.
 - **`ProjectConfigDto`:** Because `System.Text.Json` does not deserialize `ValueTuple<float, float>` in `ProjectConfig.ParameterBounds` directly from `{ "Min": ..., "Max": ... }`, `ProjectConfigDto` serves as the transfer object.
 - **Provenance tracking (`EffectiveConfigWriter`):** Records which layer/file supplied every effective key, prints the startup warning block for active `*.local.json` files, and writes `results/<Project>/effective-config.json`.

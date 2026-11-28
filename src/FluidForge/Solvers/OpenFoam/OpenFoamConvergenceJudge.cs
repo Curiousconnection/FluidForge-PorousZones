@@ -109,6 +109,13 @@ namespace FluidForge.Solvers.OpenFoam
                 {
                     string targetKey = (kvp.Key ?? string.Empty).Trim();
                     string sourceKey = string.IsNullOrWhiteSpace(kvp.Value) ? targetKey : kvp.Value.Trim();
+
+                    // PressureDrop is an internal-flow quantity: in an external domain it only measures the
+                    // far-field pressure offset, so it must never decide convergence or trigger restarts,
+                    // even if it ended up in ResultMetrics (e.g. as a leftover default).
+                    if (isExternal && (IsPressureDrop(targetKey) || IsPressureDrop(sourceKey)))
+                        continue;
+
                     if (targetKey.Length > 0)
                         metricsToJudge.Add((targetKey, sourceKey));
                 }
@@ -283,6 +290,9 @@ namespace FluidForge.Solvers.OpenFoam
                 MetricUncertainties: metricUncertainties,
                 DriftingMetrics: driftingMetrics);
         }
+
+        private static bool IsPressureDrop(string key)
+            => string.Equals(key, "PressureDrop", StringComparison.OrdinalIgnoreCase);
 
         private static bool TryGetSeries(
             IReadOnlyDictionary<string, IReadOnlyList<float>> series,

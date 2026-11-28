@@ -53,7 +53,7 @@ namespace FluidForge.Kernels.Vascular
     /// </summary>
     public sealed record VascularSynthesisOptions(
         float BranchingAlpha = 0.65f,
-        float TargetBranchAngleDeg = 55.0f,
+        float TargetBranchAngleDeg = 75.0f,
         float MinBendRadiusRatio = 1.6f,
         float PathBalanceWeight = 0.25f,
         float MurrayExponent = 2.7f,
@@ -66,14 +66,16 @@ namespace FluidForge.Kernels.Vascular
     }
 
     /// <summary>
-    /// Single hard-gate evaluation result with continuous normalized margin (<c>&gt;= 0</c> means passed).
+    /// Single hard-gate evaluation result with continuous normalized margin (<c>&gt;= 0</c> means passed)
+    /// and the world position of the worst measured value (diagnostics / failure localisation).
     /// </summary>
     public readonly record struct VascularGateResult(
         string Name,
         float Value,
         float Limit,
         bool Passed,
-        float NormalizedMargin);
+        float NormalizedMargin,
+        Vector3 Location = default);
 
     /// <summary>
     /// Comprehensive pre-CFD geometric quality report containing all 10 hard-gate measurements,

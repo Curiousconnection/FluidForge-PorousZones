@@ -5,7 +5,7 @@ using FluidForge.Core;
 namespace FluidForge.Projects.StatorCoolingRing
 {
     /// <summary>
-    /// Pre-CFD hard geometric constraint evaluator for <c>StatorCoolingRing</c> (v5 kernel: 10 hard gates + volume limits).
+    /// Pre-CFD hard geometric constraint evaluator for <c>StatorCoolingRing</c> (v5 kernel: 9 hard gates + volume limits).
     /// Short-circuits meshing and OpenFOAM solving for variants violating physical stator envelope or manufacturability limits.
     /// </summary>
     public sealed class StatorCoolingRingGeometryConstraints : IGeometryConstraintEvaluator

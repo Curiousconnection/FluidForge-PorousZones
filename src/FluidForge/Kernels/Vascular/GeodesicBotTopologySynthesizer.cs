@@ -70,6 +70,7 @@ namespace FluidForge.Kernels.Vascular
                 int srcIdx = rootField.NearestSourceIndex(outletAnchors[k]);
                 groups[srcIdx >= 0 && srcIdx < groups.Length ? srcIdx : 0].Add(k);
             }
+            EnsureEveryInletFeedsAnOutlet(groups, inletAnchors, outletAnchors, geodesicField, baseClearance, bias);
 
             var nodes = new List<MutableNode>(problem.Inlets.Count + 2 * problem.Outlets.Count);
             var edges = new List<MutableEdge>(2 * problem.Outlets.Count);
@@ -95,6 +96,36 @@ namespace FluidForge.Kernels.Vascular
                     me.StartRadiusMm, me.EndRadiusMm, me.TargetLengthMm, me.Points, me.RadiiMm, me.EndCircularFades);
             }
             return new VascularTopologyGraph(frozenNodes, frozenEdges, IsTree: problem.Inlets.Count == 1);
+        }
+
+        /// <summary>
+        /// A declared inlet must carry flow: nearest-source assignment can leave an inlet without any outlet (a dead,
+        /// stagnant inlet pipe). Such an inlet takes over its geodesically nearest outlet from a group that keeps at
+        /// least one outlet. Deterministic (inlet order, ties by outlet index).
+        /// </summary>
+        private static void EnsureEveryInletFeedsAnOutlet(List<int>[] groups, Vector3[] inletAnchors, Vector3[] outletAnchors,
+            IVascularGeodesicField geodesicField, float clearance, float bias)
+        {
+            for (int i = 0; i < groups.Length; i++)
+            {
+                if (groups[i].Count > 0) continue;
+                GeodesicDistanceField own = geodesicField.ComputeDistanceField(new[] { inletAnchors[i] }, clearance, bias);
+                int bestGroup = -1, bestOutlet = -1;
+                float bestDist = float.PositiveInfinity;
+                for (int g = 0; g < groups.Length; g++)
+                {
+                    if (groups[g].Count < 2) continue;
+                    foreach (int k in groups[g])
+                    {
+                        float d = own.SampleDistance(outletAnchors[k]);
+                        if (!float.IsFinite(d)) d = 1e6f + Vector3.Distance(inletAnchors[i], outletAnchors[k]);
+                        if (d < bestDist || (d == bestDist && k < bestOutlet)) { bestDist = d; bestGroup = g; bestOutlet = k; }
+                    }
+                }
+                if (bestGroup < 0) return;   // fewer outlets than inlets: nothing left to share
+                groups[bestGroup].Remove(bestOutlet);
+                groups[i].Add(bestOutlet);
+            }
         }
 
         private static void BuildInletGroupTree(

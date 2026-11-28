@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Text.RegularExpressions;
+using FluidForge.Core;
 
 namespace FluidForge.Solvers.OpenFoam
 {
@@ -12,6 +13,12 @@ namespace FluidForge.Solvers.OpenFoam
     /// Single time sample of patch area-averaged pressure and velocity.
     /// </summary>
     public sealed record PatchPressureVelocitySample(float Time, float KinematicPressure, Vector3 Velocity);
+
+    /// <summary>
+    /// Single time sample of the mass-flux (<c>phi</c>) weighted patch averages of kinematic pressure and
+    /// <c>|U|^2</c> (function object <c>totalPressure_&lt;patch&gt;</c>).
+    /// </summary>
+    public sealed record PatchTotalPressureSample(float Time, float KinematicPressure, float MagSqrVelocity);
 
     /// <summary>
     /// Single time sample of patch volumetric flux <c>phi</c>.
@@ -105,11 +112,25 @@ namespace FluidForge.Solvers.OpenFoam
         {
             var pressureSamplesByPatch = new Dictionary<string, IReadOnlyList<PatchPressureVelocitySample>>(StringComparer.OrdinalIgnoreCase);
             var fluxSamplesByPatch = new Dictionary<string, IReadOnlyList<PatchFluxSample>>(StringComparer.OrdinalIgnoreCase);
+            var totalPressureByPatch = new Dictionary<string, IReadOnlyList<PatchTotalPressureSample>>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string funcDir in Directory.EnumerateDirectories(postDir))
             {
                 string dirName = Path.GetFileName(funcDir);
-                if (dirName.StartsWith("pressure_", StringComparison.OrdinalIgnoreCase))
+                if (dirName.StartsWith("totalPressure_", StringComparison.OrdinalIgnoreCase))
+                {
+                    string patch = dirName.Substring("totalPressure_".Length);
+                    var merged = new List<PatchTotalPressureSample>();
+                    foreach (string datFile in FindAllDatFilesChronological(funcDir, "surfaceFieldValue.dat"))
+                    {
+                        IReadOnlyList<PatchTotalPressureSample> parsed = ParseTotalPressureDat(datFile, out bool nonFinite);
+                        if (nonFinite) hasNonFinite = true;
+                        MergeTimeSeries(merged, parsed, static s => s.Time);
+                    }
+                    if (merged.Count > 0)
+                        totalPressureByPatch[patch] = merged;
+                }
+                else if (dirName.StartsWith("pressure_", StringComparison.OrdinalIgnoreCase))
                 {
                     string patch = dirName.Substring("pressure_".Length);
                     IReadOnlyList<string> datFiles = FindAllDatFilesChronological(funcDir, "surfaceFieldValue.dat");
@@ -215,14 +236,31 @@ namespace FluidForge.Solvers.OpenFoam
             float dpTot = (float)(pInTot - avgOutTot);
             float dpStat = (float)(pInStat - avgOutStat);
 
-            if (!float.IsFinite(dpTot) || !float.IsFinite(dpStat))
+            // PressureDrop = mass-flux weighted total pressure (what a pump has to supply, independent of the velocity
+            // profile). The older area-mean definition is kept as PressureDropAreaMean for comparison.
+            bool hasMassFluxDrop = TryComputeMassFluxPressureDrop(
+                totalPressureByPatch, fluxSamplesByPatch, inletName, outletPatches, window, rho,
+                out float dpMassFlux, out IReadOnlyList<float>? dpMassFluxSeries);
+
+            if (!float.IsFinite(dpTot) || !float.IsFinite(dpStat) || (hasMassFluxDrop && !float.IsFinite(dpMassFlux)))
             {
                 hasNonFinite = true;
             }
             else
             {
-                metrics["PressureDrop"] = dpTot;
                 metrics["PressureDropStatic"] = dpStat;
+                if (hasMassFluxDrop)
+                {
+                    metrics["PressureDrop"] = dpMassFlux;
+                    metrics["PressureDropAreaMean"] = dpTot;
+                }
+                else
+                {
+                    metrics["PressureDrop"] = dpTot;
+                    SimulationLog.Warning(
+                        "[OpenFOAM] Mass-flux weighted total pressure (postProcessing/totalPressure_*) is unavailable -- "
+                        + "PressureDrop falls back to the area-mean definition (|<U>|^2 kinetic term).");
+                }
             }
 
             // Build time series for PressureDrop convergence drift evaluation
@@ -266,6 +304,9 @@ namespace FluidForge.Solvers.OpenFoam
                 if (dpSeries.Count > 0)
                     series["PressureDrop"] = dpSeries;
             }
+
+            if (hasMassFluxDrop && dpMassFluxSeries is { Count: > 0 })
+                series["PressureDrop"] = dpMassFluxSeries;
 
             // Mass balance and flow imbalance
             if (fluxSamplesByPatch.ContainsKey(inletName) && outletPatches.All(fluxSamplesByPatch.ContainsKey))
@@ -498,6 +539,137 @@ namespace FluidForge.Solvers.OpenFoam
             }
 
             return samples;
+        }
+
+        /// <summary>
+        /// Parses an OpenFOAM <c>surfaceFieldValue.dat</c> file containing
+        /// <c>Time weightedAverage(p) weightedAverage(magSqrU)</c> (weights: <c>phi</c>).
+        /// </summary>
+        public static IReadOnlyList<PatchTotalPressureSample> ParseTotalPressureDat(string datPath, out bool hasNonFinite)
+        {
+            hasNonFinite = false;
+            var samples = new List<PatchTotalPressureSample>();
+
+            foreach (string rawLine in File.ReadLines(datPath))
+            {
+                string trimmed = rawLine.Trim();
+                if (trimmed.Length == 0 || trimmed.StartsWith('#')) continue;
+
+                string[] cols = trimmed.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (cols.Length < 3) continue;
+
+                if (!TryParseFloat(cols[0], out float time) ||
+                    !TryParseFloat(cols[1], out float pKin) ||
+                    !TryParseFloat(cols[2], out float magSqrU))
+                {
+                    hasNonFinite = true;
+                    continue;
+                }
+
+                samples.Add(new PatchTotalPressureSample(time, pKin, magSqrU));
+            }
+
+            return samples;
+        }
+
+        /// <summary>
+        /// Total pressure drop <c>p0_in - sum(w_i * p0_out_i) / sum(w_i)</c> in Pa from the mass-flux weighted patch
+        /// averages <c>p0 = rho * (p + |U|^2 / 2)</c> (kinematic <c>p</c>); outlets are weighted by their mean |flux|
+        /// (equal weights if no flux is available). Returns <c>false</c> if inlet or any outlet lacks data.
+        /// </summary>
+        internal static bool TryComputeMassFluxPressureDrop(
+            IReadOnlyDictionary<string, IReadOnlyList<PatchTotalPressureSample>> totalPressureByPatch,
+            IReadOnlyDictionary<string, IReadOnlyList<PatchFluxSample>> fluxSamplesByPatch,
+            string inletName,
+            IReadOnlyList<string> outletPatches,
+            int window,
+            double rho,
+            out float drop,
+            out IReadOnlyList<float>? dropSeries)
+        {
+            drop = float.NaN;
+            dropSeries = null;
+
+            if (!totalPressureByPatch.TryGetValue(inletName, out IReadOnlyList<PatchTotalPressureSample>? inSeries) || inSeries.Count == 0)
+                return false;
+
+            var outSeries = new List<IReadOnlyList<PatchTotalPressureSample>>(outletPatches.Count);
+            foreach (string outPatch in outletPatches)
+            {
+                if (!totalPressureByPatch.TryGetValue(outPatch, out IReadOnlyList<PatchTotalPressureSample>? s) || s.Count == 0)
+                    return false;
+                outSeries.Add(s);
+            }
+
+            if (outSeries.Count == 0)
+                return false;
+
+            static double TotalKinematic(PatchTotalPressureSample s) => s.KinematicPressure + 0.5 * s.MagSqrVelocity;
+
+            static double TailMeanTotal(IReadOnlyList<PatchTotalPressureSample> s, int window)
+            {
+                int count = ResolveEffectiveTailCount(s.Count, window);
+                double sum = 0.0;
+                for (int i = s.Count - count; i < s.Count; i++) sum += TotalKinematic(s[i]);
+                return sum / count;
+            }
+
+            var weights = new double[outletPatches.Count];
+            double weightSum = 0.0;
+            for (int o = 0; o < outletPatches.Count; o++)
+            {
+                if (fluxSamplesByPatch.TryGetValue(outletPatches[o], out IReadOnlyList<PatchFluxSample>? fs))
+                    weights[o] = Math.Abs(TailMeanFlux(fs, window));
+                weightSum += weights[o] > 1e-15 ? weights[o] : 0.0;
+                if (weights[o] <= 1e-15) weights[o] = 0.0;
+            }
+
+            if (weightSum <= 0.0)
+            {
+                Array.Fill(weights, 1.0);
+                weightSum = weights.Length;
+            }
+
+            double totalOut = 0.0;
+            for (int o = 0; o < outSeries.Count; o++)
+                totalOut += weights[o] * TailMeanTotal(outSeries[o], window);
+            drop = (float)(rho * (TailMeanTotal(inSeries, window) - totalOut / weightSum));
+
+            int minCount = inSeries.Count;
+            foreach (IReadOnlyList<PatchTotalPressureSample> s in outSeries)
+                minCount = Math.Min(minCount, s.Count);
+
+            if (minCount >= 2)
+            {
+                var values = new List<float>(minCount);
+                for (int idx = 0; idx < minCount; idx++)
+                {
+                    double totIn = TotalKinematic(inSeries[inSeries.Count - minCount + idx]);
+                    double outSum = 0.0, wSum = 0.0;
+                    for (int o = 0; o < outSeries.Count; o++)
+                    {
+                        double w = weights[o];
+                        if (fluxSamplesByPatch.TryGetValue(outletPatches[o], out IReadOnlyList<PatchFluxSample>? fs) &&
+                            fs.Count >= minCount)
+                        {
+                            double fw = Math.Abs(fs[fs.Count - minCount + idx].Flux);
+                            if (fw > 1e-15) w = fw;
+                        }
+
+                        outSum += w * TotalKinematic(outSeries[o][outSeries[o].Count - minCount + idx]);
+                        wSum += w;
+                    }
+
+                    double sample = rho * (totIn - outSum / Math.Max(wSum, 1e-15));
+                    if (double.IsFinite(sample))
+                        values.Add((float)sample);
+                }
+
+                if (values.Count > 0)
+                    dropSeries = values;
+            }
+
+            return true;
         }
 
         /// <summary>

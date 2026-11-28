@@ -19,7 +19,8 @@
     becomes the class name (<Name>Project) and namespace (FluidForge.Projects.<Name>).
 
 .PARAMETER Template
-    Template to copy: '3D' (uses _Template3D, default), '2D' (uses _Template2D), or 'Internal3D' (uses _TemplateInternal3D).
+    Template to copy: '3D' (uses _Template3D, default), '2D' (uses _Template2D), 'Internal3D' (uses _TemplateInternal3D),
+    or 'Vascular3D' (uses _TemplateVascular3D, organic branched channels via FluidForge.Kernels.Vascular).
 
 .EXAMPLE
     .\scripts\new-project.ps1 Propeller
@@ -31,7 +32,7 @@ param(
     [string]$Name,
 
     [Parameter(Position = 1)]
-    [ValidateSet('3D', '2D', 'Internal3D')]
+    [ValidateSet('3D', '2D', 'Internal3D', 'Vascular3D')]
     [string]$Template = '3D'
 )
 
@@ -42,6 +43,7 @@ $ProjectsRoot = Join-Path $RepoRoot 'src\projects'
 $TemplateDir = switch ($Template) {
     '2D'         { Join-Path $ProjectsRoot '_Template2D' }
     'Internal3D' { Join-Path $ProjectsRoot '_TemplateInternal3D' }
+    'Vascular3D' { Join-Path $ProjectsRoot '_TemplateVascular3D' }
     default      { Join-Path $ProjectsRoot '_Template3D' }
 }
 
@@ -50,6 +52,7 @@ $Placeholder = 'MyProject'
 $ActivePlaceholder = switch ($Template) {
     '2D'         { 'MyProject2D' }
     'Internal3D' { 'MyInternalProject' }
+    'Vascular3D' { 'MyVascularProject' }
     default      { 'MyProject' }
 }
 
@@ -79,7 +82,7 @@ if ($Name -notmatch '^[A-Za-z][A-Za-z0-9_]*$') {
     throw "Invalid project name '$Name'. Must start with a letter followed by letters, digits, or underscores -- it also becomes the class name (${Name}Project) and namespace (FluidForge.Projects.${Name})."
 }
 
-if ($Name -eq $Placeholder -or $Name -eq 'MyProject2D' -or $Name -eq 'MyInternalProject') {
+if ($Name -eq $Placeholder -or $Name -eq 'MyProject2D' -or $Name -eq 'MyInternalProject' -or $Name -eq 'MyVascularProject') {
     throw "'$Name' is a template placeholder and cannot be used as a project name. Choose the actual name for your project."
 }
 
@@ -107,6 +110,7 @@ if ($existing) {
 $templateName = switch ($Template) {
     '2D'         { '_Template2D' }
     'Internal3D' { '_TemplateInternal3D' }
+    'Vascular3D' { '_TemplateVascular3D' }
     default      { '_Template3D' }
 }
 Write-Step "Creating src/projects/$Name (copy of $templateName)"
@@ -179,6 +183,27 @@ Write-Info "$totalReplacements occurrence(s) replaced."
 # ---------------------------------------------------------------------------
 
 Write-Step "Done. src/projects/$Name/"
+
+if ($Template -eq 'Vascular3D') {
+Write-Host @"
+    Next steps (docs/vascular-routing.md, "New vascular part in 5 steps"):
+
+    1. Problem     src/projects/$Name/${Name}Problem.cs
+                   Declare ports, keep-in build space and keep-out obstacles (VascularProblemSpec).
+                   Do NOT edit src/FluidForge/Kernels/Vascular/.
+
+    2. Parameters  src/projects/$Name/project.json
+                   DNA bounds, CrossSectionProfile (1 = circular, 0 = teardrop), wall thickness.
+
+    3. Fluid       src/projects/$Name/solvers/openfoam.json (fluid properties, inlet flow rate).
+
+    4. Verify      dotnet build FluidForge.sln
+                   dotnet run --project src\FluidForge --no-build -- $Name --smoke-test
+
+    5. Run         .\scripts\sim.ps1 run -Project $Name
+"@
+    return
+}
 
 Write-Host @"
     Next steps:

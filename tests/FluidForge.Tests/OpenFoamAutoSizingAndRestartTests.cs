@@ -439,6 +439,37 @@ namespace FluidForge.Tests
         }
 
         [Fact]
+        public void ExternalInflowTurbulence_Uses_Freestream_ViscosityRatio_Not_InternalLengthScale()
+        {
+            var opts = new OpenFoamOptions
+            {
+                Density = 999.1f,
+                DynamicViscosity = 0.00011062f,
+                ReferenceLength = 0.43561f
+            };
+            const float speed = 3.05f;
+            double nu = opts.DynamicViscosity / opts.Density;
+
+            // External3D: freestream intensity 0.2 %, nu_t/nu = 1.0 (default)
+            var ext = OpenFoamCaseGenerator.ComputeInflowTurbulence(opts, true, speed, 0f);
+            Assert.True(Math.Abs((ext.K / ext.Omega) / nu - 1.0) <= 1e-3,
+                $"nut/nu expected 1.0, got {(ext.K / ext.Omega) / nu}.");
+            double kExpectedExt = 1.5 * Math.Pow(speed * 0.002, 2.0);
+            Assert.True(Math.Abs(ext.K - kExpectedExt) <= 1e-3 * kExpectedExt,
+                $"K expected {kExpectedExt}, got {ext.K}.");
+            Assert.True(Math.Abs(ext.NuTilda - 3.0 * nu) <= 1e-3 * 3.0 * nu,
+                $"NuTilda expected {3.0 * nu}, got {ext.NuTilda}.");
+
+            // Internal3D: unchanged internal length-scale formula (I = 5 %, l = 0.07 * L)
+            var intl = OpenFoamCaseGenerator.ComputeInflowTurbulence(opts, false, speed, 0f);
+            double kExpectedInt = 1.5 * Math.Pow(speed * 0.05, 2.0);
+            Assert.True(Math.Abs(intl.K - kExpectedInt) <= 1e-3 * kExpectedInt,
+                $"Internal K expected {kExpectedInt}, got {intl.K}.");
+            Assert.True(Math.Abs(intl.Omega - 11.18) <= 0.005 * 11.18,
+                $"Internal Omega expected ~11.18, got {intl.Omega}.");
+        }
+
+        [Fact]
         public void SnappyMesher_Exposes_Zero_TargetSurfaceCellSizeMm_In_AutoMode_And_Records_EffectiveLayers()
         {
             string geomDir = Sub("mesher_auto_geom");

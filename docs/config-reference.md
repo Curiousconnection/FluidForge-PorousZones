@@ -302,7 +302,9 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `Solver` | `string` | `"simpleFoam"` | OpenFOAM solver application (default `"simpleFoam"`). |
 | `TurbulenceModel` | `string` | `"kOmegaSST"` | Turbulence model: `"kOmegaSST"`, `"kOmegaSSTLM"`, `"kEpsilon"`, `"SpalartAllmaras"`, or `"laminar"`. |
 | `SecondOrderTurbulence` | `bool` | `false` | Uses second-order `bounded Gauss linearUpwind` schemes for turbulence transport (`true` in `*:VerificationFine` presets, `false` in `FastConcept`/`StandardRans`). |
-| `TurbulenceIntensity` | `float` | `0.05` | Inlet turbulence intensity as a fraction (`0.05` = 5%). |
+| `TurbulenceIntensity` | `float` | `0.05` | Inlet turbulence intensity as a fraction (`0.05` = 5%) (`Internal3D` only). |
+| `FreestreamTurbulenceIntensity` | `float` | `0.002` | Freestream turbulence intensity for `External3D` (0.2%). |
+| `FreestreamViscosityRatio` | `float` | `1.0` | Freestream eddy-to-laminar viscosity ratio `nu_t/nu` for `External3D`. |
 | `HydraulicDiameter` | `float` | `0.0` | Hydraulic diameter in meters (`0` = auto-derived from inlet patch area). |
 
 ### Fluid, Boundary Conditions & Reference Quantities

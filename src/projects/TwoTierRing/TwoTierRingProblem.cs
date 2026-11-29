@@ -39,7 +39,7 @@ namespace FluidForge.Projects.TwoTierRing
         public IReadOnlyList<float> UpperAnglesDeg { get; init; } =
             new[] { -148.5f, -115.5f, -82.5f, -49.5f, -16.5f, 16.5f, 49.5f, 82.5f, 115.5f, 148.5f };
 
-        public float OutletRadius { get; init; } = 2f;
+        public float OutletRadius { get; init; } = 1.5f;
         public float OutletBoreLength { get; init; } = 5f;
 
         // obstacles: four bolts with tool access and three conduits that cross the ring
@@ -99,7 +99,7 @@ namespace FluidForge.Projects.TwoTierRing
 
         /// <summary>
         /// Layout of the project: <c>OptimizationTargets.CoverRib</c> = 0 drops the cover rib (default 1),
-        /// <c>OutletDiameterMm</c> sets the bore of all outlets (default 4).
+        /// <c>OutletDiameterMm</c> sets the bore of all outlets (default 3: outlet area / inlet area = 1.07, see the plan).
         /// </summary>
         public static TwoTierRingLayout LayoutFor(ProjectConfig? project)
         {

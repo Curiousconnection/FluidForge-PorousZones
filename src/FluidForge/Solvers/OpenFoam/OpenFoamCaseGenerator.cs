@@ -309,6 +309,9 @@ namespace FluidForge.Solvers.OpenFoam
                     float maxTotal = isExternal
                         ? MathF.Min(1.5f * spec.BoundaryLayerThicknessMm * 0.001f, 0.35f * MathF.Max(size.Y, MathF.Max(size.Z, 1e-3f)))
                         : 0.20f * dh;
+                    // The layers must also fit into the smallest port (snappy drops layers thicker than 0.3 x the medial distance).
+                    if (!isExternal && options.CellsPerSmallestPort > 0f && smallestPortAreaM2 > 1e-12f)
+                        maxTotal = MathF.Min(maxTotal, 0.10f * MathF.Sqrt(4f * smallestPortAreaM2 / MathF.PI));
 
                     static int ComputeGeomLayers(float firstM, float targetM, float maxTotM, float ratio)
                     {

@@ -242,6 +242,8 @@ Das 935k-Netz (Faktor 0,35) bei `VENKAT 0.5`, 10° wurde nach ≈ 2.250 It. abge
 
 ### 10.4 Diagnose B2 (Rohrkrümmer, OpenFOAM) — Differenzmethode
 
+> **Überholt durch §10.10 (29.11.):** Band 0,171–0,185, Geschwindigkeitseinlass und 30 D Auslauf waren fehlerhaft. Das PASS (0,181) gilt nicht mehr, aktuell ζ = 0,206, Status WARN.
+
 $\zeta_b = (\Delta p_{t,\mathrm{Bogen}} - \Delta p_{t,\mathrm{gerade}}) / q$ mit identischer Mittellinienlänge, massenstromgewichtetem Totaldruck, $q = 5568$ Pa:
 
 | Tangenten (Einlauf / Auslauf) | Zellen | $\Delta p_\mathrm{Bogen}$ | $\Delta p_\mathrm{gerade}$ | $\zeta_b$ | Literatur (Idelchik 0,171 / Ito 0,185) |
@@ -265,6 +267,8 @@ Die Reibung im geraden Zwilling beträgt $\lambda = 0{,}0182$ (Blasius 0,0178) �
 Die Mesh-Robustheit ist gelöst (kein stilles Rechnen mit gescheiterten Layern mehr, Gate und Logik greifen). Der $C_T$-Fehler bleibt, ist aber jetzt **eindeutig zerlegt**: (i) Reibung mit Wandfunktion bei $y^+ pprox 32$ liegt +12 % über ITTC-57 (0,00291; SU2 wandaufgelöst $y^+ pprox 1$: 0,00280), (ii) der Druckwiderstand (0,00084) ist in **beiden** Codes ≈ 3× der aus Literaturformfaktor 1+k = 1,08 erwarteten ≈ 0,0002–0,0003 (SU2: 0,00068). Beide Solver mit SST liefern also dieselbe Druckwiderstands-Überhöhung → kein OpenFOAM-spezifischer Fehler; Kandidaten: SST-Vorhersage der Heckablösung/Rückströmung am Ellipsoidheck, Referenzwert-Definition (die Primärquelle von $C_T = 0{,}00314$ ist weiterhin nicht verifiziert). Ein sauberer Gegencheck wäre die gemessene $C_p$-Verteilung (Huang et al. 1992) gegen `wall.vtp`.
 
 ### 10.6 B3b — SUBOFF SU2 (4,53 Mio. Zellen): Schema-Tests per Restart aus der konvergierten Run-2-Lösung (Var-99-Netz, 8–12 Kerne)
+
+> **Überholt durch §10.9/§10.10:** „Kein Limiter-Effekt" beruhte auf 150–250 nicht konvergierten Iterationen. In 2D ist der Limiter ein belegter Effekt; die Hauptursache in 3D war das Netzwachstum außerhalb der Prismen.
 
 Ein vollständiger Pipeline-Neulauf (≈ 1,7 h bei 18 Kernen) passte nicht mehr ins Zeitfenster; stattdessen wurden zwei Schemaänderungen als Restart auf der Lösung von Run 2 ($C_T = 0{,}00346$) getestet. **Falle:** Die Restart-Datei von Run 2 gehört zum Var-99-Netz (1.615.386 Punkte), nicht zum Var-1-Netz (1.602.600) — mit dem falschen Netz startet SU2 still von der Anströmung.
 
@@ -292,6 +296,8 @@ Ein vollständiger Pipeline-Neulauf (≈ 1,7 h bei 18 Kernen) passte nicht mehr 
 **Evidenz außerhalb der Pipeline:** B1 auf dem 935k-Netz (Faktor 0,35, `VAN_ALBADA_EDGE`, 10°): nach 3.000 It. $C_D = 0{,}0131$ / $C_L = 1{,}066$, **noch nicht konvergiert** (fällt langsam: 0,0145 bei 2.375 It. → 0,0131) — ein Netzkonvergenzbeleg für das ±1-%-Ziel steht damit aus.
 
 ### 10.8 Gesamturteil AP 6 (28.11.2026) und nächste Schritte
+
+> **Überholt durch §10.10:** B2 ist nicht „sauber gelöst" (WARN); der C_T-Fehler von B3a kam aus der Freistromturbulenz (Code-Fehler) und der Wandfunktion, nicht nur aus dem Druckwiderstand.
 
 **Erreicht:** (1) P0-Core-Fixes vollständig (Bouncer aus, `ResultMetrics`-Replace, Slope-/Plateau-Konvergenz mit Chunk-Stopp, massenstromgewichteter Totaldruck, Layer-/Coverage-Gate) — Laufzeit ≈ 20 h → ≈ 1,5 h; (2) B2 sauber gelöst (Differenzmethode + entwickelte Zuströmung), (3) B1 ohne Stellgröße verbessert (`VAN_ALBADA_EDGE`, $C_D(10°)$ +10,6 % → +2,8 %), (4) B3a-Mesh robust und unbemerktes Layer-Scheitern ausgeschlossen, (5) zentrale Erkenntnis: **die $K$-Abhängigkeit ist ein Diskretisierungseffekt** (K=0.05 konvergiert mit dem Netz gegen $C_{D,p} 	o 0$), nicht ein Preset-Wert.
 
@@ -335,3 +341,39 @@ Ein vollständiger Pipeline-Neulauf (≈ 1,7 h bei 18 Kernen) passte nicht mehr 
 **B2a (Definition geklärt, sekundär belegt):** Crawford et al. 2007 (QUB) beschreiben Itos Methode: K enthält die Reibung auf der Bogenmittellinie (Δp_BT = Δp_B + Δp_BE). Ito-Formel (R/r = 3, Re = 10⁵): K = 0,227 **inkl.** Reibung → zur Differenzmethode gehört 0,227 − 0,042 = **0,185**; CFD 0,181 = **−2 %**. Idelchik: ζ = ζ_loc + ζ_fr, ζ_loc **ohne** Reibung, aber **mit k_Re** (11,5/Re^0,19 ≈ 1,29 nach Modelica-Wiedergabe) → ζ_loc ≈ **0,22**, nicht 0,171; CFD −18 %. **Das alte Band „0,171–0,185" war am unteren Ende falsch** (k_Re vergessen); korrekt 0,185–0,22. 0,181 liegt knapp darunter: PASS nur gegen Ito (Messkorrelation, ±2 %), **nicht** gegen Idelchik. Originale (Ito, Idelchik) nicht eingesehen.
 
 **Kalibrierungsmodus (Vorbefund, kein Umbau jetzt):** `MeshCalibration` nutzt feste Stufen 2,00 … 0,50 (÷√2 weiter) und die Numerik des *gewählten* Presets (StandardRans). Die Stufen sind nicht an den Faktor von `VerificationFine` (0,5 / 0,8 / 1,0 je Domäne) gekoppelt. Für „feinste Stufe = VerificationFine" wird ein kleiner Umbau nötig (Referenzstufe aus dem Preset inkl. Numerik, Leiter nach oben gröber, pro Domäne); Detailplan nach Abschluss der Presets.
+
+### 10.10 B2/B3-Überarbeitung — Ergebnisse 29.11.2026
+
+**Nutzerentscheidungen:** (1) B3-Kriterium getrennt: 3D muss ±3 % am netzkonvergierten SST-Grenzwert (0,00303, 2D-achsensymmetrisch) liegen; die Abweichung zum Versuch (0,00315) wird offen als Modellfehler geführt. (2) OpenFOAM y⁺ einstellig nur, wenn robust (Gate ≥ 85 % Layer bleibt). (3) SU2-3D bis ca. 4 Läufe.
+
+**Umgesetzte, einzeln revertierbare Commits:** `8c81534` Freistromturbulenz für External3D (Tu 0,2 %, ν_t/ν 1; vorher Kanalformel, ν_t/ν ≈ 28.000) · `faa8819` `blending tanh` für `omegaWallFunction` · `46b535b` `VolumeGrowthRate` (Gmsh 3D, Standard 0 = altes Verhalten) · `38458c9` SU2-Regler nutzt das restliche Iterationsbudget, wenn der Cauchy-Floor erschöpft ist (Drift-Gate unverändert) · `5dd4af1` B2: Volumenstrom-Einlass, 30 D/50 D · Preset `External3D:VerificationFine`: `VAN_ALBADA_EDGE` + `VolumeGrowthRate 0.15` (Beleg: A/B/D und 2D-Referenz; **noch kein konvergierter Pipeline-Lauf mit diesem Preset**).
+
+**B3a OpenFOAM (Pipeline, BIC_10 `~/Documents/FluidForge_b3of`):**
+
+| Netzfaktor | Zellen | y⁺ | C_T | zu SST 0,00303 | zu Versuch 0,00315 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,0 | 0,80 Mio. | – | 0,00308 | +1,7 % | −2,2 % |
+| **0,8 (Preset)** | 1,39 Mio. | 29 | **0,003041** (C_D,p 0,00031 / C_D,v 0,00273; Layer 100 %, 357 It.) | **+0,4 %** | **−3,5 %** |
+| 0,6 | 3,03 Mio. | 22 | 0,00301 | −0,7 % | −4,4 % |
+
+→ Kriterium (1) **erfüllt**. Die Reihe fällt monoton (−1 % je Stufe) und läuft durch den Grenzwert, weil y⁺ mitsinkt; keine formale Netzkonvergenz.
+
+**y⁺-Frage (2):** In 2D (tanh) C_T = 0,00300 (y⁺ 0,5), 0,002885 (2,5: −3,9 %), 0,003135 (5), 0,003084 (10), 0,003001 (20), 0,003012 (35). Einstellig ist ungenauer als y⁺ ≈ 20–35. Der 3D-Versuch wurde deshalb **nicht** gerechnet, y⁺ ≈ 30 bleibt. Rohrtest (entwickelt, λ gegen wandaufgelöst): Standard +9,7/+10,5/+3,7/+1,5/+0,6 % bei y⁺ 5/10/25/39/57, tanh +5,5/+3,0/−2,9/−3,0/−2,6 %. `TargetYPlus = 5` liegt in der schlechtesten Zone (nur Empfehlung, nichts geändert).
+
+**B3b SU2 3D:** Ursache: Zellen wuchsen von 0,96 mm (3 mm Wandabstand) auf 96 mm (40 mm).
+
+| Lauf | Änderung | Zellen | C_T | Status |
+| :--- | :--- | ---: | ---: | :--- |
+| Run 2 | Ausgang | 4,53 Mio. | 0,00346 | – |
+| A | nur `VAN_ALBADA_EDGE`, altes Netz | 4,53 Mio. | 0,003575 | kein Gewinn |
+| **B** | `VolumeGrowthRate 0.15` + VA | 4,70 Mio. | 0,003118 letzte It., Fenster 0,00313 (+2,9 %/+3,3 % zu SST, −1,0/−0,6 % zum Versuch) | **SIMULATION FAILED**, Drift 0,71 %, vor Fix `38458c9` |
+| D | Netz B, `VENKAT 0.05`, kurzer Restart | 4,70 Mio. | 0,00317 | nur Vergleich |
+| C | B + Prismen-Wachstum 1,2 + Abdeckung 1,5 (42 Layer) | 5,47 Mio. | **offen** | gestartet auf BIC_12 `~/Documents/FluidForge_b3run2`; Server seit dem Morgen nicht erreichbar |
+
+C_D,p-Überschuss gegen 2D: 36 → 9·10⁻⁵, Rest am Heck (x/L 0,88–0,96). B3b ist **nicht bestanden** (kein konvergierter Lauf; das Fenstermittel liegt knapp über +3 %).
+
+**B2:** ζ = **0,2064** (Volumenstrom-Einlass, 30 D/50 D, 449k Zellen, λ_Zwilling 0,0171–0,0174). Netzeffekt bei 20 D/30 D +0,5 % (289k → 600k), Sättigung des Auslaufgradienten erst bei ~40 D. Literatur: Ito netto 0,185 (+11,5 %), Idelchik mit k_Re ≈ 0,22 (−7 %); Originale nicht eingesehen, Idelchik-k_Re mit Unsicherheit (~1,19–1,29 → 0,204–0,22). Das alte 0,181 war Zufall aus drei Fehlern (falsches Band, Einlass-Patch 683,6 statt 706,4 mm² → q zu groß, Auslauf zu kurz). **Status WARN** (zwischen zwei Korrelationen, nicht ≤ 3 %), Nutzerentscheid offen.
+
+**Fehler/Learnings:** Voxel-Einlasspatches liegen 3,3 % unter der Kreisfläche → alle `Internal3D`-Geschwindigkeitseinlässe liefern zu wenig Volumenstrom (offen). · `postProcess` auf unfertigen Läufen liefert t = 0. · Auf gemeinsam genutzten Servern nur eigene PIDs über `/proc/PID/cwd` beenden, kein breites `pkill`.
+
+**Offen:** (a) C auswerten: Wachstum 1,2/Abdeckung 1,5 ins Preset ja/nein; (b) konvergierter B3b-Lauf mit finalem Preset; (c) B2-Akzeptanz; (d) 3D-Versuch einstelliges y⁺ ja/nein; (e) `TargetYPlus`-Regel; (f) Patch-Flächen-Korrektur; (g) Solver-Sollwert 0,00314 → 0,00315; (h) Kalibrierung, siehe [`phase4_2b_kalibrierung_am_preset.md`](phase4_2b_kalibrierung_am_preset.md); (i) `results/`-Abruf von B3a/B3b/B2 und Berichte B2/B3 in `docs/report/01_physik_benchmarks`.

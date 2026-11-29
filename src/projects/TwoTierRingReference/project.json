@@ -1,8 +1,9 @@
 {
-  // TwoTierRingReference -- ring main with constant branches, comparison part of TwoTierRing (single run)
+  // TwoTierRingReference -- ring main with constant branches, comparison part of TwoTierRing (single run per ring diameter).
+  // CoverRib: 1 = same task as TwoTierRing (ring interrupted by the cover rib), 0 = closed ring without rib (easier task)
   "$schema": "../../../schemas/project.schema.json",
   "BaseParameters": { "RingRadiusMm": 6.5 },
-  "ParameterBounds": { "RingRadiusMm": { "Min": 5.0, "Max": 6.6 } },
-  "OptimizationTargets": { "CrossSectionProfile": 1.0, "WallThicknessMm": 1.8 },
+  "ParameterBounds": { "RingRadiusMm": { "Min": 4.0, "Max": 6.8 } },
+  "OptimizationTargets": { "CrossSectionProfile": 1.0, "WallThicknessMm": 1.8, "CoverRib": 1.0 },
   "DimensionalParameters": []
 }

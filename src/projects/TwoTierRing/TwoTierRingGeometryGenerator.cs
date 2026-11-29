@@ -57,7 +57,7 @@ namespace FluidForge.Projects.TwoTierRing
 
             float solidVolume = 0f;
             if (_exportShell && net.Quality.IsFeasible)
-                solidVolume = TwoTierRingSolidBuilder.BuildAndExport(net.Graph, spec, TwoTierRingLayout.Default, Path.Combine(outputDirectory, $"{baseName}_printable.stl"));
+                solidVolume = TwoTierRingSolidBuilder.BuildAndExport(net.Graph, spec, TwoTierRingProblem.LayoutFor(_project), Path.Combine(outputDirectory, $"{baseName}_printable.stl"));
 
             foreach (VascularGateResult gate in net.Quality.Gates)
                 result.AddMetric(GateMetricName(gate.Name), gate.NormalizedMargin, MetricScaling.None);

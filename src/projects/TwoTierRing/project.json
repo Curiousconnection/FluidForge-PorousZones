@@ -2,17 +2,17 @@
   // TwoTierRing -- Project Settings (Single Source of Truth). See docs/vascular-routing.md and docs/creating-a-project.md
   "$schema": "../../../schemas/project.schema.json",
   // Vascular DNA (all continuous, read by TwoTierRingProblem.ToOptions). Narrow a bound only where the build space
-  // cannot route it (here: thick trunks in the 38 mm wide ring, MurrayExponent >= 2.5 and BaseChannelScale <= 1.08; 289 of 300 valid).
+  // cannot route it (here: thick trunks in the 38 mm wide ring, MurrayExponent >= 2.5 and BaseChannelScale <= 1.08; 278 of 300 valid).
   "BaseParameters": {
-    "BranchingAlpha": 0.68,
-    "TargetBranchAngleDeg": 75.0,
-    "MinBendRadiusRatio": 1.70,
-    "PathBalanceWeight": 0.25,
-    "MurrayExponent": 2.70,
-    "BaseChannelScale": 1.00,
-    "ObstacleOverpassBias": 0.60,
-    "HydraulicBalanceGain": 0.55,
-    "ResidualThroatTilt": 0.00
+    "BranchingAlpha": 0.84,
+    "TargetBranchAngleDeg": 33.0,
+    "MinBendRadiusRatio": 2.53,
+    "PathBalanceWeight": 0.36,
+    "MurrayExponent": 3.18,
+    "BaseChannelScale": 1.05,
+    "ObstacleOverpassBias": 0.89,
+    "HydraulicBalanceGain": 0.56,
+    "ResidualThroatTilt": 0.02
   },
   "ParameterBounds": {
     "BranchingAlpha":       { "Min": 0.22,  "Max": 0.95 },
@@ -27,12 +27,14 @@
   },
   // ExportPrintableSolid: 1 = complete part (flange, boss, supports, nozzles) for every valid design (about 30 s each), 0 = off
   // CrossSectionProfile: 1 = circular (FDM default), 0 = 45 deg teardrop (self-supporting, metal LPBF)
+  // CoverRib: 1 = radial rib of the housing cover at 57.75 deg (interrupts every closed ring), 0 = without
   // AdditivePreBalancing: 1 = additive radius pre-balancing (default), 0 = former rebuild of the terminal radius profiles
   "OptimizationTargets": {
     "CrossSectionProfile": 1.0,
     "CrossSectionAspect": 1.0,
     "WallThicknessMm": 1.8,
     "ExportPrintableSolid": 0.0,
+    "CoverRib": 1.0,
     "AdditivePreBalancing": 1.0
   },
   "DimensionalParameters": []

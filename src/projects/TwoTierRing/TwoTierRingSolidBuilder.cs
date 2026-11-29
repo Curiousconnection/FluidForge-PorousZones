@@ -281,6 +281,13 @@ namespace FluidForge.Projects.TwoTierRing
                 using Voxels tool = Rod(TwoTierRingLayout.Cylindrical(layout.BoltCircleRadius, deg, BoltSeatZ), TwoTierRingLayout.Cylindrical(layout.BoltCircleRadius, deg, 75f), ToolRadius);
                 solid.BoolSubtract(tool);
             }
+            if (layout.HasRib)
+            {
+                Vector3 radial = TwoTierRingLayout.Radial(layout.RibAngleDeg);
+                var slot = new BaseBox(new LocalFrame(radial * 60f + Vector3.UnitZ * layout.RibMinZ, Vector3.UnitZ, radial), 80f, 80f, layout.RibThickness + 2f * layout.RibClearance);
+                using Voxels sv = slot.voxConstruct();
+                solid.BoolSubtract(sv);
+            }
             foreach (float g in GrooveRadii)
             {
                 var groove = new BasePipe(new LocalFrame(new Vector3(0f, 0f, -1f), Vector3.UnitZ), 3f, g - 1.5f, g + 1.5f);

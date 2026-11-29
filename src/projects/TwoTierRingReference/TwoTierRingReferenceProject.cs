@@ -38,7 +38,7 @@ namespace FluidForge.Projects.TwoTierRingReference
 
             VascularProblemSpec spec = TwoTierRingProblem.BuildSpec(_project);
             float ringRadius = parameters.TryGetValue("RingRadiusMm", out float r) ? r : 6.5f;
-            VascularTopologyGraph graph = TwoTierRingReferenceGraph.Build(spec, TwoTierRingLayout.Default, ringRadius: ringRadius);
+            VascularTopologyGraph graph = TwoTierRingReferenceGraph.Build(spec, TwoTierRingProblem.LayoutFor(_project), ringRadius: ringRadius);
             VascularHydraulicResult hyd = VascularHydraulics1D.Evaluate(graph, spec, TwoTierRingProblem.Fluid);
 
             GeometryResult result = VascularFluidDomainExporter.Export(graph, spec, outputDirectory, $"Model_Gen{iteration}_Var{variant}").ToGeometryResult();

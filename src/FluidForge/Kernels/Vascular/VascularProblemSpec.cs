@@ -5,7 +5,9 @@ using System.Numerics;
 namespace FluidForge.Kernels.Vascular
 {
     /// <summary>
-    /// General 3D vascular boundary port descriptor (inlet or outlet).
+    /// General 3D vascular boundary port descriptor (inlet or outlet). <c>FixedBoreMm</c> &gt; 0 (outlets only): the last
+    /// <c>FixedBoreMm</c> of the channel have exactly the port radius and pre-balancing throttles the channel upstream of it;
+    /// 0: pre-balancing may change the radius of the port opening itself.
     /// </summary>
     public readonly record struct VascularPort(
         string Name,
@@ -13,7 +15,8 @@ namespace FluidForge.Kernels.Vascular
         Vector3 InwardTangent,
         float RadiusMm,
         float FlowWeight = 1.0f,
-        float StraightLeadInMm = 0.0f);
+        float StraightLeadInMm = 0.0f,
+        float FixedBoreMm = 0.0f);
 
     /// <summary>
     /// Port opening rule (single source of truth for the evaluator and the spline optimizer). A port sits on the keep-in

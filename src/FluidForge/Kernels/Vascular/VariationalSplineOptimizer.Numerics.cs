@@ -10,26 +10,41 @@ namespace FluidForge.Kernels.Vascular
         /// <summary>Single radius / end-fade law along true arc length, shared by the optimizer (lagged) and the final geometry.</summary>
         private readonly struct RadiusLaw
         {
-            private readonly float _rStart, _rNom, _rEnd, _lS, _lE, _len; private readonly bool _linS, _linE, _fadeS, _fadeE;
+            private readonly float _rStart, _rNom, _rEnd, _lS, _lE, _len, _end, _bore; private readonly bool _linS, _linE, _fadeS, _fadeE;
             public RadiusLaw(EdgeData ed, VascularGraphEdge orig, float totalLen, bool fadeS, bool fadeE, float maxTaperSlope)
+                : this((float)ed.StartRadiusMm, orig.NominalRadiusMm > 0f ? orig.NominalRadiusMm : orig.RadiiMm.Count > 2 ? orig.RadiiMm[orig.RadiiMm.Count / 2] : (float)ed.RNom,
+                    (float)ed.EndRadiusMm, orig.EndBoreMm, totalLen, fadeS, fadeE, maxTaperSlope) { }
+            public RadiusLaw(float rStart, float rNom, float rEnd, float endBoreMm, float totalLen, bool fadeS, bool fadeE, float maxTaperSlope)
             {
-                float slopeSafe = 0.90f * maxTaperSlope; _len = MathF.Max(1e-3f, totalLen); _rStart = (float)ed.StartRadiusMm; _rEnd = (float)ed.EndRadiusMm;
-                _rNom = orig.RadiiMm.Count > 2 ? orig.RadiiMm[orig.RadiiMm.Count / 2] : (float)ed.RNom;
+                float slopeSafe = 0.90f * maxTaperSlope; _len = MathF.Max(1e-3f, totalLen); _rStart = rStart; _rEnd = rEnd; _rNom = rNom;
+                _bore = MathF.Min(MathF.Max(0f, endBoreMm), 0.5f * _len); _end = _len - _bore;
                 float drS = MathF.Abs(_rStart - _rNom), drE = MathF.Abs(_rNom - _rEnd);
                 float lS = drS > 1e-4f ? MathF.Max(1.8f * _rNom, (1.5f / slopeSafe) * drS) : 0f, lE = drE > 1e-4f ? MathF.Max(1.8f * _rEnd, (1.5f / slopeSafe) * drE) : 0f;
-                if (lS + lE > 0.98f * _len && drS + drE > 1e-4f) { lS = 0.98f * _len * (drS / (drS + drE)); lE = 0.98f * _len - lS; }
+                if (lS + lE > 0.98f * _end && drS + drE > 1e-4f) { lS = 0.98f * _end * (drS / (drS + drE)); lE = 0.98f * _end - lS; }
                 _lS = lS; _lE = lE; _linS = lS > 1e-4f && 1.5f * drS / lS > maxTaperSlope * 0.95f; _linE = lE > 1e-4f && 1.5f * drE / lE > maxTaperSlope * 0.95f;
                 _fadeS = fadeS; _fadeE = fadeE;
             }
             public float Evaluate(float s, out float fade)
             {
                 float r = _rNom;
-                if (_lS > 1e-4f && s < _lS) { float t = Math.Clamp(s / _lS, 0f, 1f); r = _rStart + (_rNom - _rStart) * (_linS ? t : CrossSectionSpec.SmoothStep(t)); }
-                else if (_lE > 1e-4f && _len - s < _lE) { float t = Math.Clamp((s - (_len - _lE)) / _lE, 0f, 1f); r = _rNom + (_rEnd - _rNom) * (_linE ? t : CrossSectionSpec.SmoothStep(t)); }
+                if (_bore > 0f && s >= _end) r = _rEnd;
+                else if (_lS > 1e-4f && s < _lS) { float t = Math.Clamp(s / _lS, 0f, 1f); r = _rStart + (_rNom - _rStart) * (_linS ? t : CrossSectionSpec.SmoothStep(t)); }
+                else if (_lE > 1e-4f && _end - s < _lE) { float t = Math.Clamp((s - (_end - _lE)) / _lE, 0f, 1f); r = _rNom + (_rEnd - _rNom) * (_linE ? t : CrossSectionSpec.SmoothStep(t)); }
                 float uN = s / _len;
                 fade = (_fadeS ? CrossSectionSpec.SmoothStep(uN / 0.12f) : 1.0f) * (_fadeE ? 1.0f - CrossSectionSpec.SmoothStep((uN - 0.82f) / 0.18f) : 1.0f);
                 return r;
             }
+        }
+
+        /// <summary>Radii of a channel with a fixed end bore at the arc lengths of <paramref name="points"/> (same law as the final geometry).</summary>
+        internal static float[] FixedBoreRadii(IReadOnlyList<Vector3> points, float rStart, float rNom, float rEnd, float endBoreMm, float maxTaperSlope)
+        {
+            var arcs = new float[points.Count];
+            for (int k = 1; k < arcs.Length; k++) arcs[k] = arcs[k - 1] + Vector3.Distance(points[k - 1], points[k]);
+            var law = new RadiusLaw(rStart, rNom, rEnd, endBoreMm, arcs[^1], false, false, maxTaperSlope);
+            var radii = new float[arcs.Length];
+            for (int k = 0; k < radii.Length; k++) radii[k] = law.Evaluate(arcs[k], out _);
+            return radii;
         }
 
         /// <summary>

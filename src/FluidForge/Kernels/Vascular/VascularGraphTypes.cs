@@ -38,7 +38,14 @@ namespace FluidForge.Kernels.Vascular
         float TargetLengthMm,
         IReadOnlyList<Vector3> Points,
         IReadOnlyList<float> RadiiMm,
-        IReadOnlyList<float> EndCircularFades);
+        IReadOnlyList<float> EndCircularFades)
+    {
+        /// <summary>Channel radius between the end tapers; 0 = middle sample of <see cref="RadiiMm"/>.</summary>
+        public float NominalRadiusMm { get; init; }
+
+        /// <summary>Length at the end with exactly <see cref="EndRadiusMm"/> (<see cref="VascularPort.FixedBoreMm"/>).</summary>
+        public float EndBoreMm { get; init; }
+    }
 
     /// <summary>
     /// General 3D vascular topology graph (tree or cyclic network).

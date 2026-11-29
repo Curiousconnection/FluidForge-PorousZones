@@ -113,7 +113,7 @@ namespace FluidForge.Tests
         }
 
         [Fact]
-        public void TwoTierRing_Triggers_The_Wall_Function_Warning_Only()
+        public void TwoTierRing_Base_Design_Is_Turbulent_Without_A_Warning()
         {
             IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("TwoTierRing");
             ProjectContext context = OptimizeCommand.LoadConfiguration(definition, null);
@@ -125,11 +125,9 @@ namespace FluidForge.Tests
             geometry.AddChannelReynolds(net.ChannelReynolds);
             ChannelReynoldsRange range = ChannelReynoldsAdvisor.Resolve(geometry.Metrics, options, options.InletVolumetricFlowRate)!.Value;
 
-            // 50 L/min of 40 degC water over 20 outlets of 4 mm is Re 20,000 each; the weakest channel of the base design is below 10,000.
-            Assert.InRange(range.Min, 4000f, 10000f);
-            IReadOnlyList<string> warnings = ChannelReynoldsAdvisor.Check(range, options);
-            Assert.DoesNotContain(warnings, w => w.Contains("< 4000"));
-            Assert.Contains(warnings, w => w.Contains("< 10000"));
+            // 50 L/min of 40 degC water over 20 outlets of 4 mm is Re 20,000 each; the weakest channel stays above 10,000.
+            Assert.InRange(range.Min, 10000f, 15000f);
+            Assert.Empty(ChannelReynoldsAdvisor.Check(range, options));
             Assert.Equal(1f, range.FlowRatio, 2);
         }
     }

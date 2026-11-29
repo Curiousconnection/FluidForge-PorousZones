@@ -40,6 +40,7 @@ namespace FluidForge.Projects.TwoTierRing
             new[] { -148.5f, -115.5f, -82.5f, -49.5f, -16.5f, 16.5f, 49.5f, 82.5f, 115.5f, 148.5f };
 
         public float OutletRadius { get; init; } = 2f;
+        public float OutletBoreLength { get; init; } = 5f;
 
         // obstacles: four bolts with tool access and three conduits that cross the ring
         public float BoltCircleRadius { get; init; } = 65f;
@@ -47,6 +48,13 @@ namespace FluidForge.Projects.TwoTierRing
         public IReadOnlyList<float> BoltAnglesDeg { get; init; } = new[] { 66f, 132f, -66f, -132f };
         public float ConduitRadius { get; init; } = 4.5f;
         public float ObstacleClearance { get; init; } = 1.5f;
+
+        // radial rib of the housing cover (2 mm sheet) that enters a slot of the part from above; the flange stays closed for the seals
+        public float RibAngleDeg { get; init; } = 57.75f;
+        public float RibThickness { get; init; } = 2f;
+        public float RibMinZ { get; init; } = 7f;
+        public float RibClearance { get; init; } = 0.5f;
+        public bool HasRib { get; init; } = true;
 
         public IReadOnlyList<(Vector3 Start, Vector3 End)> Conduits => new[]
         {
@@ -69,7 +77,8 @@ namespace FluidForge.Projects.TwoTierRing
 
     /// <summary>
     /// Problem adapter of <c>TwoTierRing</c>: one inlet, 20 outlets in two staggered tiers (10 down through the flange, 10 around
-    /// the mantle tilted alternately 45 deg up and down), four bolts and three crossing conduits. Constructed show case, not a
+    /// the mantle tilted alternately 45 deg up and down), four bolts,
+    /// three crossing conduits and a radial rib of the housing cover that interrupts the ring. Constructed show case, not a
     /// real component. The routing kernel is not edited.
     /// </summary>
     public static class TwoTierRingProblem
@@ -85,8 +94,13 @@ namespace FluidForge.Projects.TwoTierRing
         public static VascularFluidProperties Fluid { get; } = new(992.2f, 0.000653f, 8.3333e-4f);
 
         /// <summary>Builds the routing problem. <c>OptimizationTargets</c>: <c>CrossSectionProfile</c>, <c>CrossSectionAspect</c>,
-        /// <c>WallThicknessMm</c> (minimum wall).</summary>
-        public static VascularProblemSpec BuildSpec(ProjectConfig? project) => BuildSpec(project, TwoTierRingLayout.Default);
+        /// <c>WallThicknessMm</c> (minimum wall), <c>CoverRib</c>.</summary>
+        public static VascularProblemSpec BuildSpec(ProjectConfig? project) => BuildSpec(project, LayoutFor(project));
+
+        /// <summary>Layout of the project: <c>OptimizationTargets.CoverRib</c> = 0 drops the cover rib (default 1).</summary>
+        public static TwoTierRingLayout LayoutFor(ProjectConfig? project)
+            => project?.OptimizationTargets != null && project.OptimizationTargets.TryGetValue("CoverRib", out float rib) && rib < 0.5f
+                ? TwoTierRingLayout.Default with { HasRib = false } : TwoTierRingLayout.Default;
 
         internal static VascularProblemSpec BuildSpec(ProjectConfig? project, TwoTierRingLayout layout)
         {
@@ -99,7 +113,7 @@ namespace FluidForge.Projects.TwoTierRing
             var outlets = new List<VascularPort>(layout.LowerAnglesDeg.Count + layout.UpperAnglesDeg.Count);
             foreach (float deg in layout.LowerAnglesDeg)
                 outlets.Add(new VascularPort($"outlet_{outlets.Count + 1:D2}", TwoTierRingLayout.Cylindrical(layout.LowerRadius, deg, layout.MinZ),
-                    Vector3.UnitZ, layout.OutletRadius, 1f, 4f));
+                    Vector3.UnitZ, layout.OutletRadius, 1f, layout.OutletBoreLength, layout.OutletBoreLength));
 
             float tilt = layout.UpperTiltDeg * MathF.PI / 180f;
             for (int i = 0; i < layout.UpperAnglesDeg.Count; i++)
@@ -108,7 +122,7 @@ namespace FluidForge.Projects.TwoTierRing
                 bool up = TwoTierRingLayout.UpperPointsUp(i);
                 Vector3 outward = TwoTierRingLayout.Radial(deg) * MathF.Cos(tilt) + Vector3.UnitZ * (up ? MathF.Sin(tilt) : -MathF.Sin(tilt));
                 outlets.Add(new VascularPort($"outlet_{outlets.Count + 1:D2}",
-                    TwoTierRingLayout.Cylindrical(layout.OuterRadius, deg, up ? layout.UpperZUp : layout.UpperZDown), -outward, layout.OutletRadius, 1f, 5f));
+                    TwoTierRingLayout.Cylindrical(layout.OuterRadius, deg, up ? layout.UpperZUp : layout.UpperZDown), -outward, layout.OutletRadius, 1f, layout.OutletBoreLength, layout.OutletBoreLength));
             }
 
             var inlets = new[]
@@ -135,6 +149,15 @@ namespace FluidForge.Projects.TwoTierRing
                 obstacles.Add(new VascularObstacleSpec($"Bolt_{obstacles.Count + 1}", new CylinderObstacleSdf(
                     TwoTierRingLayout.Cylindrical(layout.BoltCircleRadius, deg, 0f), TwoTierRingLayout.Cylindrical(layout.BoltCircleRadius, deg, 75f),
                     layout.BoltKeepOutRadius), layout.ObstacleClearance));
+            if (layout.HasRib)
+            {
+                Vector3 radial = TwoTierRingLayout.Radial(layout.RibAngleDeg);
+                var frame = new VascularFrame3(radial, Vector3.Cross(Vector3.UnitZ, radial));
+                const float RibMaxZ = 80f;
+                obstacles.Add(new VascularObstacleSpec("Rib", new OrientedBoxObstacleSdf(
+                    radial * 60f + Vector3.UnitZ * (0.5f * (layout.RibMinZ + RibMaxZ)),
+                    new Vector3(40f, 0.5f * layout.RibThickness, 0.5f * (RibMaxZ - layout.RibMinZ)), frame), layout.RibClearance));
+            }
 
             return new VascularProblemSpec(
                 Name: "TwoTierRing",

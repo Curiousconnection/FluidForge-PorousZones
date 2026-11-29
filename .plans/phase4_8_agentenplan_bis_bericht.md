@@ -22,17 +22,21 @@ Hintergrund: [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_s
 - **Innenströmung ist nicht auf Netzkonvergenz geprüft.** `Internal3D:VerificationFine` setzt 32 Wandzellen je **Einlass**durchmesser, im Kern etwa 8 (`OpenFoamCaseGenerator.ResolveMeshPlan`); kleine Auslässe sind unteraufgelöst. Ein Netzfaktor von ±5 % misst Streuung, keine Konvergenz.
 - Abgelöste Strömung streut: Rohrbogen-Sonde 423 / 410 / 366 Pa bei Faktor 0,95 / 1,00 / 1,05.
 - **Vorlagenfehler:** `src/projects/_TemplateVascular3D/solvers/openfoam.json` überschreibt `BaseCellSizeMm`, Verfeinerungsstufen, `BoundaryLayerLayers` und `TargetYPlus` (ebenso `StatorCoolingRing` und `PlateSpreader1to16`). Damit wirkt das Preset-Netz dort nicht.
-- **Offen auf dem Server:** SU2-Lauf E3 (y⁺ 0,2), BIC_12 `~/Documents/FluidForge_b3run3`, fertig bei `RUN_DONE` in `run_BenchmarkSuboffSu2_E3.log`.
+- SU2-Lauf E3 (y⁺ 0,2) ist fertig und ausgewertet (A0); Rohdaten auf BIC_12 `~/Documents/FluidForge_b3run3`.
 
 ## 2. Arbeitspakete
 
 Status: `[ ]` offen, `[~]` in Arbeit, `[x]` fertig.
 
-### [~] A0 — E3 auswerten
+### [x] A0 — E3 auswerten
 
 Nur Zusatzinfo, ändert kein Preset. C_T (Mittel der letzten 500 Iterationen), konvergiert ja/nein, mit 0,00315 und Lauf C (0,003102) vergleichen, in `phase4_2c` §8 eintragen, Tabellen und Logs nach `results/BenchmarkSuboffSu2/` holen.
 
-**Zwischenstand 29.11., 15:49 (läuft noch, BIC_12):** rund 3.300 von höchstens 8.000 Iterationen, C_T = 0,003175 (Momentanwert, **nicht** das Ergebnis). Bei 3.002 Iterationen noch kein Plateau: Drift −4,6e-5 je 1.000 Iterationen, erlaubt 2,56e-5. Etwa 90 min je 1.000 Iterationen. `history.csv` enthält nur den laufenden Block. Auswertung nach `RUN_DONE`.
+**Erledigt 29.11. (Lauf fertig 16:41, 6,2 h):** C_T = **0,003175** (Mittel der letzten 500 Iterationen, Spannweite 1,7e-7), Plateau nach 4.002 Iterationen, konvergiert, `SimulationFailed = 0`, `Feasible = 1`, y⁺ 0,21 (max. 0,30), 6,13 Mio. Zellen. **+0,8 % zu 0,00315, +2,3 % zu Lauf C** (0,003102, y⁺ 1,04). Anstieg fast nur Reibung (C_v 0,00280 → 0,00287, C_p 0,00030 → 0,00031). Kein Preset geändert.
+
+**Einschränkungen:** (1) Keine saubere y⁺-Studie: zugleich 50 statt 42 Layer und 9,3 statt 10,8 mm Schichtdicke. (2) 1,7–2,5 % **über** den SU2-Werten 2D y⁺ 0,02–0,1 (0,003099–0,003122); Ursache nicht geklärt. Kein Beleg, dass E3 „richtiger“ ist. (3) `Suboff_CtRelErr` in den CSVs von C und E3 (0,0120 / 0,0111) ist gegen den alten Sollwert 0,00314 gerechnet (alter Deploy-Stand); gegen 0,00315: −1,5 / +0,8 %.
+
+Daten: `results/BenchmarkSuboffSu2/BIC_12_20261129_runE3` (ohne VTU/Netz; die liegen nur auf BIC_12).
 
 ### [x] A1 — Presets nach Strömungsart benennen
 
@@ -63,6 +67,20 @@ Die Netz-Overrides aus `_TemplateVascular3D` entfernen, damit das Preset wirkt. 
 Der Nutzer denkt sich Aussehen und Eckdaten selbst aus. Nicht vorwegnehmen. Mindestens fragen: Form und Bauraum (Druckergröße), Medium, Volumenstrom, Einlass, Anzahl/Lage/Durchmesser der Auslässe, Hindernisse, Ziele (Druckverlust, gleicher Druck an den Auslässen), Nebenbedingungen, Vergleichsbauteil, Druckverfahren.
 
 Orientierung, keine Vorgabe: Auslässe im Raum verteilt, Auslass Re ≥ 10.000 (dort ist das Preset validierbar), einfaches Vergleichsbauteil (Rohr mit Abgängen). Aus den Antworten Re am Einlass und an den Auslässen rechnen und **zurückmelden**, bevor gebaut wird. Das Bauteil ist ein Kühlmittel**verteiler** (isotherm gerechnet). Lastenheft hier eintragen und bestätigen lassen.
+
+**Beratung 29.11. (Entscheid offen):** Sechs Ideen mit dem Kernel in 1D vorgeprüft (kein CFD, 20 l/min Wasser, 121 Entwürfe je Idee; Bilder und Code `results/Showcase_A4_Konzepte`). „flach“ = Rohrlänge unter 35° zur Waagerechten, mehr als 10 mm über dem tiefsten Anschluss, grobes Maß für Stützen.
+
+| Idee | gültig | Cv bester / Median | Re schwächster Kanal (Median) | flach |
+| :--- | ---: | ---: | ---: | ---: |
+| alter Ring (12 Auslässe) | 118 | 0,21 / 0,42 | 4.373 | 66 % |
+| Ring gespiegelt | 120 | 0,13 / 0,31 | 6.179 | 61 % |
+| Ring in zwei Etagen | 118 | 0,17 / 0,34 | 5.511 | 74 % |
+| zwei Ringe um 90° | 118 | 0,26 / 0,47 | 4.556 | 64 % |
+| Säule mit Spirale | 121 | 0,10 / 0,33 | 5.550 | 60 % |
+| Krake (Kuppel) | 108 | 0,09 / 0,30 | 6.100 | 53 % |
+| **Baum** | 114 | **0,07 / 0,17** | **7.362** | **38 %** |
+
+Nur Vorprüfung: Formen und Hindernisse sind Skizzen, der alte Ring hat 12 statt 10 Auslässe, 1D ist ein Rangmodell. Re 10.000 im schwächsten Kanal erreicht im Median **keine** Idee; dafür weniger Auslässe, mehr Durchfluss oder wärmeres Wasser. **Schwerkraft:** nicht im Modell; alle Auslässe haben denselben festen `p` (= Druck ohne Hydrostatik). Exakt richtig, wenn alle Auslässe in denselben Flüssigkeitsspiegel münden; bei freiem Ausfluss fehlt ρ·g·Δz.
 
 ### [ ] A5 — Showcase-Projekt bauen (ohne CFD)
 

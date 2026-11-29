@@ -79,7 +79,7 @@ radius profile; 0 = former mode that rebuilds the terminal profiles as one ramp 
 less uniform outlet flow).
 
 `solvers/openfoam.json`: fluid density / viscosity and the inlet volumetric flow rate. Mesh and solver settings come
-from the preset `Internal3D:StandardRans` (`docs/physics-presets.md`).
+from the preset `Internal3D:Turbulent:StandardRans` (`docs/physics-presets.md`).
 
 ## Step 5 — Verify and run
 
@@ -92,7 +92,11 @@ dotnet run --project src\FluidForge --no-build -- MyManifold --smoke-test   # 6 
 Every design is checked before meshing by the kernel's **hard gates** (keep-in and obstacle clearance, no self
 intersection or unintended merge, no sliver gaps, minimum branch radius, taper slope, minimum bend radius, fluid volume);
 they appear as constraints `Gate_<Name>` (normalized margin, ≥ 0 passes). Infeasible designs cost well below a second and
-no CFD time. The 1D prediction (`PredictedPressureDropPa`, `PredictedFlowImbalanceCv`) is logged for every design.
+no CFD time. The 1D prediction (`PredictedPressureDropPa`, `PredictedFlowImbalanceCv`) is logged for every design. Before meshing, the smallest and
+largest channel Reynolds number are logged (also in `results.csv`: `ChannelReynoldsMin` / `ChannelReynoldsMax`), with a
+warning when they do not fit the preset (`docs/physics-presets.md`, section 2.1). The 1D calculation assumes water at
+10 L/min unless a `VascularFluidProperties` is passed to `VascularEngine.Build`; a warning reports a mismatch with
+`solvers/openfoam.json`.
 
 ## What the kernel guarantees, and its limits
 

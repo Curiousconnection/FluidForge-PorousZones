@@ -69,6 +69,7 @@ namespace FluidForge.Projects.PlateSpreader1to16
             result.AddMetric("MaxBifurcationAngleDeg", net.Quality.MaxBifurcationAngleDeg, MetricScaling.None);
             result.AddMetric("MinUnbundledGapMm", net.Quality.MinUnbundledGapMm, MetricScaling.Linear);
             result.AddMetric("PrintableSolidVolume", solidVolume, MetricScaling.Volume);
+            result.AddChannelReynolds(net.ChannelReynolds);
             return result;
         }
 

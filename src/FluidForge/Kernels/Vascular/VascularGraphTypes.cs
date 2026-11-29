@@ -112,5 +112,21 @@ namespace FluidForge.Kernels.Vascular
         VascularTopologyGraph Graph,
         VascularQualityReport Quality,
         float PredictedPressureDropPa,
-        float PredictedFlowImbalanceCv);
+        float PredictedFlowImbalanceCv,
+        VascularChannelReynolds ChannelReynolds = default);
+
+    /// <summary>
+    /// Smallest and largest channel Reynolds number of the 1D calculation (length average per channel) and the flow parameter
+    /// <c>density * volume flow / viscosity</c> in meters they belong to.
+    /// </summary>
+    public readonly record struct VascularChannelReynolds(float Min, float Max, float FlowParameterM)
+    {
+        public static VascularChannelReynolds From(VascularHydraulicResult result, VascularFluidProperties fluid)
+        {
+            if (result.EdgeReynolds is not { Length: > 0 } re) return default;
+            float min = float.PositiveInfinity, max = 0f;
+            foreach (float r in re) { min = System.MathF.Min(min, r); max = System.MathF.Max(max, r); }
+            return new VascularChannelReynolds(min, max, fluid.DensityKgM3 * fluid.TotalVolumeFlowM3s / fluid.DynamicViscosityPaS);
+        }
+    }
 }

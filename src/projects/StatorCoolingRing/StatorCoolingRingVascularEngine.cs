@@ -474,7 +474,8 @@ namespace FluidForge.Projects.StatorCoolingRing
                 MeanPairwiseCenterlineSpreadMm: kNet.Quality.MeanPairwiseSpreadMm,
                 KernelGraph: g, KernelProblem: spec, KernelQuality: kNet.Quality,
                 PredictedPressureDropPa: kNet.PredictedPressureDropPa,
-                PredictedFlowImbalanceCv: kNet.PredictedFlowImbalanceCv);
+                PredictedFlowImbalanceCv: kNet.PredictedFlowImbalanceCv,
+                ChannelReynolds: kNet.ChannelReynolds);
         }
 
         private static KV.CrossSectionProfile MapProfile(CrossSectionProfile p) => p switch

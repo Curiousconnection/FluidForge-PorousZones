@@ -156,7 +156,7 @@ namespace FluidForge.Solvers.OpenFoam
                 meshPlan);
         }
 
-        private static float ResolveEffectiveSpeed(OpenFoamOptions options, float inletAreaM2)
+        internal static float ResolveEffectiveSpeed(OpenFoamOptions options, float inletAreaM2)
         {
             float speed = MathF.Max(options.InletVelocity, 1e-4f);
             if (inletAreaM2 > 1e-12f)

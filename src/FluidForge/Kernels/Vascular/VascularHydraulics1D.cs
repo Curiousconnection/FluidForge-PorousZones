@@ -7,7 +7,11 @@ namespace FluidForge.Kernels.Vascular;
 /// <summary>1D hydraulic network evaluation summary for trees, multi-inlet, and cyclic vascular graphs.</summary>
 public readonly record struct VascularHydraulicResult(
     float TotalPressureDropPa, float FlowImbalanceCv, float[] OutletFlowsM3s,
-    float[] EdgePressureDropsPa, int PicardIterations, bool Converged);
+    float[] EdgePressureDropsPa, int PicardIterations, bool Converged)
+{
+    /// <summary>Length-averaged Reynolds number of every channel (graph edge order).</summary>
+    public float[] EdgeReynolds { get; init; } = Array.Empty<float>();
+}
 
 /// <summary>Fluid properties and boundary flow specification for 1D vascular hydraulic evaluation.</summary>
 public sealed record VascularFluidProperties(
@@ -206,8 +210,12 @@ public static class VascularHydraulics1D
             if (iter > 1 && maxRelDelta < ConvergenceTol) { converged = true; break; }
         }
 
-        var edgeDrops = new float[edgeCount]; var exactQ = new double[edgeCount];
-        for (int e = 0; e < edgeCount; e++) { double dp = pNode[edgeData[e].U] - pNode[edgeData[e].V]; exactQ[e] = gEdge[e] * dp; edgeDrops[e] = (float)Math.Abs(dp); }
+        var edgeDrops = new float[edgeCount]; var exactQ = new double[edgeCount]; var edgeRe = new float[edgeCount];
+        for (int e = 0; e < edgeCount; e++)
+        {
+            double dp = pNode[edgeData[e].U] - pNode[edgeData[e].V]; exactQ[e] = gEdge[e] * dp; edgeDrops[e] = (float)Math.Abs(dp);
+            edgeRe[e] = (float)MeanReynolds(edgeData[e], exactQ[e], rho, mu);
+        }
 
         double weightedInP = 0.0, meanNorm = 0.0;
         foreach (int idx in inlets) weightedInP += rhs[unknownIdx[idx]] * pNode[idx];
@@ -228,7 +236,14 @@ public static class VascularHydraulics1D
             for (int k = 0; k < outlets.Count; k++) { double d = normFlows[k] - meanNorm; sumSq += d * d; }
             cv = (float)(Math.Sqrt(sumSq / outlets.Count) / Math.Abs(meanNorm));
         }
-        return new VascularHydraulicResult((float)(weightedInP / qTotal), cv, outletFlows, edgeDrops, iterations, converged);
+        return new VascularHydraulicResult((float)(weightedInP / qTotal), cv, outletFlows, edgeDrops, iterations, converged) { EdgeReynolds = edgeRe };
+    }
+
+    private static double MeanReynolds(EdgeData e, double q, double rho, double mu)
+    {
+        double sum = 0.0, len = 0.0;
+        foreach (EdgeSeg s in e.Segs) { sum += rho * Math.Abs(q) * s.Dh / (s.Area * mu) * s.Ds; len += s.Ds; }
+        return len > 0.0 ? sum / len : 0.0;
     }
 
     private static EdgeData BuildEdgeData(

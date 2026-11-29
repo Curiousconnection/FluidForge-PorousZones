@@ -263,6 +263,24 @@ namespace FluidForge.Tests
             Assert.Equal(1.15f, gmsh2d.BoundaryLayerGrowthRate);
         }
 
+        [Fact]
+        public void External3D_VerificationFine_Uses_Edge_Limiter_And_Smooth_Volume_Growth()
+        {
+            PresetDefinition preset = SimulationPresets.Resolve("External3D:VerificationFine")!;
+            Su2SolverOptions su2 = JsonConfigLoader.LoadWithPresetCore(
+                new Su2SolverOptions(), preset.Name, preset.GetSolverOverrides("solvers/su2.json"), printOrigins: false).Value;
+            GmshMesherOptions gmsh = JsonConfigLoader.LoadWithPresetCore(
+                new GmshMesherOptions(), preset.Name, preset.GetSolverOverrides("solvers/gmsh.json"), printOrigins: false).Value;
+
+            Assert.Equal("VAN_ALBADA_EDGE", su2.SlopeLimiterFlow);
+            Assert.Equal(0.15f, gmsh.VolumeGrowthRate);
+
+            // Coarser tiers keep the legacy volume sizing.
+            PresetDefinition standard = SimulationPresets.Resolve("External3D:StandardRans")!;
+            Assert.Equal(0f, JsonConfigLoader.LoadWithPresetCore(
+                new GmshMesherOptions(), standard.Name, standard.GetSolverOverrides("solvers/gmsh.json"), printOrigins: false).Value.VolumeGrowthRate);
+        }
+
         [Theory]
         [InlineData("External2D:VerificationFine", 0.5f, "2e-6")]
         [InlineData("External3D:VerificationFine", 0.8f, "1e-6")]

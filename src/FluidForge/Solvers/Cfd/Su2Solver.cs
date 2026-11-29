@@ -495,6 +495,14 @@ namespace FluidForge.Solvers.Cfd
                         || (double.TryParse(currentBlockEps, NumberStyles.Float, CultureInfo.InvariantCulture, out double curVal)
                             && double.TryParse(nextBlockEps, NumberStyles.Float, CultureInfo.InvariantCulture, out double nextVal)
                             && Math.Abs(nextVal - curVal) <= 1e-12 * Math.Max(1e-12, curVal));
+                    if (sameTolerance && chunkIterations > 0 && !string.Equals(currentBlockEps, CauchyDisabledEps, StringComparison.Ordinal))
+                    {
+                        // The Cauchy criterion is exhausted but the metric still drifts and budget is left: continue
+                        // with Cauchy effectively disabled so that the plateau check (not Cauchy) ends the run.
+                        nextBlockEps = CauchyDisabledEps;
+                        sameTolerance = false;
+                    }
+
                     if (sameTolerance)
                     {
                         SimulationLog.Detail(
@@ -535,6 +543,9 @@ namespace FluidForge.Solvers.Cfd
             int effectiveDims = is2dGeometry ? 2 : runOptions.Dimensions;
             EvaluateSurfaceAerodynamics(workingDirectory, refArea, effectiveAoA, effectiveDims, record);
         }
+
+        /// <summary>CONV_CAUCHY_EPS that never triggers; the plateau check then ends the run.</summary>
+        private const string CauchyDisabledEps = "1e-12";
 
         private void ReportLowReynoldsIfNeeded(float reynolds, string? turbulenceModel)
         {

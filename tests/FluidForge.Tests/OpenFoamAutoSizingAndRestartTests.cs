@@ -393,7 +393,7 @@ namespace FluidForge.Tests
             // Wall functions & 2nd-order turbulence
             Assert.Contains("nutUSpaldingWallFunction", File.ReadAllText(Path.Combine(caseDir, "0", "nut")));
             Assert.Contains("kLowReWallFunction", File.ReadAllText(Path.Combine(caseDir, "0", "k")));
-            Assert.Contains("blending        tanh;", File.ReadAllText(Path.Combine(caseDir, "0", "omega")));
+            Assert.Contains("blending        binomial;", File.ReadAllText(Path.Combine(caseDir, "0", "omega")));
             string fvSchemes = File.ReadAllText(Path.Combine(caseDir, "system", "fvSchemes"));
             Assert.Contains("bounded Gauss linearUpwind grad(k);", fvSchemes);
             Assert.Contains("grad(k)", fvSchemes);

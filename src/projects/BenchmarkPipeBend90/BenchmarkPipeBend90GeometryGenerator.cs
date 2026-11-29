@@ -7,7 +7,7 @@ namespace FluidForge.Projects.BenchmarkPipeBend90
 {
     /// <summary>
     /// Parametric 90-degree pipe bend generator using <see cref="ShapeKernelPipeBuilder.BuildPipeBend90"/>
-    /// with 20D inlet and 30D outlet straight tangents (project.json: InletStraightRatio 40 / OutletStraightRatio 60, ratios in pipe radii) so the flow entering the bend is developed and the bend wake is fully captured (Idelchik/Miller/Ito assume that).
+    /// with 30D inlet and 50D outlet straight tangents (project.json: InletStraightRatio 60 / OutletStraightRatio 100, ratios in pipe radii) so the flow entering the bend is developed and the bend wake is fully captured (Idelchik/Miller/Ito assume that).
     /// </summary>
     public sealed class BenchmarkPipeBend90GeometryGenerator : IGeometryGenerator
     {

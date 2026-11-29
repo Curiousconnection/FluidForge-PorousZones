@@ -13,6 +13,38 @@ namespace FluidForge.Tests
     public class AdaptiveCalibrationTests
     {
         [Fact]
+        public void OpenFoam_Calibration_Uses_The_OpenFoam_YPlus_Limit_Not_The_Su2_Default()
+        {
+            SimulationConfig sim = SimulationConfig.CreateDefault();
+            sim.Preset = "Internal3D:StandardRans";
+            var context = new ProjectContext("T", Path.GetTempPath(), null, sim, new ProjectConfig());
+            var openFoam = context.LoadSolverOptions<FluidForge.Solvers.OpenFoam.OpenFoamOptions>("openfoam");
+
+            Assert.Equal(3, FluidForge.Cli.CalibrationCommand.ResolveCalibrationDimensions(context));
+            (float limit, _) = MeshCalibration.ResolveYPlusLimits(context);
+
+            Assert.Equal(openFoam.TargetYPlus * openFoam.YPlusWarnFactor, limit, 3);
+            Assert.Equal(new[] { "PressureDrop" }, MeshCalibration.ResolveMonitoredMetrics(context));
+        }
+
+        [Theory]
+        [InlineData(1f, 0f, true)]
+        [InlineData(0f, 0f, false)]  // unconverged OpenFOAM level must not count as converged
+        [InlineData(0f, 1f, true)]   // stationary oscillation is usable
+        public void OpenFoam_Convergence_Flag_Decides_The_Calibration_Level(float converged, float unsteady, bool expected)
+        {
+            var record = new ModelRecord
+            {
+                PassiveParameters = { ["OpenFoam_Converged"] = converged, ["OpenFoam_Unsteady"] = unsteady, ["PressureDrop"] = 10f }
+            };
+
+            CalibrationStageData stage = MeshCalibration.BuildStageData(
+                record, 1, 1f, 1.0, new List<string> { "PressureDrop" }, 150f);
+
+            Assert.Equal(expected, stage.Converged);
+        }
+
+        [Fact]
         public void Refinement_Factors_Continue_By_Sqrt2()
         {
             Assert.Equal(0.35f, MeshCalibration.NextFinerFactor(0.5f));

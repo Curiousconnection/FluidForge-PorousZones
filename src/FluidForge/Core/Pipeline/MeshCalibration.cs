@@ -383,9 +383,11 @@ namespace FluidForge.Core
             bool cellLimitExceeded = rec.PassiveParameters.ContainsKey(ModelRecord.CellLimitExceededKey);
             float p95 = rec.PassiveParameters.TryGetValue("YPlus_P95", out float y) ? y : 0f;
             // "Unsteady, but stable" (vortex shedding) counts as usable.
-            bool unsteadyStable = rec.PassiveParameters.TryGetValue("Su2_Unsteady", out float un) && un > 0.5f;
+            bool Flag(string key) => rec.PassiveParameters.TryGetValue(key, out float v) && v > 0.5f;
+            bool NotDenied(string key) => !rec.PassiveParameters.TryGetValue(key, out float v) || v > 0.5f;
+            bool unsteadyStable = Flag("Su2_Unsteady") || Flag("OpenFoam_Unsteady");
             bool converged = !rec.SimulationFailed
-                && (unsteadyStable || !rec.PassiveParameters.TryGetValue("Su2_Converged", out float cv) || cv > 0.5f);
+                && (unsteadyStable || (NotDenied("Su2_Converged") && NotDenied("OpenFoam_Converged")));
             bool yPlusOk = p95 <= 0f || p95 <= yPlusLimit;
 
             var uncertainty = new Dictionary<string, float>();

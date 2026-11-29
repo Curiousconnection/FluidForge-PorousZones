@@ -28,11 +28,13 @@ Hintergrund: [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_s
 
 Status: `[ ]` offen, `[~]` in Arbeit, `[x]` fertig.
 
-### [ ] A0 — E3 auswerten
+### [~] A0 — E3 auswerten
 
 Nur Zusatzinfo, ändert kein Preset. C_T (Mittel der letzten 500 Iterationen), konvergiert ja/nein, mit 0,00315 und Lauf C (0,003102) vergleichen, in `phase4_2c` §8 eintragen, Tabellen und Logs nach `results/BenchmarkSuboffSu2/` holen.
 
-### [ ] A1 — Presets nach Strömungsart benennen
+**Zwischenstand 29.11., 15:49 (läuft noch, BIC_12):** rund 3.300 von höchstens 8.000 Iterationen, C_T = 0,003175 (Momentanwert, **nicht** das Ergebnis). Bei 3.002 Iterationen noch kein Plateau: Drift −4,6e-5 je 1.000 Iterationen, erlaubt 2,56e-5. Etwa 90 min je 1.000 Iterationen. `history.csv` enthält nur den laufenden Block. Auswertung nach `RUN_DONE`.
+
+### [x] A1 — Presets nach Strömungsart benennen
 
 - Namen: `Domäne:Turbulent:Stufe`, z. B. `Internal3D:Turbulent:VerificationFine` (vom Nutzer bestätigt). Alle 9 heutigen Presets werden `Turbulent`. Werte **nicht** ändern.
 - Alte zweiteilige Namen bleiben als Alias mit einmaligem Hinweis im Log.
@@ -42,9 +44,15 @@ Nur Zusatzinfo, ändert kein Preset. C_T (Mittel der letzten 500 Iterationen), k
 - Laminar-Presets und instationäre Rechnung **nicht bauen** (§4).
 - **Fertig:** volle Testsuite grün; alter und neuer Name ergeben dieselbe wirksame Konfiguration (Test).
 
-### [ ] A2 — Reynolds-Prüfung je Kanal
+**Erledigt 29.11.:** Alle neun Presets heißen `Domäne:Turbulent:Stufe`, Werte unverändert. Alte Namen sind Alias, Hinweis einmal je Prozess. `Simulation.Preset` wird beim Laden immer auf den neuen Namen gesetzt; der Test vergleicht die wirksamen Werte aller Konfigurationsdateien für drei Projekte (OpenFOAM, SU2 3D, SU2 2D). Der Kalibrier-Fingerabdruck rechnet mit dem alten Namen weiter, deshalb bleiben bestehende Kalibrierungen gültig. **Aber:** Ein vor der Umbenennung begonnener Lauf lässt sich mit neuem Code nicht fortsetzen (Resume vergleicht die Konfiguration samt Presetnamen). Das JSON-Schema bietet nur die neuen Namen an. Zusätzlich auf Nutzerwunsch (`Anmerkungen.txt`): README-Hinweis „experimentell, nur höchste Stufe auf Plausibilität geprüft“. Veraltete NACA-Werte im README korrigiert (+1,0 / +2,1 %). Volle Suite (Release): 1361 bestanden, 6 übersprungen, 0 Fehler, 9 min (Debug dauert weit über 10 min).
+
+### [x] A2 — Reynolds-Prüfung je Kanal
 
 Re je Kanal aus der 1D-Rechnung ausgeben (kleinster und größter Wert im Log und in `results.csv`) und warnen, wenn das Preset nicht passt: turbulentes Modell bei Re < 4.000, Wandfunktion bei Re < 10.000 (erste Zelle groß gegen den Radius). Keine Abbrüche. **Fertig:** Unit-Tests, Warnung am alten Ring sichtbar (Auslass etwa 4.400).
+
+**Erledigt 29.11.:** `VascularHydraulicResult.EdgeReynolds` (Längenmittel je Kanal), in `results.csv` `ChannelReynoldsMin` / `ChannelReynoldsMax` / `ChannelReynoldsFlowParameterM`; Log und Warnung kommen aus `ChannelReynoldsAdvisor` vor dem Vernetzen, kein Abbruch. Umgerechnet auf Fluid und Durchfluss aus `openfoam.json`. Umgesetzt in Vorlage, Ring und `PlateSpreader1to16`; Projekte ohne 1D-Netz werden nicht geprüft. Getestet mit Unit-Tests und Mesher-Attrappe, kein echter CFD-Lauf.
+
+**Befunde:** (1) Der alte Ring liegt im Basisentwurf nicht nur unter 10.000: Auslässe im Mittel etwa 4.200, der schwächste Kanal nur **2.340** (1D-Aufteilung Cv 0,27), also auch die 4.000er-Warnung. Für A4 daher den **schwächsten** Kanal rechnen, nicht den Mittelwert. (2) **Für A5 wichtig:** Die 1D-Rechnung (Vorabgleich, Druckverlust) nimmt ohne Angabe Wasser mit 10 l/min an, egal was in `openfoam.json` steht. Bei anderem Medium oder Durchfluss muss das Projekt `VascularFluidProperties` an `VascularEngine.Build` übergeben; eine Abweichung über 5 % wird jetzt gewarnt.
 
 ### [ ] A3 — Vorlage bereinigen
 

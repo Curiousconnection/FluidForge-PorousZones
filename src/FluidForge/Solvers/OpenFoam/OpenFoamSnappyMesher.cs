@@ -111,6 +111,22 @@ namespace FluidForge.Solvers.OpenFoam
                 }
             }
 
+            // A single bad cell can exceed the (unchanged) quality gate by chance. A slightly different mesh usually passes.
+            if (!gate.Passed && !useCfMesh && !usedFallback && report.Cells > 0 && !FailedOnlyOnLayerCoverage(gate))
+            {
+                foreach (float scale in QualityRetryFactors)
+                {
+                    SimulationLog.Warning(
+                        $"Mesh quality gate failed ({string.Join("; ", gate.Violations)}) - re-meshing with mesh factor x {scale.ToString("0.00", CultureInfo.InvariantCulture)}.");
+                    CleanPreviousMeshArtifacts(caseDir);
+                    caseInfo = OpenFoamCaseGenerator.Generate(
+                        caseDir, request with { RefinementFactor = request.RefinementFactor * scale }, _options);
+                    snappyLog = RunSnappyHexMesh(caseDir, mpiCores);
+                    (report, gate) = RunAndValidateCheckMesh(caseDir, snappyLog);
+                    if (gate.Passed) break;
+                }
+            }
+
             if (!gate.Passed && !useCfMesh && !usedFallback && _options.FallbackToCfMesh)
             {
                 SimulationLog.Warning(
@@ -147,6 +163,9 @@ namespace FluidForge.Solvers.OpenFoam
 
         /// <summary>First-layer : surface-cell limits tried when the wall layer coverage fails the gate.</summary>
         internal static readonly float[] CoverageRetryRatios = { 0.1f, 0.25f };
+
+        /// <summary>Mesh factor multipliers tried when a quality check other than the layer coverage fails.</summary>
+        internal static readonly float[] QualityRetryFactors = { 0.97f, 1.03f };
 
         private static bool FailedOnlyOnLayerCoverage(OpenFoamMeshGateResult gate) =>
             !gate.Passed

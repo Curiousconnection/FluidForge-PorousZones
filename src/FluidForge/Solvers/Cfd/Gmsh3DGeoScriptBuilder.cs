@@ -71,6 +71,34 @@ namespace FluidForge.Solvers.Cfd
             return (float)(spec.FirstLayerHeightMm * (Math.Pow(r, layers) - 1.0) / (r - 1.0));
         }
 
+        /// <summary>
+        /// Gmsh merges extruded nodes closer than <c>Geometry.Tolerance</c> (default 1e-8) times the model size. A very thin
+        /// first layer (low y+) in a large tunnel comes close to that and collapses into degenerate prisms; tighten the
+        /// tolerance to 1 % of the first cell height in that case. Empty (default tolerance) otherwise.
+        /// </summary>
+        internal static string BuildToleranceLine(float y1Geo, string tunnelStlPath)
+        {
+            const double DefaultTolerance = 1e-8;
+            const double SafetyFactor = 10.0;
+            if (!(y1Geo > 0f) || !File.Exists(tunnelStlPath)) return string.Empty;
+
+            double diagonal;
+            try
+            {
+                var bounds = StlWriter.ReadBounds(tunnelStlPath);
+                if (bounds.IsEmpty) return string.Empty;
+                diagonal = bounds.Size.Length();
+            }
+            catch
+            {
+                return string.Empty;
+            }
+
+            if (diagonal <= 0.0 || y1Geo >= SafetyFactor * DefaultTolerance * diagonal) return string.Empty;
+            return "Geometry.Tolerance = " + (0.01 * y1Geo / diagonal).ToString("E3", CultureInfo.InvariantCulture)
+                + "; // first cell is close to the default merge tolerance";
+        }
+
         public static void WriteGeoScript(
             GmshMesherOptions options,
             FlowConditions? flow,
@@ -253,6 +281,7 @@ namespace FluidForge.Solvers.Cfd
             int layerCount = Math.Max(1, spec.LayerCount);
 
             float y1Geo = spec.FirstLayerHeightMm * safeScale;
+            string toleranceLine = BuildToleranceLine(y1Geo, tunnelStlPath);
             var layerHeights = new List<float>(layerCount);
             double r = spec.GrowthRate;
             for (int i = 1; i <= layerCount; i++)
@@ -316,6 +345,7 @@ namespace FluidForge.Solvers.Cfd
                     "// Step 2 of 2: Extrude boundary layer, fill core with tetrahedra.",
                     "Mesh.Optimize = 1;",
                     "Mesh.OptimizeNetgen = 0;",
+                    toleranceLine,
                     "// A) Remeshed wall from step 1 (single discrete surface)",
                     $"Merge \"{safeWallMesh}\";",
                     "wall[] = Surface{:};",
@@ -350,6 +380,7 @@ namespace FluidForge.Solvers.Cfd
                     "// Step 2 of 2: Extrude symmetry-aligned boundary layer, build half-tunnel + symmetry core.",
                     "Mesh.Optimize = 1;",
                     "Mesh.OptimizeNetgen = 0;",
+                    toleranceLine,
                     "// A) Remeshed half-model wall from step 1",
                     $"Merge \"{safeWallMesh}\";",
                     "CreateTopology;",

@@ -22,7 +22,7 @@ namespace FluidForge.Tests
         public void ClassifyWorstGapPairs()
         {
             if (Environment.GetEnvironmentVariable("RUN_VASCULAR_DIAG") != "1") return;
-            string domain = Environment.GetEnvironmentVariable("VASCULAR_DIAG_DOMAIN") ?? "Stator";
+            string domain = Environment.GetEnvironmentVariable("VASCULAR_DIAG_DOMAIN") ?? "Ring";
             var hist = new Dictionary<string, int>();
             int shown = 0;
             for (int k = 0; k < 120; k++)
@@ -77,7 +77,7 @@ namespace FluidForge.Tests
         public void JunctionForwardnessBeforeAfterSplines()
         {
             if (Environment.GetEnvironmentVariable("RUN_VASCULAR_DIAG") != "1") return;
-            string domain = Environment.GetEnvironmentVariable("VASCULAR_DIAG_DOMAIN") ?? "Stator";
+            string domain = Environment.GetEnvironmentVariable("VASCULAR_DIAG_DOMAIN") ?? "Ring";
             int backSynth = 0, backFinal = 0, total = 0;
             for (int k = 0; k < 60; k++)
             {
@@ -145,7 +145,7 @@ namespace FluidForge.Tests
         public void ExportTopologyGraphs()
         {
             if (Environment.GetEnvironmentVariable("RUN_VASCULAR_DIAG") != "1") return;
-            string domain = Environment.GetEnvironmentVariable("VASCULAR_DIAG_DOMAIN") ?? "Stator";
+            string domain = Environment.GetEnvironmentVariable("VASCULAR_DIAG_DOMAIN") ?? "Ring";
             string dir = Environment.GetEnvironmentVariable("VASCULAR_DIAG_OUT") ?? System.IO.Path.GetTempPath();
             foreach (int k in new[] { 1, 2, 5, 9 })
             {
@@ -167,12 +167,8 @@ namespace FluidForge.Tests
         {
             if (domain == "Plate") return (VascularGalleryAtlas.CreatePlateSpreader1to16Spec(), VascularGalleryAtlas.ToOptions(HaltonParams(VascularGalleryAtlas.GenericAxes, k)));
             if (domain == "Box") return (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), VascularGalleryAtlas.ToOptions(HaltonParams(VascularGalleryAtlas.GenericAxes, k)));
-            var project = VascularGalleryAtlas.LoadStatorProject(KV.CrossSectionProfile.Circular);
-            var targets = FluidForge.Projects.StatorCoolingRing.StatorCoolingRingTargets.FromProject(project);
-            var axes = project.ParameterBounds.Select(kv => (kv.Key, kv.Value.Min, kv.Value.Max, project.BaseParameters[kv.Key])).ToArray();
-            var p = FluidForge.Projects.StatorCoolingRing.StatorCoolingRingParams.Read(HaltonParams(axes, k));
-            return (FluidForge.Projects.StatorCoolingRing.StatorCoolingRingVascularEngine.BuildProblemSpec(p, targets),
-                FluidForge.Projects.StatorCoolingRing.StatorCoolingRingVascularEngine.ToSynthesisOptions(p));
+            VascularGalleryAtlas.Domain ring = VascularGalleryAtlas.BuildRingDomain(KV.CrossSectionProfile.Circular);
+            return ring.Build(HaltonParams(ring.Axes, k));
         }
 
         private static Dictionary<string, float> HaltonParams((string Name, float Min, float Max, float Base)[] axes, int k)

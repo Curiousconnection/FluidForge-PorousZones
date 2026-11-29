@@ -21,7 +21,8 @@ src/projects/
 ├── Naca2D/               2D CFD NACA airfoil with NASA TMR validation (2D external, SU2)
 ├── PipeBend90/           Parametric 90-degree pipe bend (3D internal, ShapeKernel + OpenFOAM)
 ├── PlateSpreader1to16/   1-to-16 spreader plate, created from _TemplateVascular3D (vascular, OpenFOAM)
-└── StatorCoolingRing/    1-to-12 stator end-winding cooling ring (vascular showcase, OpenFOAM)
+├── TwoTierRing/          1-to-20 distributor ring in two tiers (vascular show case, OpenFOAM)
+├── TwoTierRingReference/ ring main with constant branches, comparison part of TwoTierRing
 ```
 
 **The folder name is the project name.** Not a field in a JSON file, not an entry in a list — the folder itself. If the folder is named `Propeller`, you run it with:

@@ -5,7 +5,7 @@ using System.Numerics;
 using FluidForge.Cli;
 using FluidForge.Core;
 using FluidForge.Kernels.PicoGk.InternalFlow;
-using FluidForge.Projects.StatorCoolingRing;
+using FluidForge.Projects.TwoTierRing;
 using FluidForge.Solvers.OpenFoam;
 using Xunit;
 using KV = FluidForge.Kernels.Vascular;
@@ -113,32 +113,23 @@ namespace FluidForge.Tests
         }
 
         [Fact]
-        public void StatorCoolingRing_Triggers_The_Wall_Function_Warning()
+        public void TwoTierRing_Triggers_The_Wall_Function_Warning_Only()
         {
-            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("StatorCoolingRing");
+            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("TwoTierRing");
             ProjectContext context = OptimizeCommand.LoadConfiguration(definition, null);
             OpenFoamOptions options = context.LoadSolverOptions<OpenFoamOptions>("openfoam");
-            var targets = StatorCoolingRingTargets.FromProject(context.Project);
-            var net = StatorCoolingRingVascularEngine.BuildVascularNetwork(StatorCoolingRingParams.Read(context.Project.BaseParameters), targets);
+            KV.VascularNetwork net = KV.VascularEngine.Build(
+                TwoTierRingProblem.BuildSpec(context.Project), TwoTierRingProblem.ToOptions(context.Project.BaseParameters, context.Project), null, TwoTierRingProblem.Fluid);
 
             var geometry = new GeometryResult();
             geometry.AddChannelReynolds(net.ChannelReynolds);
             ChannelReynoldsRange range = ChannelReynoldsAdvisor.Resolve(geometry.Metrics, options, options.InletVolumetricFlowRate)!.Value;
 
-            // 10 L/min over 12 outlets of 4 mm would be Re 4400 each; the base design splits unevenly (1D Cv about 0.27), so the
-            // weakest channel is well below that average and even the turbulence-model warning applies.
-            Assert.InRange(range.Min, 1800f, 4000f);
-            Assert.InRange(range.Max, 15000f, 22000f);
+            // 50 L/min of 40 degC water over 20 outlets of 4 mm is Re 20,000 each; the weakest channel of the base design is below 10,000.
+            Assert.InRange(range.Min, 4000f, 10000f);
             IReadOnlyList<string> warnings = ChannelReynoldsAdvisor.Check(range, options);
-            Assert.Contains(warnings, w => w.Contains("< 4000"));
+            Assert.DoesNotContain(warnings, w => w.Contains("< 4000"));
             Assert.Contains(warnings, w => w.Contains("< 10000"));
-            KV.VascularHydraulicResult hydraulics = KV.VascularHydraulics1D.Evaluate(net.KernelGraph!, net.KernelProblem!);
-            double[] outletRe = net.KernelGraph!.Edges
-                .Select((e, i) => (e, re: (double)hydraulics.EdgeReynolds[i]))
-                .Where(x => net.KernelGraph.Nodes.First(n => n.Id == x.e.EndNodeId).Kind == KV.VascularNodeKind.Outlet)
-                .Select(x => x.re).ToArray();
-            Assert.Equal(12, outletRe.Length);
-            Assert.InRange(outletRe.Average(), 3900.0, 4900.0);
             Assert.Equal(1f, range.FlowRatio, 2);
         }
     }

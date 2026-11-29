@@ -1060,7 +1060,7 @@ namespace FluidForge.Tests
             }
 
             return new VascularProblemSpec(
-                Name: "StatorCoolingRingReference",
+                Name: "AnnularRing1to12Reference",
                 Inlets: inlets,
                 Outlets: outlets,
                 KeepIn: keepIn,

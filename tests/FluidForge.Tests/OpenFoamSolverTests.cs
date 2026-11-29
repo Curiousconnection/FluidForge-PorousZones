@@ -198,6 +198,34 @@ namespace FluidForge.Tests
         // 3. Case Generation (Internal3D, External3D, Scaling, Overrides)
         // ------------------------------------------------------------------
 
+        [Theory]
+        [InlineData(1.0f, 103.3f, true)]   // bevelled voxel rim: nominal port 3.3 % larger than the patch
+        [InlineData(0.5f, 103.3f, true)]   // shrunken geometry: areas scale quadratically
+        [InlineData(1.0f, 300f, false)]    // implausible port area -> plain velocity inlet
+        public void CaseGenerator_Velocity_Inlet_Delivers_Nominal_Port_Flow(float scale, float percentOfPatch, bool corrected)
+        {
+            GeometryResult geo = WriteMultiPatchPipeGeometry(Sub($"geom_port_{scale}_{percentOfPatch}"), scaleFactor: scale);
+            geo.AddMetric("PortArea_inlet", 400f * percentOfPatch / 100f * scale * scale, MetricScaling.Area);
+            string caseDir = Sub($"case_port_{scale}_{percentOfPatch}");
+            var request = new MeshRequest(geo.StlPath, 1, 1, SimulationConfig.CreateDefault(), scale, Root, Geometry: geo);
+            var options = new OpenFoamOptions { DomainMode = "Internal3D", InletCondition = "Velocity", InletVelocity = 2.5f };
+
+            OpenFoamCaseInfo info = OpenFoamCaseGenerator.Generate(caseDir, request, options);
+
+            string u = File.ReadAllText(Path.Combine(caseDir, "0", "U"));
+            if (corrected)
+            {
+                Assert.InRange(info.InletAreaM2, 0.000413f, 0.0004134f);
+                Assert.Contains("flowRateInletVelocity", u);
+                Assert.Contains("volumetricFlowRate constant 0.001033;", u);
+            }
+            else
+            {
+                Assert.DoesNotContain("flowRateInletVelocity", u);
+                Assert.Contains("uniform (2.5 0 0)", u);
+            }
+        }
+
         [Fact]
         public void CaseGenerator_Internal3D_Scales_To_Meters_Computes_Inlet_Normal_And_Writes_All_Dictionaries()
         {

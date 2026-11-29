@@ -154,7 +154,11 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
                     partition.PatchAreas,
                     patchTriCounts,
                     fluidSeedPoint,
-                    measurement);
+                    measurement)
+                {
+                    PortNominalAreas = ports.ToDictionary(
+                        p => p.Name, p => MathF.PI * p.RadiusMm * p.RadiusMm, StringComparer.OrdinalIgnoreCase)
+                };
             }
             finally
             {

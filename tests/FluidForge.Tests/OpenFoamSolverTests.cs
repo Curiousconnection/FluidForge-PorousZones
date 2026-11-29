@@ -593,6 +593,58 @@ wall 3075     2        1.98     0.00111   97.3
             Assert.Contains(executedCommands, c => c.Contains("foamToVTK"));
         }
 
+        [Theory]
+        [InlineData(60f, 97f, true)]    // thin layers collapse, thicker ones pass the unchanged gate
+        [InlineData(60f, 70f, false)]   // still below 85 % after all retries -> the variant fails as before
+        public void Mesher_Retries_With_Thicker_First_Layer_When_Coverage_Fails(float first, float later, bool passes)
+        {
+            string workDir = Sub($"cov_work_{later}");
+            Directory.CreateDirectory(workDir);
+            GeometryResult geo = WriteMultiPatchPipeGeometry(Sub($"cov_geom_{later}"));
+            int snappyRuns = 0;
+            var firstLayers = new List<float>();
+
+            var runnerMock = new Mock<IOpenFoamCommandRunner>();
+            runnerMock.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<OpenFoamOptions>(), It.IsAny<int>()))
+                .Returns((string dir, string cmd, OpenFoamOptions _, int _) =>
+                {
+                    if (cmd.Contains("snappyHexMesh", StringComparison.Ordinal))
+                    {
+                        string dict = File.ReadAllText(Path.Combine(dir, "system", "snappyHexMeshDict"));
+                        string value = dict.Split("firstLayerThickness")[1].Split(';')[0].Trim();
+                        firstLayers.Add(float.Parse(value, System.Globalization.CultureInfo.InvariantCulture));
+                        float coverage = snappyRuns++ == 0 ? first : later;
+                        return new OpenFoamCommandResult(0, $"wall 1200 5.0 0.001 {coverage.ToString(System.Globalization.CultureInfo.InvariantCulture)}\n", "");
+                    }
+                    if (cmd.StartsWith("checkMesh", StringComparison.Ordinal))
+                        return new OpenFoamCommandResult(0, "cells: 15000\nMesh OK.\n", "");
+                    return new OpenFoamCommandResult(0, "", "");
+                });
+
+            var options = new OpenFoamOptions
+            {
+                DomainMode = "Internal3D", InletVelocity = 20f, TargetYPlus = 1f, BaseCellSizeMm = 0f, BoundaryLayerLayers = 0,
+                FallbackToCfMesh = false
+            };
+            var mesher = new OpenFoamSnappyMesher(options, runnerMock.Object);
+            var request = new MeshRequest(geo.StlPath, 1, 1, new SimulationConfig { MpiCores = 1 }, 1.0f, workDir, Geometry: geo);
+
+            if (passes)
+            {
+                mesher.GenerateMesh(request);
+                Assert.Equal(2, snappyRuns);
+                Assert.True(mesher.LastMeshMetrics[OpenFoamSnappyMesher.EffectiveTargetYPlusKey] > 1f);
+            }
+            else
+            {
+                Assert.Throws<MeshGenerationException>(() => mesher.GenerateMesh(request));
+                Assert.Equal(1 + OpenFoamSnappyMesher.CoverageRetryRatios.Length, snappyRuns);
+            }
+
+            for (int i = 1; i < firstLayers.Count; i++)
+                Assert.True(firstLayers[i] > firstLayers[i - 1]);
+        }
+
         [Fact]
         public void Mesher_Falls_Back_To_CfMesh_When_SnappyHexMesh_Fails()
         {

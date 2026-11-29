@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using FluidForge.Core;
 
 namespace FluidForge.Solvers.OpenFoam
@@ -85,6 +86,31 @@ namespace FluidForge.Solvers.OpenFoam
 
             (OpenFoamMeshQualityReport report, OpenFoamMeshGateResult gate) = RunAndValidateCheckMesh(caseDir, snappyLog);
 
+            // Too thin first layers collapse on branched geometry: retry with fewer, thicker layers (higher y+) instead of
+            // losing the variant. The coverage gate itself is unchanged.
+            if (!useCfMesh && !usedFallback && FailedOnlyOnLayerCoverage(gate) && _options.TargetYPlus > 0f)
+            {
+                foreach (float ratio in CoverageRetryRatios)
+                {
+                    OpenFoamMeshPlan? plan = caseInfo.MeshPlan;
+                    if (plan == null || plan.UseRelativeLayerSizes ||
+                        plan.FirstLayerThicknessM >= ratio * plan.TargetSurfaceCellSizeM * 0.9995f)
+                        continue;
+
+                    SimulationLog.Warning(
+                        $"Boundary layer coverage {report.LayerCoveragePercent.ToString("0.0", CultureInfo.InvariantCulture)}% is below the gate; "
+                        + $"re-meshing with a first layer of at least 1:{(1f / ratio).ToString("0", CultureInfo.InvariantCulture)} of the surface cell (higher y+).");
+
+                    OpenFoamOptions retryOptions = _options.Clone();
+                    retryOptions.MinFirstLayerToSurfaceCellRatio = ratio;
+                    CleanPreviousMeshArtifacts(caseDir);
+                    caseInfo = OpenFoamCaseGenerator.Generate(caseDir, request, retryOptions);
+                    snappyLog = RunSnappyHexMesh(caseDir, mpiCores);
+                    (report, gate) = RunAndValidateCheckMesh(caseDir, snappyLog);
+                    if (!FailedOnlyOnLayerCoverage(gate)) break;
+                }
+            }
+
             if (!gate.Passed && !useCfMesh && !usedFallback && _options.FallbackToCfMesh)
             {
                 SimulationLog.Warning(
@@ -118,6 +144,15 @@ namespace FluidForge.Solvers.OpenFoam
 
             return caseDir;
         }
+
+        /// <summary>First-layer : surface-cell limits tried when the wall layer coverage fails the gate.</summary>
+        internal static readonly float[] CoverageRetryRatios = { 0.1f, 0.25f };
+
+        private static bool FailedOnlyOnLayerCoverage(OpenFoamMeshGateResult gate) =>
+            !gate.Passed
+            && gate.ReasonCodes is { Count: > 0 }
+            && gate.Violations.Count == gate.ReasonCodes.Count
+            && gate.ReasonCodes.All(c => c == OpenFoamMeshQualityParser.LayerCoverageReasonCode);
 
         private string RunSnappyHexMesh(string caseDir, int mpiCores)
         {

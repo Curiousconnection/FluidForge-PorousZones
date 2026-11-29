@@ -474,7 +474,9 @@ namespace FluidForge.Core
                         ["BoundaryLayerMode"] = "Prism",
                         ["TargetYPlus"] = 1.0f,
                         ["DetailBox"] = true,
-                        ["VolumeGrowthRate"] = 0.15f
+                        ["VolumeGrowthRate"] = 0.15f,
+                        ["BoundaryLayerGrowthRate"] = 1.2f,
+                        ["BoundaryLayerCoverage"] = 1.5f
                     },
                     ["solvers/openfoam.json"] = new JsonObject
                     {

@@ -274,6 +274,8 @@ namespace FluidForge.Tests
 
             Assert.Equal("VAN_ALBADA_EDGE", su2.SlopeLimiterFlow);
             Assert.Equal(0.15f, gmsh.VolumeGrowthRate);
+            Assert.Equal(1.2f, gmsh.BoundaryLayerGrowthRate);
+            Assert.Equal(1.5f, gmsh.BoundaryLayerCoverage);
 
             // Coarser tiers keep the legacy volume sizing.
             PresetDefinition standard = SimulationPresets.Resolve("External3D:StandardRans")!;

@@ -101,6 +101,48 @@ namespace FluidForge.Tests
             Assert.All(h.OutletFlowsM3s, f => Assert.True(f > 0f));
             foreach (string gate in new[] { "ObstacleClearance", "KeepInClearance" })
                 Assert.True(q.Gates.First(x => x.Name == gate).Passed, gate);
+            Assert.True(g.IsTree);
+        }
+
+        [Theory]
+        [InlineData(4f)]
+        [InlineData(5f)]
+        [InlineData(6.5f)]
+        [InlineData(6.8f)]
+        public void Reference_Fits_For_Every_Ring_Diameter_Of_The_Comparison(float ringRadius)
+        {
+            foreach (bool rib in new[] { true, false })
+            {
+                TwoTierRingLayout layout = TwoTierRingLayout.Default with { HasRib = rib };
+                VascularProblemSpec spec = TwoTierRingProblem.BuildSpec(null, layout);
+                VascularTopologyGraph g = TwoTierRingReferenceGraph.Build(spec, layout, ringRadius: ringRadius);
+                VascularQualityReport q = VascularQualityEvaluator.Evaluate(g, spec);
+                VascularHydraulicResult h = VascularHydraulics1D.Evaluate(g, spec, TwoTierRingProblem.Fluid);
+                _output.WriteLine($"rib {rib} d {2f * ringRadius}: dP {h.TotalPressureDropPa:F0} Cv {h.FlowImbalanceCv:F3} V {q.EstimatedFluidVolumeMm3 / 1000f:F1}; " + string.Join(", ", q.Gates.Where(x => !x.Passed).Select(x => $"{x.Name} {x.Value:F2} at {x.Location}")));
+                foreach (string gate in new[] { "ObstacleClearance", "KeepInClearance" })
+                    Assert.True(q.Gates.First(x => x.Name == gate).Passed, gate);
+            }
+        }
+
+        [Fact]
+        public void All_Outlet_Bores_Have_Exactly_The_Port_Radius_And_Throttles_Sit_Upstream()
+        {
+            JsonObject p = ReadJson(Path.Combine("TwoTierRing", "project.json"));
+            var baseP = p["BaseParameters"]!.AsObject().ToDictionary(k => k.Key, k => k.Value!.GetValue<float>());
+            VascularProblemSpec spec = TwoTierRingProblem.BuildSpec(null);
+            VascularNetwork net = VascularEngine.Build(spec, TwoTierRingProblem.ToOptions(baseP), null, TwoTierRingProblem.Fluid);
+            int throttled = 0;
+            foreach (VascularGraphEdge e in net.Graph.Edges.Where(e => net.Graph.Nodes.First(n => n.Id == e.EndNodeId).Kind == VascularNodeKind.Outlet))
+            {
+                float s = 0f;
+                for (int k = e.Points.Count - 1; k > 0 && s < TwoTierRingLayout.Default.OutletBoreLength - 0.6f; k--)
+                {
+                    Assert.Equal(2f, e.RadiiMm[k], 3);
+                    s += System.Numerics.Vector3.Distance(e.Points[k], e.Points[k - 1]);
+                }
+                if (e.RadiiMm.Min() < 1.9f) throttled++;
+            }
+            Assert.True(throttled > 0);
         }
     }
 }

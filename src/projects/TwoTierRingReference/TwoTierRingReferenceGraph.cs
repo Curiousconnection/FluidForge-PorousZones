@@ -9,7 +9,8 @@ namespace FluidForge.Projects.TwoTierRingReference
 {
     /// <summary>
     /// Conventional counterpart of <c>TwoTierRing</c>: a ring main of constant diameter above all conduits with one constant
-    /// Ø 4 mm branch per outlet. Same ports, build space, obstacles and fluid; no optimization, no pre-balancing.
+    /// Ø 4 mm branch per outlet. Same ports, build space, obstacles and fluid; no optimization, no pre-balancing. With the
+    /// cover rib the ring is interrupted there (C shape); the neighbouring take-offs move to the ends of the open ring.
     /// </summary>
     public static class TwoTierRingReferenceGraph
     {
@@ -20,6 +21,10 @@ namespace FluidForge.Projects.TwoTierRingReference
         {
             ArgumentNullException.ThrowIfNull(spec);
             ArgumentNullException.ThrowIfNull(layout);
+
+            // Smallest angle between the rib and the closed end of the ring main.
+            float ribMarginDeg = MathF.Asin((ringRadius + spec.EvaluateWallThickness(ringRadius) + layout.RibClearance + 0.5f * layout.RibThickness + 0.3f)
+                / ringCenterlineRadius) * 180f / MathF.PI;
 
             // One take-off per outlet. Lower take-offs above a conduit step sideways, because their vertical drop would hit it.
             var takeOffs = new List<(float AngleDeg, int Outlet)>();
@@ -33,6 +38,9 @@ namespace FluidForge.Projects.TwoTierRingReference
                     if (blocked) deg += SidestepDeg;
                     else if (MathF.Abs(AngleDiff(180f, deg)) < 1f) deg += 20f;
                 }
+                float fromRib = AngleDiff(deg, layout.RibAngleDeg);
+                if (layout.HasRib && MathF.Abs(fromRib) < ribMarginDeg)
+                    deg = layout.RibAngleDeg + (fromRib < 0f ? -ribMarginDeg : ribMarginDeg);
                 takeOffs.Add((Wrap(deg), k));
             }
 
@@ -79,6 +87,7 @@ namespace FluidForge.Projects.TwoTierRingReference
                 (float d0, int n0) = ringNodes[i];
                 (float d1, int n1) = ringNodes[(i + 1) % ringNodes.Count];
                 float span = Wrap(d1 - d0);
+                if (layout.HasRib && Wrap(layout.RibAngleDeg - d0) < span) continue;
                 int steps = Math.Max(6, (int)(span * MathF.PI / 180f * ringCenterlineRadius));
                 var pts = new List<Vector3>();
                 for (int s = 0; s <= steps; s++) pts.Add(Ring(d0 + span * s / steps));
@@ -99,7 +108,7 @@ namespace FluidForge.Projects.TwoTierRingReference
             }
             List<VascularGraphNode> graphNodes = nodes.Select((n, i) => new VascularGraphNode(i, n.Kind, n.Pos, Vector3.Normalize(n.Tangent), n.Port,
                 n.Kind == VascularNodeKind.Inlet ? spec.Outlets.Count : 1f, incident[i])).ToList();
-            return new VascularTopologyGraph(graphNodes, graphEdges, IsTree: false);
+            return new VascularTopologyGraph(graphNodes, graphEdges, IsTree: layout.HasRib);
         }
 
         private static float Wrap(float deg) => ((deg % 360f) + 360f) % 360f;

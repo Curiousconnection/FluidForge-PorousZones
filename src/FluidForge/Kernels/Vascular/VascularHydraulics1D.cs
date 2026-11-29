@@ -84,6 +84,17 @@ public static class VascularHydraulics1D
                 double scale = gain > 1e-5f ? Math.Pow(1.0 / Math.Clamp(qNorm[slot] / meanNorm, 0.2, 5.0), 0.25 * gain) : 1.0;
                 if (pass == 0 && MathF.Abs(tilt) > 1e-5f) scale *= 1.0 + 0.15 * tilt * (2.0 * slot / (outlets.Count - 1) - 1.0);
                 float minR = limits.MinChannelRadiusMm, maxR = MathF.Max(minR, MathF.Min(e.StartRadiusMm, 1.35f * origNomR[eIdx]));
+                VascularPort port = problem.Outlets[nodeById[e.EndNodeId].PortIndex];
+                if (port.FixedBoreMm > 0f && e.Points.Count >= 2)
+                {
+                    float nominal = Math.Clamp((float)((e.NominalRadiusMm > 0f ? e.NominalRadiusMm : MedianRadius(e)) * scale), minR, maxR);
+                    edges[eIdx] = e with
+                    {
+                        EndRadiusMm = port.RadiusMm, NominalRadiusMm = nominal, EndBoreMm = port.FixedBoreMm,
+                        RadiiMm = VariationalSplineOptimizer.FixedBoreRadii(e.Points, e.StartRadiusMm, nominal, port.RadiusMm, port.FixedBoreMm, limits.MaxTaperSlope)
+                    };
+                    continue;
+                }
                 float target = Math.Clamp((float)(e.EndRadiusMm * scale), minR, maxR);
                 edges[eIdx] = opt.AdditivePreBalancing
                     ? ShiftEdgeRadii(graph.Edges[eIdx], target, minR, maxR, limits.MaxTaperSlope)
@@ -124,6 +135,8 @@ public static class VascularHydraulics1D
             radii[k] = Math.Clamp(r0[k] + (float)delta * w[k], MathF.Min(minR, r0[k]), MathF.Max(maxR, r0[k]));
         return orig with { StartRadiusMm = radii[0], EndRadiusMm = radii[n - 1], RadiiMm = radii };
     }
+
+    private static float MedianRadius(VascularGraphEdge e) => e.RadiiMm.Count > 2 ? e.RadiiMm[e.RadiiMm.Count / 2] : 0.5f * (e.StartRadiusMm + e.EndRadiusMm);
 
     private static VascularGraphEdge RebuildEdgeRadii(VascularGraphEdge edge, float targetEndR, float minR, float maxR, float maxTaperSlope)
     {

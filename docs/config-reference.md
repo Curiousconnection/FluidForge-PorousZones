@@ -346,6 +346,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 |---|---|---|---|
 | `BaseCellSizeMm` | `float` | `2.0` | Base background cell size in mm at refinement factor `1.0` (all `Internal3D:*` and `External3D:*` presets set `0` for scale-invariant auto-meshing via $D_h$ for `Internal3D`, or body length $L$ + automatic `NearfieldBox`/`WakeBox` `refinementRegions` for `External3D`; explicit `> 0` values remain 100% backward-compatible). |
 | `CellsPerCharacteristicLength` | `float` | `0.0` | Target cells per characteristic length when `BaseCellSizeMm <= 0` (`0` = domain default `20` for `Internal3D` / `120` for `External3D`; presets set `Internal3D`: `10`/`20`/`32`, `External3D`: `60`/`120`/`200`). |
+| `CellsPerSmallestPort` | `float` | `0.0` | `Internal3D` with automatic sizing: minimum surface cells across the smallest port (inlet or outlet); the finer of this and `CellsPerCharacteristicLength` applies. `0` = off. |
 | `SurfaceRefinementLevelMin` | `int` | `1` | Minimum surface refinement level in `snappyHexMesh`. |
 | `SurfaceRefinementLevelMax` | `int` | `2` | Maximum surface refinement level in `snappyHexMesh`. |
 | `FeatureAngleDeg` | `float` | `30.0` | Feature edge angle threshold in degrees for `snappyHexMesh`. |

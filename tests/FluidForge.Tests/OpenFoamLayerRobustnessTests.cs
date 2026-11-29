@@ -129,6 +129,25 @@ wall 3075     21       12.4     0.0021    {coveragePercent.ToString("0.0", Syste
             Assert.InRange(plan.EffectiveExpansionRatio, 1.05f, 1.3f);
         }
 
+        [Theory]
+        [InlineData(0f, 0.013f / 32f)]      // off: inlet diameter decides
+        [InlineData(8f, 0.013f / 32f)]      // 4 mm / 8 is coarser than the inlet rule
+        [InlineData(16f, 0.004f / 16f)]     // smallest port decides
+        public void MeshPlan_Follows_The_Smallest_Port_Only_When_It_Is_Finer(float cellsPerSmallestPort, float expectedSurfaceCellM)
+        {
+            var options = new OpenFoamOptions
+            {
+                DomainMode = "Internal3D", BaseCellSizeMm = 0f, CellsPerCharacteristicLength = 32f, CellsPerSmallestPort = cellsPerSmallestPort,
+                SurfaceRefinementLevelMin = 2, SurfaceRefinementLevelMax = 2, Density = 992f, DynamicViscosity = 6.5e-4f, InletVelocity = 6f, TargetYPlus = 30f
+            };
+            var request = new MeshRequest("model.stl", 1, 1, new SimulationConfig(), 1.0f, Environment.CurrentDirectory);
+            OpenFoamMeshPlan plan = OpenFoamCaseGenerator.ResolveMeshPlan(
+                request, options, isExternal: false, Vector3.Zero, new Vector3(0.2f, 0.2f, 0.06f),
+                inletAreaM2: MathF.PI * 0.0065f * 0.0065f, smallestPortAreaM2: MathF.PI * 0.002f * 0.002f);
+
+            Assert.Equal(expectedSurfaceCellM, plan.TargetSurfaceCellSizeM, 6);
+        }
+
         [Fact]
         public void MeshPlan_Keeps_TargetYPlus_When_The_Ratio_Already_Holds()
         {

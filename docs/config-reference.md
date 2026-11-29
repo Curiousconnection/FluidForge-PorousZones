@@ -314,7 +314,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `Density` | `float` | `998.2` | Fluid density in $\text{kg/m}^3$ (`998.2` = water at 20 °C). |
 | `DynamicViscosity` | `float` | `1.002e-3` | Dynamic viscosity in $\text{Pa}\cdot\text{s}$ (`1.002e-3` = water at 20 °C). |
 | `InletCondition` | `string` | `"Velocity"` | Inlet boundary condition type: `"Velocity"`, `"VolumetricFlowRate"`, or `"MassFlowRate"`. |
-| `InletVelocity` | `float` | `1.0` | Inlet flow speed in m/s when `InletCondition = "Velocity"`. |
+| `InletVelocity` | `float` | `1.0` | Mean inlet flow speed in m/s when `InletCondition = "Velocity"`. `Internal3D` with a circular port: applied as flow rate `U` × nominal port area (the meshed patch is a few percent smaller because of the bevelled voxel rim). |
 | `InletVolumetricFlowRate` | `float` | `0.0` | Inlet volumetric flow rate in $\text{m}^3/\text{s}$ when `InletCondition = "VolumetricFlowRate"`. |
 | `InletMassFlowRate` | `float` | `0.0` | Inlet mass flow rate in kg/s when `InletCondition = "MassFlowRate"`. |
 | `InletDirection` | `float[]` | `[]` | Explicit inlet velocity direction `[dx, dy, dz]` (`[]` = auto-derived from negated area-weighted inlet STL normal, or `AngleOfAttackDeg` for `External3D`). |

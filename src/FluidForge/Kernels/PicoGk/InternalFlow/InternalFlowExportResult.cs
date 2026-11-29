@@ -19,6 +19,13 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
         MeshMeasurement Measurement)
     {
         /// <summary>
+        /// Nominal opening area per port (<c>pi * RadiusMm^2</c>, mm²). The exported patch is slightly smaller
+        /// because the bevelled rim triangles of the voxel surface belong to the wall.
+        /// </summary>
+        public IReadOnlyDictionary<string, float> PortNominalAreas { get; init; } =
+            new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
         /// Converts this export result into a pure-Core <see cref="GeometryResult"/> for the
         /// optimization pipeline.
         /// </summary>
@@ -45,6 +52,11 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
             foreach (var kvp in PatchAreas)
             {
                 result.AddMetric($"PatchArea_{kvp.Key}", kvp.Value, MetricScaling.Area);
+            }
+
+            foreach (var kvp in PortNominalAreas)
+            {
+                result.AddMetric($"PortArea_{kvp.Key}", kvp.Value, MetricScaling.Area);
             }
 
             return result;

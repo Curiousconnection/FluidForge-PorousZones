@@ -111,7 +111,11 @@ namespace FluidForge.Solvers.OpenFoam
             }
 
             Vector3 inletDirection = ResolveInletDirection(options, scaledPatches, inletName, isExternal);
-            float inletAreaM2 = ComputePatchArea(scaledPatches, inletName);
+            float patchAreaM2 = ComputePatchArea(scaledPatches, inletName);
+            float nominalInletAreaM2 = isExternal
+                ? 0f
+                : ResolveNominalInletArea(request.Geometry, inletName, patchAreaM2, scaleToMeters);
+            float inletAreaM2 = nominalInletAreaM2 > 0f ? nominalInletAreaM2 : patchAreaM2;
             float referenceAreaM2 = ResolveReferenceAreaM2(options, record, minBounds, maxBounds, symAxis);
             OpenFoamMeshPlan meshPlan = ResolveMeshPlan(request, options, isExternal, minBounds, maxBounds, inletAreaM2);
             if (meshPlan.EffectiveTargetYPlus > 0f)
@@ -128,7 +132,7 @@ namespace FluidForge.Solvers.OpenFoam
 
             WriteZeroFields(
                 caseDirectory, options, isExternal, symAxis, patchNames, inletName, outletPrefix,
-                inletDirection, inletAreaM2);
+                inletDirection, inletAreaM2, nominalInletAreaM2);
 
             WriteConstantDictionaries(caseDirectory, options);
 
@@ -625,6 +629,27 @@ namespace FluidForge.Solvers.OpenFoam
             return Vector3.UnitX;
         }
 
+        /// <summary>
+        /// Nominal inlet area (m²) from the geometry metric <c>PortArea_&lt;inlet&gt;</c>; 0 when the geometry does not
+        /// declare it or it does not plausibly match the patch (ratio outside 0.95..1.25, e.g. a non-circular port).
+        /// </summary>
+        internal static float ResolveNominalInletArea(
+            GeometryResult? geometry, string inletName, float patchAreaM2, float scaleToMeters)
+        {
+            if (geometry == null || patchAreaM2 <= 1e-12f) return 0f;
+
+            foreach (var kvp in geometry.Metrics)
+            {
+                if (!kvp.Key.Equals($"PortArea_{inletName}", StringComparison.OrdinalIgnoreCase)) continue;
+
+                float nominal = kvp.Value * scaleToMeters * scaleToMeters;
+                float ratio = nominal / patchAreaM2;
+                return float.IsFinite(ratio) && ratio is >= 0.95f and <= 1.25f ? nominal : 0f;
+            }
+
+            return 0f;
+        }
+
         private static float ComputePatchArea(IReadOnlyDictionary<string, IReadOnlyList<StlTriangle>> patches, string patchName)
         {
             if (!patches.TryGetValue(patchName, out IReadOnlyList<StlTriangle>? tris) || tris.Count == 0)
@@ -824,7 +849,8 @@ namespace FluidForge.Solvers.OpenFoam
             string inletName,
             string outletPrefix,
             Vector3 inletDirection,
-            float inletAreaM2)
+            float inletAreaM2,
+            float nominalInletAreaM2)
         {
             float speed = ResolveEffectiveSpeed(options, inletAreaM2);
 
@@ -832,7 +858,8 @@ namespace FluidForge.Solvers.OpenFoam
             string uVecStr = $"({F(uVec.X)} {F(uVec.Y)} {F(uVec.Z)})";
 
             WritePressureField(caseDir, options, isExternal, symAxis, patchNames, inletName, outletPrefix);
-            WriteVelocityField(caseDir, options, isExternal, symAxis, patchNames, inletName, outletPrefix, uVecStr);
+            WriteVelocityField(caseDir, options, isExternal, symAxis, patchNames, inletName, outletPrefix, uVecStr,
+                nominalInletAreaM2 > 0f && options.InletDirection is not { Length: 3 } ? speed * nominalInletAreaM2 : 0f);
 
             string turb = (options.TurbulenceModel ?? "kOmegaSST").Trim();
             if (turb.Equals("laminar", StringComparison.OrdinalIgnoreCase))
@@ -933,7 +960,8 @@ namespace FluidForge.Solvers.OpenFoam
             IReadOnlyList<string> patchNames,
             string inletName,
             string outletPrefix,
-            string uVecStr)
+            string uVecStr,
+            float nominalFlowRateM3S)
         {
             string cond = (options.InletCondition ?? "Velocity").Trim();
             var sb = new StringBuilder();
@@ -962,6 +990,14 @@ namespace FluidForge.Solvers.OpenFoam
                         sb.AppendLine("        type            flowRateInletVelocity;");
                         sb.AppendLine($"        massFlowRate    constant {F(options.InletMassFlowRate)};");
                         sb.AppendLine($"        rhoInlet        {F(options.Density)};");
+                        sb.AppendLine("        value           uniform (0 0 0);");
+                    }
+                    else if (nominalFlowRateM3S > 0f)
+                    {
+                        // Mean velocity in the nominal port section: the meshed patch is a few percent smaller
+                        // (bevelled voxel rim), so a fixed velocity would deliver too little flow.
+                        sb.AppendLine("        type            flowRateInletVelocity;");
+                        sb.AppendLine($"        volumetricFlowRate constant {F(nominalFlowRateM3S)};");
                         sb.AppendLine("        value           uniform (0 0 0);");
                     }
                     else

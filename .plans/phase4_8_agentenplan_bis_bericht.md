@@ -38,6 +38,8 @@ Nutzerauftrag: Rest des Plans ohne Rückfragen abarbeiten, vernünftige Entschei
 | E-Auto-6 | A6: neue Option `CellsPerSmallestPort`; Netz folgt dem kleinsten Port, wenn das feiner ist | allgemein, ohne Wirkung auf Rohr und SUBOFF | Commit, Preset-Wert 0 |
 | E-Auto-7 | A7: Hauptfall = Versuchsaufbau (Blockprofil 4,5 D vor dem ersten Abgang), Nebenfall = entwickeltes Profil (35 D); totes Ende 30 mm aus Fig. 2 abgemessen | der Versuch hat einen Konfusor, die Paper-CFD ein entwickeltes Profil; vor dem Lauf festgelegt | `InletLengthDiameters` |
 | E-Auto-8 | A8: Scheibe 1 H breit mit reibungsfreien Seiten, 110 H Anlauf, Einlass 42,1 m/s | Preset-Netz unverändert nutzbar; U_ref 44,2 m/s am Absatz | `BenchmarkBackstep` |
+| E-Auto-9 | A6 (a): zweite Netzstudie am 1D-guten Entwurf #45 (Halton; Cv 0,28, 20,7 kPa), gleiche drei Netze, gleiche Grenzen, vor dem ersten Ergebnis festgelegt; Läufe `show_m2L1` und `show_m4` gestrichen | Basisentwurf ist 1D schlecht (Cv 0,77, 60 kPa), CFD mit Rückströmung an einem Auslass, mittleres Netz als instationär erkannt; daran lässt sich ein Netz schlecht beurteilen. **Beide** Studien werden berichtet | nur Auswertung |
+| E-Auto-10 | Auslassflächen dürfen je Entwurf von Ø 4 abweichen (Drosseln des Strömungsabgleichs, 5 bis 22 mm²); Kernel bleibt unverändert | genehmigtes Kernel-Verhalten (9.10); Netz richtet sich nach der kleinsten Auslassfläche. Im Bericht nennen: das Vergleichsbauteil hat überall Ø 4 | – |
 
 ## 2. Arbeitspakete
 
@@ -128,6 +130,8 @@ Neues Projekt aus `_TemplateVascular3D` (`scripts/new-project.ps1`), dazu das Ve
 
 **In Arbeit (Start 29.11., 19:05):** Netzstudie (a) direkt am Showcase-Basisentwurf: Netzfaktor 1,30 / 1,00 / 0,769 / (0,592 zur Info) bei `CellsPerSmallestPort` 12, gleiche y⁺-Vorgabe, dazu 1,00 mit feinerem Kern (Stufe 1). BIC_10 `~/Documents/FluidForge_a6/work_show_m1, m2, m2L1`, BIC_12 `work_show_m3, m4`; (b) Verteiler Re 39.200 ebenda `work_manif_b1..b3`. Fertig, wenn `run_*.log` `RUN_DONE` enthält. Ein erster Start mit Zufallsgenen wurde verworfen (`discard_*`): BoTorch beginnt nicht mit dem Basisentwurf, deshalb rechnet `study.sh` mit `Bayes`.
 
+**Zwischenstand 29.11., 21:00 (Basisentwurf):** m1 1,47 Mio. Zellen, 36 min, ΔP 102.818 Pa, Cv 0,564; m2 2,79 Mio. (Netzprüfung erst mit Faktor × 0,97 bestanden), 80 min, ΔP 100.846 Pa, Cv 0,553, `OpenFoam_Unsteady=1`. ΔP ändert sich um 2,0 %, die Anteile aber um bis zu 4,2 Prozentpunkte. m3 läuft; danach `q12b.sh` (Verteiler). BIC_10: `show_g1..g3` (Entwurf #45).
+
 ### [ ] A7 — Benchmark B4: Verteiler
 
 Tomor & Kristóf 2016, DOI 10.3311/PPme.8518 (frei zugänglich): Kopfrohr Ø 20 mm, fünf Abgänge Ø 10 mm, Abgangslänge 12,5 mm, Abstand 60 mm, Ende geschlossen, Luft 24 °C, erster Abgang 4,5 D nach dem Konfusor, Austritt ins Freie. Re 13.200 / 26.000 / 39.200; die Verteilung hängt kaum von Re ab. Gemessene Anteile und Fehlerbalken (Tabelle 2) **erst zur Auswertung am PDF ablesen**, damit A6 blind bleibt. Das Einlassprofil im Paper ist voll entwickelt, die Auslässe münden in kleine Kästen; Abweichungen davon dokumentieren.
@@ -161,7 +165,7 @@ Drei Entwürfe mit fünf Netzfaktoren (0,90 / 0,95 / 1,00 / 1,05 / 1,10) im fein
 
 **Erledigt 29.11. (vorgezogen, während CFD lief):** Archiv `docs/archive/stator_cooling_ring/` mit README und Tabelle der besten Entwürfe (1D). Tests nur für den Ring gelöscht (`StatorCoolingRing*`, `VascularAtlasRunner`, `VascularBoTorchSplitBiasStudy`), die K4-Auswertung lebt in `VascularK4Analysis.cs` weiter; Galerie, Lückendiagnose, Voxel-Sweep, Mesh-Funnel und Reynolds-Test laufen jetzt mit `TwoTierRing`. Vier Plot-Skripte gelöscht (nur für Ring-Daten). Letzter Stand mit Ring: `27e7abf`.
 
-### [ ] A12 — Bericht
+### [ ] A12 — Bericht (ab hier erstmal warten. Nutzer will Bericht erstmal selber schreiben.)
 
 Grundlage `docs/report/`. Grenzen aus §3 nennen. Vorher → **NUTZER FRAGEN:** Sprache, Umfang, Zielgruppe.
 

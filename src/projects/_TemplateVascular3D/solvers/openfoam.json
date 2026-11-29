@@ -5,11 +5,6 @@
   "DynamicViscosity": 0.001002,
   "InletCondition": "VolumetricFlowRate",
   "InletVolumetricFlowRate": 0.00016667,
-  "BaseCellSizeMm": 1.6,
-  "SurfaceRefinementLevelMin": 2,
-  "SurfaceRefinementLevelMax": 3,
-  "BoundaryLayerLayers": 4,
-  "TargetYPlus": 25.0,
   "ExportVtk": true,
   "ResultMetrics": {
     "PressureDrop": "PressureDrop",

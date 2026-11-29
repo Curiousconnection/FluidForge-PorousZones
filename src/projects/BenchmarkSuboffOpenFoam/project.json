@@ -10,7 +10,7 @@
   },
   "OptimizationTargets": {
     "ModelScaleFactor": 0.1,
-    "ReferenceCt": 0.00314
+    "ReferenceCt": 0.00315
   },
   "DimensionalParameters": []
 }

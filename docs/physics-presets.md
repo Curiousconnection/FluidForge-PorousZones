@@ -70,6 +70,18 @@ The presets use wall functions ($y^+ \approx 30$ / $50$) because they mesh relia
 - **Wall-resolved runs** ($y^+ \approx 0.04$ to $0.1$, about 40 layers, growth 1.2) gave +0.3 % for the straight pipe and +0.1 % for SUBOFF (test cases outside the pipeline). This works on smooth bodies only: on branched channels snappyHexMesh builds less than 60 % of the layers.
 - **What it would take:** `TargetYPlus: 0.1` and `MinFirstLayerToSurfaceCellRatio: 0` in `solvers/openfoam.json`, plus three changes that are **not implemented**: more than 28 layers, relaxed layer quality limits in snappyHexMesh, and an aspect-ratio limit above OpenFOAM's 1000 in the mesh gate (3000 to 7000 occur at the wall). The gate rejects such meshes today.
 
+### 2.3 Mesh Calibration for Optimizations
+
+`MeshCalibration.Mode = "Auto"` (default of all `StandardRans` presets) looks for the **cheapest mesh that still ranks designs like the finest preset**. Optimization needs comparable variants, not absolute accuracy.
+
+1. **Reference:** base design and two designs inside `ParameterBounds`, run with `<Domain>:VerificationFine` (project overrides still apply). One extra run per design on a 5 % different mesh measures how much the reference itself scatters (`MeshNoiseRuns`). Results are cached in `calibration/reference_cache.json` until settings, geometry or code change.
+2. **Candidates:** the optimization preset with mesh factor 1.0, then coarser while accepted, finer if rejected.
+3. **Accepted** when every design converges in the same wall regime, differences between designs are reproduced within `MaxRankingDeviation` (default 25 %) and no metric deviates more than `MaxAbsoluteDeviation` (default 10 %) from the reference. A constant offset is fine.
+4. **Selected:** the cheapest accepted mesh. The log states the speed-up and which design differences the mesh cannot resolve.
+5. **Final check:** the best three designs are re-evaluated with `VerificationFine` (`ChampionVerification.Reference`).
+
+Both limits, the probe designs (`Probes: "ThreeVariants"` or `"BaseOnly"`) and the scatter runs are ordinary settings in `simulation.json`. `"BaseOnly"` and `MeshNoiseRuns: 0` cut the reference cost for expensive SU2 3D cases to one run. `Criterion: "Absolute"` keeps the classic grid convergence study.
+
 ## 3. CLI Transparency (`--print-config` & `--dump-preset`)
 
 - **Inspect the full preset catalog:**

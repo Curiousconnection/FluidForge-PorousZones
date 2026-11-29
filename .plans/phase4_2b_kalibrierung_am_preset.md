@@ -1,6 +1,6 @@
-# Phase 4.2b — Kalibrierung neu ausrichten (Plan)
+# Phase 4.2b — Kalibrierung neu ausrichten (umgesetzt)
 
-> **Stand 29.11.2026:** Presets stehen (§10.11 in [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md), Recherche in [`phase4_2c_recherche_presets_openfoam_su2.md`](phase4_2c_recherche_presets_openfoam_su2.md)). Umgesetzt ist C0; C1–C7 sind geplant.
+> **Stand 29.11.2026:** C0–C7 umgesetzt (`0b30170`, `610c4e0`, `b08e0bd`), an zwei Fällen auf BIC_10 erprobt (§7). Presets siehe §10.11 in [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md), Recherche in [`phase4_2c_recherche_presets_openfoam_su2.md`](phase4_2c_recherche_presets_openfoam_su2.md).
 
 ## 1. Ziel (Nutzer, 29.11.2026)
 
@@ -54,8 +54,19 @@ Ein Kandidat ist zulässig, wenn **alle** Punkte gelten:
 - Regel 3 hat bei sehr kleinen Unterschieden wenig Aussagekraft (Rauschen); Grenze ist die gemessene Unsicherheit je Metrik.
 - Die Schwellen (25 %, 10 %, y⁺ 20–150) sind begründete Startwerte, nicht kalibriert; in C7 an zwei Projekten prüfen.
 
-## 6. Offene Entscheidungen (Nutzer)
+## 6. Entscheidungen (Nutzer, 29.11.2026)
 
-1. Kriterium „Rangfolge + Plausibilität" statt „Abweichung ≤ Toleranz"?
-2. Drei Sonden (genauer) oder nur die Basisvariante (billiger, keine Rangfolgeprüfung) als Voreinstellung?
-3. Endkontrolle mit `VerificationFine`: alle Top 3 oder nur der Sieger?
+1. Kriterium „Rangfolge + Plausibilität", Grenzen frei einstellbar: `MeshCalibration.MaxAbsoluteDeviation` (0,10) und `MaxRankingDeviation` (0,25). Altes Verfahren: `Criterion: "Absolute"`.
+2. Sonden umschaltbar: `Probes: "ThreeVariants"` (Standard) oder `"BaseOnly"`.
+3. Endkontrolle: die besten drei (`ChampionVerification.TopN = 3`) mit `VerificationFine` (`Reference: "Auto"`).
+
+## 7. Erprobung (BIC_10 `~/Documents/FluidForge_c1`, Daten `docs/report/data/kalibrierung/`)
+
+| Fall | Referenz | Streuung der Referenz | Ergebnis |
+| :--- | :--- | :--- | :--- |
+| PipeBend90 (4 Parameter, 3 Entwürfe) | 75 s je Variante | ±0,8 / 1,5 / 1,6 % | Faktor 1,0 knapp verworfen (29,6 % > 25 %), 0,71 durch Vernetzungsfehler, **0,50 angenommen**: 1,5 % absolut, 1,9 % Rangfolge, **5,3× schneller**; Endkontrolle: Rangfolge der drei besten stabil (1,5–2,3 %) |
+| BenchmarkPipeFriction (20 D) | 82 s je Variante | ±0,1 % | **Faktor 1,0 angenommen**: 3,4 % absolut, 8,5 % Rangfolge, **12,9× schneller**; 1,41 als Scheinvergröberung erkannt |
+
+**In der Erprobung gefunden und behoben:** (1) `d27e556` Wiederverwendeter Fallordner lieferte still alte Ergebnisse (OpenFOAM legt `surfaceFieldValue_0.dat` daneben). In vorhandenen Fallordnern alter Pipeline-Läufe keine Spur davon. (2) `fec304c` Vernetzung knapp über dem Qualitäts-Gate: zweiter Versuch mit 3 % anderem Faktor (Gate unverändert; nur Unit-Test). (3) Referenz streut selbst: `VerificationFine`, Bogen-Sonde 1: 423 / 410 / 366 Pa bei Faktor 0,95 / 1,00 / 1,05 (erste Messreihe), in der Kalibrierung ±1,5 %. Die Streuung selbst schwankt also. (4) y⁺-Klassengrenzen nur noch mit Faktor-2-Abstand (13,4 gegen 17,1 war kein Regimewechsel). (5) Scheinvergröberung: bei Innenströmung begrenzt „mindestens 5 Hintergrundzellen je D_h" das Vergröbern.
+
+**Grenzen:** Schwellen 10 %/25 % an zwei Fällen geprüft, nicht allgemein kalibriert. SU2-Kalibrierung nicht real erprobt (nur Tests). Die Laufzeitprognose rechnet die Endkontrolle noch mit √2-Schritten. Für abgelöste Strömungen kann auch das feinste Preset mehrere Prozent streuen; dort ist die Rangfolge nur so gut wie die Referenz.

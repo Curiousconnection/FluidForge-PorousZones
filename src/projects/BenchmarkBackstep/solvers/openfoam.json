@@ -1,0 +1,12 @@
+{
+  // BenchmarkBackstep -- air, Re_H = 36,000 (U_ref 44.2 m/s, H 12.7 mm); inlet 42.1 m/s so that the core reaches U_ref at the step
+  "$schema": "../../../../schemas/openfoam.schema.json",
+  "Density": 1.2,
+  "DynamicViscosity": 0.00001871,
+  "InletCondition": "Velocity",
+  "InletVelocity": 42.1,
+  "ExportVtk": true,
+  "ResultMetrics": {
+    "PressureDrop": "PressureDrop"
+  }
+}

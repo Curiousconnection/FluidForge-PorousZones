@@ -327,6 +327,10 @@ namespace FluidForge.Solvers.OpenFoam
 
                 if (outletFluxes.Count >= 2)
                 {
+                    // Flow share of every outlet in percent of the total outflow.
+                    for (int k = 0; k < outletPatches.Count; k++)
+                        metrics[$"FlowShare_{outletPatches[k]}"] = (float)(100.0 * outletFluxes[k] / (Math.Abs(sumOut) > 1e-15 ? sumOut : 1.0));
+
                     double maxOut = outletFluxes.Max();
                     double minOut = outletFluxes.Min();
                     double meanMag = outletFluxes.Select(Math.Abs).Average();

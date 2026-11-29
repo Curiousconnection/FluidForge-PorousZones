@@ -150,6 +150,31 @@ namespace FluidForge.Tests
         }
 
         [Fact]
+        public void Decaying_Oscillation_Is_Not_A_Plateau_Until_It_Is_Small()
+        {
+            // The mean is constant; only the amplitude decays (start-up transient of a 2D airfoil).
+            Dictionary<string, IReadOnlyList<float>> Decay(int rows) => Series("Drag", rows,
+                i => 0.1 * (1.0 + 3.0 * Math.Exp(-i / 500.0) * Math.Sin(2 * Math.PI * i / 23.0)));
+
+            Su2PlateauVerdict early = Su2PlateauDetector.ShouldStopOnPlateau(Decay(2500), new Su2PlateauOptions());
+            Su2PlateauVerdict late = Su2PlateauDetector.ShouldStopOnPlateau(Decay(6000), new Su2PlateauOptions());
+
+            Assert.False(early.Plateau);
+            Assert.Contains("decaying", early.Reason, StringComparison.Ordinal);
+            Assert.True(late.Plateau, late.Reason);
+        }
+
+        [Fact]
+        public void Large_Limit_Cycle_With_Constant_Amplitude_Is_A_Plateau()
+        {
+            var series = Series("Drag", 5000, i => 0.1 * (1.0 + 0.1 * Math.Sin(2 * Math.PI * i / 23.0)));
+
+            Su2PlateauVerdict verdict = Su2PlateauDetector.ShouldStopOnPlateau(series, new Su2PlateauOptions());
+
+            Assert.True(verdict.Plateau, verdict.Reason);
+        }
+
+        [Fact]
         public void Too_Short_History_Is_Not_A_Plateau()
         {
             var series = Series("Drag", 1500, _ => 0.1);

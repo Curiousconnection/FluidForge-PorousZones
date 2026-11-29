@@ -24,6 +24,18 @@ namespace FluidForge.Solvers.Cfd
         /// <summary>Factor applied to the metric's absolute tolerance floor (see <see cref="MetricTolerance"/>).</summary>
         public float AbsoluteScale { get; init; } = 1f;
 
+        /// <summary>
+        /// Peak-to-peak range of the newest window (relative to its mean, plus the absolute tolerance) below which a
+        /// decaying oscillation no longer matters for the mean.
+        /// </summary>
+        public float SettlingRangeRtol { get; init; } = 0.01f;
+
+        /// <summary>
+        /// The run counts as still settling while the range of the newest window is below this fraction of the range of
+        /// the oldest inspected window. A limit cycle keeps its amplitude (ratio ~ 1) and passes.
+        /// </summary>
+        public float SettlingDecayRatio { get; init; } = 0.5f;
+
         /// <summary>Shift between consecutive windows in rows.</summary>
         public int StepRows => Math.Max(1, WindowRows / 2);
 
@@ -126,7 +138,9 @@ namespace FluidForge.Solvers.Cfd
         /// <list type="bullet">
         /// <item>no window drifts (<see cref="IsDrifting"/>), and</item>
         /// <item>the sliding window mean stays within <c>rtol * step/1000 * |mean| + atol</c> plus three standard errors
-        /// of the batch scatter.</item>
+        /// of the batch scatter, and</item>
+        /// <item>no large oscillation is still decaying (<see cref="Su2PlateauOptions.SettlingDecayRatio"/>): its mean and
+        /// slope can look stationary within their own wide scatter although the value is not settled.</item>
         /// </list>
         /// Limit cycles pass (their slope is insignificant, their window means coincide); slow smooth drift and
         /// runs that are still settling do not.
@@ -193,6 +207,18 @@ namespace FluidForge.Solvers.Cfd
                             return new Su2PlateauVerdict(false, n,
                                 $"{entry.Key}: sliding window mean moved by {Fmt(shift)} (allowed {Fmt(allowed)}).");
                         }
+                    }
+                }
+
+                if (windows > 1)
+                {
+                    double newest = PeakToPeak(series, n - options.WindowRows, options.WindowRows);
+                    double oldest = PeakToPeak(series, n - (windows - 1) * step - options.WindowRows, options.WindowRows);
+                    if (ExceedsOscillationTolerance(newest, stats[0].Mean, options.SettlingRangeRtol, atol)
+                        && newest < options.SettlingDecayRatio * oldest)
+                    {
+                        return new Su2PlateauVerdict(false, n,
+                            $"{entry.Key}: oscillation is still decaying (range {Fmt(oldest)} -> {Fmt(newest)}).");
                     }
                 }
             }
@@ -266,6 +292,18 @@ namespace FluidForge.Solvers.Cfd
             }
 
             return result;
+        }
+
+        private static double PeakToPeak(IReadOnlyList<float> values, int start, int count)
+        {
+            float min = float.MaxValue, max = float.MinValue;
+            for (int i = start; i < start + count; i++)
+            {
+                min = Math.Min(min, values[i]);
+                max = Math.Max(max, values[i]);
+            }
+
+            return (double)max - min;
         }
 
         private static string Fmt(double value) => value.ToString("0.###e+0", CultureInfo.InvariantCulture);

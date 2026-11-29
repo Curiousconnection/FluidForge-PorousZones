@@ -1,0 +1,13 @@
+{
+  // TwoTierRingReference -- OpenFOAM Solver & Mesher. Fluid overrides only; mesh/solver defaults come from Preset (docs/physics-presets.md).
+  "$schema": "../../../../schemas/openfoam.schema.json",
+  "Density": 992.2,
+  "DynamicViscosity": 0.000653,
+  "InletCondition": "VolumetricFlowRate",
+  "InletVolumetricFlowRate": 0.00083333,
+  "ExportVtk": true,
+  "ResultMetrics": {
+    "PressureDrop": "PressureDrop",
+    "FlowImbalance": "FlowImbalance"
+  }
+}

@@ -96,74 +96,90 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
                     }
                 }
 
-                using Mesh mesh = new Mesh(working);
-                IReadOnlyList<StlTriangle> rawTriangles = PicoGkMeshMetrics.ToTriangles(mesh);
-
-                // PicoGK's voxel-to-mesh conversion can emit collapsed needle triangles (A == B)
-                // along grid-aligned planes; stripping them preserves the exact closed topology
-                // while preventing spurious non-manifold edge counts and zero-normal STL facets.
-                List<StlTriangle> triangles = rawTriangles
-                    .Where(t => t.A != t.B && t.B != t.C && t.C != t.A)
-                    .ToList();
-
-                if (triangles.Count == 0)
-                    throw new InvalidOperationException("Fluid voxel volume produced an empty surface mesh.");
-
-                (int openEdges, int nonManifoldEdges) = MeshMetrics.CountBoundaryAndNonManifoldEdges(triangles);
-                if (openEdges != 0 || nonManifoldEdges != 0)
-                {
-                    throw new InvalidOperationException(
-                        $"Fluid mesh is not watertight: openEdges={openEdges}, nonManifoldEdges={nonManifoldEdges}.");
-                }
-
-                if (!MultiPatchMeshPartitioner.IsPointInsideClosedMesh(triangles, fluidSeedPoint))
-                {
-                    throw new InvalidOperationException(
-                        $"FluidSeedPoint ({fluidSeedPoint.X:G6}, {fluidSeedPoint.Y:G6}, {fluidSeedPoint.Z:G6}) is not strictly inside the fluid mesh.");
-                }
-
-                List<PatchPlaneSpec> portSpecs = ports.Select(p => p.ToPlaneSpec()).ToList();
-                PartitionResult partition = MultiPatchMeshPartitioner.PartitionClosedMesh(triangles, portSpecs);
-
-                string combinedPath = Path.Combine(outputDirectory, $"{sanitizedBase}.stl");
-                string multiSolidPath = Path.Combine(outputDirectory, $"{sanitizedBase}_multisolid.stl");
-
-                StlWriter.WriteBinary(combinedPath, triangles);
-
-                var patchPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var patchTriCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                var namedReadOnlyPatches = new Dictionary<string, IReadOnlyList<StlTriangle>>(StringComparer.OrdinalIgnoreCase);
-
-                foreach (var kvp in partition.Patches)
-                {
-                    string patchFile = Path.Combine(outputDirectory, $"{sanitizedBase}_{kvp.Key}.stl");
-                    StlWriter.WriteBinary(patchFile, kvp.Value);
-                    patchPaths[kvp.Key] = patchFile;
-                    patchTriCounts[kvp.Key] = kvp.Value.Count;
-                    namedReadOnlyPatches[kvp.Key] = kvp.Value;
-                }
-
-                StlWriter.WriteAsciiMultiSolid(multiSolidPath, namedReadOnlyPatches);
-
-                MeshMeasurement measurement = MeshMetrics.Measure(triangles);
-
-                return new InternalFlowExportResult(
-                    combinedPath,
-                    multiSolidPath,
-                    patchPaths,
-                    partition.PatchAreas,
-                    patchTriCounts,
-                    fluidSeedPoint,
-                    measurement)
-                {
-                    PortNominalAreas = ports.ToDictionary(
-                        p => p.Name, p => MathF.PI * p.RadiusMm * p.RadiusMm, StringComparer.OrdinalIgnoreCase)
-                };
+                return ExportMesh(ExtractMesh(working), ports, fluidSeedPoint, outputDirectory, sanitizedBase);
             }
             finally
             {
                 working.Dispose();
             }
+        }
+
+        /// <summary>Surface mesh of <paramref name="voxels"/> without collapsed triangles.</summary>
+        internal static List<StlTriangle> ExtractMesh(Voxels voxels)
+        {
+            using Mesh mesh = new Mesh(voxels);
+            IReadOnlyList<StlTriangle> rawTriangles = PicoGkMeshMetrics.ToTriangles(mesh);
+
+            // PicoGK's voxel-to-mesh conversion can emit collapsed needle triangles (A == B)
+            // along grid-aligned planes; stripping them preserves the exact closed topology
+            // while preventing spurious non-manifold edge counts and zero-normal STL facets.
+            return rawTriangles
+                .Where(t => t.A != t.B && t.B != t.C && t.C != t.A)
+                .ToList();
+        }
+
+        /// <summary>Validates, partitions and writes a closed fluid surface mesh.</summary>
+        internal static InternalFlowExportResult ExportMesh(
+            List<StlTriangle> triangles,
+            IReadOnlyList<FlowPort> ports,
+            Vector3 fluidSeedPoint,
+            string outputDirectory,
+            string sanitizedBase)
+        {
+            Directory.CreateDirectory(outputDirectory);
+            if (triangles.Count == 0)
+                throw new InvalidOperationException("Fluid voxel volume produced an empty surface mesh.");
+
+            (int openEdges, int nonManifoldEdges) = MeshMetrics.CountBoundaryAndNonManifoldEdges(triangles);
+            if (openEdges != 0 || nonManifoldEdges != 0)
+            {
+                throw new InvalidOperationException(
+                    $"Fluid mesh is not watertight: openEdges={openEdges}, nonManifoldEdges={nonManifoldEdges}.");
+            }
+
+            if (!MultiPatchMeshPartitioner.IsPointInsideClosedMesh(triangles, fluidSeedPoint))
+            {
+                throw new InvalidOperationException(
+                    $"FluidSeedPoint ({fluidSeedPoint.X:G6}, {fluidSeedPoint.Y:G6}, {fluidSeedPoint.Z:G6}) is not strictly inside the fluid mesh.");
+            }
+
+            List<PatchPlaneSpec> portSpecs = ports.Select(p => p.ToPlaneSpec()).ToList();
+            PartitionResult partition = MultiPatchMeshPartitioner.PartitionClosedMesh(triangles, portSpecs);
+
+            string combinedPath = Path.Combine(outputDirectory, $"{sanitizedBase}.stl");
+            string multiSolidPath = Path.Combine(outputDirectory, $"{sanitizedBase}_multisolid.stl");
+
+            StlWriter.WriteBinary(combinedPath, triangles);
+
+            var patchPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var patchTriCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var namedReadOnlyPatches = new Dictionary<string, IReadOnlyList<StlTriangle>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var kvp in partition.Patches)
+            {
+                string patchFile = Path.Combine(outputDirectory, $"{sanitizedBase}_{kvp.Key}.stl");
+                StlWriter.WriteBinary(patchFile, kvp.Value);
+                patchPaths[kvp.Key] = patchFile;
+                patchTriCounts[kvp.Key] = kvp.Value.Count;
+                namedReadOnlyPatches[kvp.Key] = kvp.Value;
+            }
+
+            StlWriter.WriteAsciiMultiSolid(multiSolidPath, namedReadOnlyPatches);
+
+            MeshMeasurement measurement = MeshMetrics.Measure(triangles);
+
+            return new InternalFlowExportResult(
+                combinedPath,
+                multiSolidPath,
+                patchPaths,
+                partition.PatchAreas,
+                patchTriCounts,
+                fluidSeedPoint,
+                measurement)
+            {
+                PortNominalAreas = ports.ToDictionary(
+                    p => p.Name, p => MathF.PI * p.RadiusMm * p.RadiusMm, StringComparer.OrdinalIgnoreCase)
+            };
         }
     }
 }

@@ -25,7 +25,7 @@
 | **E3** | **Solver-Rollen (OpenFOAM vs. SU2)** | **OpenFOAM** als primärer 3D-Standard (`Internal3D` & nach B3-Validierung auch `External3D`); **SU2** als `External2D`-Standard, lokaler Windows-Testpfad und optionale `External3D`-/kompressible Variante. Beide Solver bekommen einheitlich hohe Konvergenz- und Auto-Meshing-Qualität. |
 | **E4** | **Presets & Profi-Transparenz** | 3×3-Presets (`External2D`/`External3D`/`Internal3D` × `FastConcept`/`StandardRans`/`VerificationFine`) mit ~15 sichtbaren Projekt-Keys; **jede** Detail-Einstellung bleibt per JSON überschreibbar (`effective-config.json` & `--print-config`). |
 | **E5** | **Sprache & Name** | Projektname **`FluidForge`**; gesamter Produktcode, Logs, CSVs, Tests und Nutzer-Doku vollständig auf **Englisch** (`.plans/` auf Deutsch). |
-| **E6** | **Validierung vor Release** | Erst objektive Literatur-Benchmarks (B1–B3) + Optimierer-Benchmark (`Naca2D` 3-Seed ✔) + Showcase (`StatorCoolingRing`) + Übernahme der vaskulären Engine ins Hauptprogramm; danach Gesamtauswertung, Prof-/Literatur-Abgleich der Presets, LaTeX-Bericht und Community-Release. |
+| **E6** | **Validierung vor Release** | Erst objektive Literatur-Benchmarks (B1–B3) + Optimierer-Benchmark (`Naca2D` 3-Seed ✔) + Showcase (`TwoTierRing`, ersetzt `StatorCoolingRing`) + Übernahme der vaskulären Engine ins Hauptprogramm; danach Gesamtauswertung, Prof-/Literatur-Abgleich der Presets, LaTeX-Bericht und Community-Release. |
 | **E7** | **Reihenfolge Phase 5 & FEM** | **LLM-Code-Evolution** und optionales **Docker-/Apptainer-Setup** erst in **Phase 5** nach Community-Feedback. **FEM (`CalculiX`)** bleibt bewusst geparkt (Abschnitt 5). |
 
 ---

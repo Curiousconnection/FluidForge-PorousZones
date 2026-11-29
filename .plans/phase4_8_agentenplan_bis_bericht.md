@@ -24,6 +24,21 @@ Hintergrund: [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_s
 - **Vorlagenfehler:** `src/projects/_TemplateVascular3D/solvers/openfoam.json` überschreibt `BaseCellSizeMm`, Verfeinerungsstufen, `BoundaryLayerLayers` und `TargetYPlus` (ebenso `StatorCoolingRing` und `PlateSpreader1to16`). Damit wirkt das Preset-Netz dort nicht.
 - SU2-Lauf E3 (y⁺ 0,2) ist fertig und ausgewertet (A0); Rohdaten auf BIC_12 `~/Documents/FluidForge_b3run3`.
 
+## 1b. Autonomer Lauf (ab 29.11.2026 abends)
+
+Nutzerauftrag: Rest des Plans ohne Rückfragen abarbeiten, vernünftige Entscheidungen treffen, festhalten und so committen, dass man sie zurücknehmen kann. Rücksetzpunkt: Git-Tag `vor-autonom-20261129`. Kein Push. Entscheidungen sind unten mit **E-Auto-n** markiert.
+
+| # | Entscheidung | Grund | Rücknahme |
+| :--- | :--- | :--- | :--- |
+| E-Auto-1 | Showcase `TwoTierRing`: Wasser 40 °C, 50 l/min, 20 Auslässe Ø 4, Einlass Ø 13 mit G3/8-Kernloch Ø 15 und SW 22 | 40 °C vom Nutzer bestätigt; Re im Mittel 20.000 je Auslass | `TwoTierRingProblem.cs`, `solvers/openfoam.json` |
+| E-Auto-2 | Obere Stutzen abwechselnd 45° hoch/runter; über dem Einlass keiner mehr (Winkel ±16,5 … ±148,5°); unten 0, ±33 … ±132, 180° | Nutzerwunsch | `TwoTierRingLayout` |
+| E-Auto-3 | Einlass 10 mm weiter außen in eigener Tasche; Murray ab 2,5, Skala bis 1,08 | gültig 289 / 300 statt 184 / 201 | Layout, `project.json` |
+| E-Auto-4 | Bauteil-STL im Lauf aus (`ExportPrintableSolid` 0), nur für die Sieger gebaut | 30 s und 55 MB je Variante | `project.json` |
+| E-Auto-5 | Vergleichsbauteil `TwoTierRingReference`: Ringleitung Ø 13 über den Durchführungen, je Auslass ein Stich Ø 4 konstant | übliche Bauweise, gleiche Anschlüsse und Hindernisse | eigener Ordner |
+| E-Auto-6 | A6: neue Option `CellsPerSmallestPort`; Netz folgt dem kleinsten Port, wenn das feiner ist | allgemein, ohne Wirkung auf Rohr und SUBOFF | Commit, Preset-Wert 0 |
+| E-Auto-7 | A7: Hauptfall = Versuchsaufbau (Blockprofil 4,5 D vor dem ersten Abgang), Nebenfall = entwickeltes Profil (35 D); totes Ende 30 mm aus Fig. 2 abgemessen | der Versuch hat einen Konfusor, die Paper-CFD ein entwickeltes Profil; vor dem Lauf festgelegt | `InletLengthDiameters` |
+| E-Auto-8 | A8: Scheibe 1 H breit mit reibungsfreien Seiten, 110 H Anlauf, Einlass 42,1 m/s | Preset-Netz unverändert nutzbar; U_ref 44,2 m/s am Absatz | `BenchmarkBackstep` |
+
 ## 2. Arbeitspakete
 
 Status: `[ ]` offen, `[~]` in Arbeit, `[x]` fertig.
@@ -60,11 +75,13 @@ Re je Kanal aus der 1D-Rechnung ausgeben (kleinster und größter Wert im Log un
 
 **Befunde:** (1) Der alte Ring liegt im Basisentwurf nicht nur unter 10.000: Auslässe im Mittel etwa 4.200, der schwächste Kanal nur **2.340** (1D-Aufteilung Cv 0,27), also auch die 4.000er-Warnung. Für A4 daher den **schwächsten** Kanal rechnen, nicht den Mittelwert. (2) **Für A5 wichtig:** Die 1D-Rechnung (Vorabgleich, Druckverlust) nimmt ohne Angabe Wasser mit 10 l/min an, egal was in `openfoam.json` steht. Bei anderem Medium oder Durchfluss muss das Projekt `VascularFluidProperties` an `VascularEngine.Build` übergeben; eine Abweichung über 5 % wird jetzt gewarnt.
 
-### [ ] A3 — Vorlage bereinigen
+### [x] A3 — Vorlage bereinigen
 
 Die Netz-Overrides aus `_TemplateVascular3D` entfernen, damit das Preset wirkt. Bestehende Beispielprojekte nur anpassen, wenn Tests nicht inhaltlich davon abhängen. **Fertig:** `--print-config` zeigt die Preset-Werte.
 
-### [~] A4 — Showcase festlegen → NUTZER FRAGEN
+**Erledigt 29.11.:** fünf Netz-Overrides aus der Vorlage entfernt; `--print-config` zeigt die Preset-Werte. `PlateSpreader1to16` behält seine Werte (älteres Beispiel, Tests hängen nicht daran; offen, ob das auch bereinigt werden soll).
+
+### [x] A4 — Showcase festlegen
 
 Der Nutzer denkt sich Aussehen und Eckdaten selbst aus. Nicht vorwegnehmen. Mindestens fragen: Form und Bauraum (Druckergröße), Medium, Volumenstrom, Einlass, Anzahl/Lage/Durchmesser der Auslässe, Hindernisse, Ziele (Druckverlust, gleicher Druck an den Auslässen), Nebenbedingungen, Vergleichsbauteil, Druckverfahren.
 
@@ -92,17 +109,24 @@ Nur Vorprüfung: Formen und Hindernisse sind Skizzen, der alte Ring hat 12 statt
 
 **Offen:** Bestätigung der Form, Wassertemperatur/Durchfluss, Einlassgewinde, Gültigkeit nahe 100 %.
 
-### [ ] A5 — Showcase-Projekt bauen (ohne CFD)
+**Abgeschlossen 29.11.:** Form vom Nutzer bestätigt („sehr gut“) mit vier Änderungen (Stutzen 45°, Einlass weiter hinten und kleiner, Auslass über dem Einlass verlegt, 40 °C), siehe E-Auto-1 bis 3.
+
+### [x] A5 — Showcase-Projekt bauen (ohne CFD)
 
 Neues Projekt aus `_TemplateVascular3D` (`scripts/new-project.ps1`), dazu das Vergleichsbauteil mit derselben Auswertung. Geometrie, Prüfungen und 1D-Vorabgleich; Gültigkeit der Entwürfe nahe 100 % vor jeder CFD. Keine Netz-Overrides im Projekt. **Fertig:** Tests grün, Bilder der Basisgeometrie liegen dem Nutzer vor → **NUTZER FRAGEN** (gefällt es so?).
 
-### [ ] A6 — Netz für Innenströmung
+**Erledigt 29.11.:** `src/projects/TwoTierRing` (Vorlage plus `TwoTierRingSolidBuilder`) und `TwoTierRingReference`. Bauteil 179 × 161 × 55 mm, rund 200 cm³, ein wasserdichter Körper; in der Luft beginnende Stellen werden gesucht und automatisch mit einer Säule versehen (Median-Entwurf 0, bester 1 am Stutzenrand). Gültig 57 / 60 im Test. Smoke-Test 6/6, alle 9 Parameter wirksam. 1D: beste Halton-Entwürfe Cv 0,27 bei 35 kPa bzw. 0,28 bei 21 kPa; **Ringleitung Cv 0,165 bei 20 kPa** — ein starkes Vergleichsbauteil, der Gewinn ist nicht selbstverständlich.
+**Nicht geprüft:** Wandstärke im Slicer, echter Druck, Dichtheit.
+
+### [~] A6 — Netz für Innenströmung
 
 - Netzgröße am kleinsten relevanten Kanal statt nur am Einlass, feinerer Kern; allgemein, nicht für einen Fall.
 - Netzstudie mit drei systematisch verfeinerten Netzen (Faktor mindestens 1,3 je Schritt, y⁺ gleich halten) an (a) einem showcase-ähnlichen Verzweigungsstück und (b) dem Verteiler aus A7. **Literaturwerte dabei nicht ansehen oder vergleichen.**
 - **Grenze, vorab festgelegt:** Änderung zwischen den beiden feinsten Netzen höchstens 2 % im Druckverlust und höchstens 1 Prozentpunkt in der Aufteilung je Auslass. `MaxCells3D` (15 Mio.) beachten.
 - Ändert sich dadurch das Netz von glattem Rohr oder SUBOFF, diese einmal nachrechnen und berichten.
 - Laufzeit und Zellzahl je Lauf notieren (wird in A10 gebraucht).
+
+**In Arbeit (Start 29.11., 19:05):** Netzstudie (a) direkt am Showcase-Basisentwurf: Netzfaktor 1,30 / 1,00 / 0,769 / (0,592 zur Info) bei `CellsPerSmallestPort` 12, gleiche y⁺-Vorgabe, dazu 1,00 mit feinerem Kern (Stufe 1). BIC_10 `~/Documents/FluidForge_a6/work_show_m1, m2, m2L1`, BIC_12 `work_show_m3, m4`; (b) Verteiler Re 39.200 ebenda `work_manif_b1..b3`. Fertig, wenn `run_*.log` `RUN_DONE` enthält. Ein erster Start mit Zufallsgenen wurde verworfen (`discard_*`): BoTorch beginnt nicht mit dem Basisentwurf, deshalb rechnet `study.sh` mit `Bayes`.
 
 ### [ ] A7 — Benchmark B4: Verteiler
 
@@ -127,13 +151,15 @@ Drei Entwürfe mit fünf Netzfaktoren (0,90 / 0,95 / 1,00 / 1,05 / 1,10) im fein
 - Den besten Entwurf je Startwert zusätzlich mit zwei anderen Netzfaktoren rechnen.
 - **Erfolg:** Gewinn gegenüber dem Vergleichsbauteil größer als die Grenze aus A9, in beiden Startwerten. Andernfalls genau so berichten.
 
-### [ ] A11 — Alten Ring entfernen
+### [x] A11 — Alten Ring entfernen
 
 - Er soll nur noch als **lose Idee** rekonstruierbar sein: kein ZIP, **keine 3D-Modelle**, nur die letzte Version. Behalten: Quellcode, `project.json`, `simulation.json`, `solvers/`, README, Parameter und Kennzahlen der besten Entwürfe als Tabelle.
 - Ablage `docs/archive/stator_cooling_ring/` mit kurzer README (Idee, Maße, Re, warum ersetzt, letzter Commit mit lauffähigem Stand, Rekonstruktionsschritte). Der Code muss **außerhalb** von `src/projects/` liegen, weil `FluidForge.csproj` `..\projects\**\*.cs` mitbaut. Ältere Fassungen (v2–v4) nicht übernehmen.
 - Zuerst die Abhängigkeiten umstellen: rund zehn Testdateien (`StatorCoolingRing*`, `Vascular*`) und drei Skripte (`plot_vascular_*`) auf das neue Projekt oder ein neutrales Testprojekt; danach `src/projects/README.md`, `.plans/README.md`, `ROADMAP.md` und Masterplan anpassen.
 - `results/_archiv_20261129/` und `results/Vascular_v5_preview` unverändert lassen.
 - **Fertig:** Testsuite grün ohne Ring; Suche nach `StatorCoolingRing` findet nur noch Archiv und Pläne.
+
+**Erledigt 29.11. (vorgezogen, während CFD lief):** Archiv `docs/archive/stator_cooling_ring/` mit README und Tabelle der besten Entwürfe (1D). Tests nur für den Ring gelöscht (`StatorCoolingRing*`, `VascularAtlasRunner`, `VascularBoTorchSplitBiasStudy`), die K4-Auswertung lebt in `VascularK4Analysis.cs` weiter; Galerie, Lückendiagnose, Voxel-Sweep, Mesh-Funnel und Reynolds-Test laufen jetzt mit `TwoTierRing`. Vier Plot-Skripte gelöscht (nur für Ring-Daten). Letzter Stand mit Ring: `27e7abf`.
 
 ### [ ] A12 — Bericht
 

@@ -32,10 +32,10 @@ namespace FluidForge.Projects.TwoTierRing
         public float LowerRadius { get; init; } = 52f;
         public IReadOnlyList<float> LowerAnglesDeg { get; init; } = new[] { 0f, 33f, 66f, 99f, 132f, 180f, -33f, -66f, -99f, -132f };
 
-        // upper tier: through the mantle, alternately 45 deg up and 45 deg down, none above the inlet
-        public float UpperZUp { get; init; } = 41f;
-        public float UpperZDown { get; init; } = 39f;
-        public float UpperTiltDeg { get; init; } = 45f;
+        // upper tier: horizontally through the mantle, none above the inlet; a tilt > 0 turns the outlets alternately up and down
+        public float UpperZUp { get; init; } = 40f;
+        public float UpperZDown { get; init; } = 40f;
+        public float UpperTiltDeg { get; init; } = 0f;
         public IReadOnlyList<float> UpperAnglesDeg { get; init; } =
             new[] { -148.5f, -115.5f, -82.5f, -49.5f, -16.5f, 16.5f, 49.5f, 82.5f, 115.5f, 148.5f };
 
@@ -71,13 +71,13 @@ namespace FluidForge.Projects.TwoTierRing
 
         public static Vector3 Cylindrical(float r, float deg, float z) => Radial(deg) * r + new Vector3(0f, 0f, z);
 
-        /// <summary>True when upper outlet <paramref name="index"/> points upwards (even index), false when it points downwards.</summary>
+        /// <summary>True when a tilted upper outlet <paramref name="index"/> points upwards (even index), false when it points downwards.</summary>
         public static bool UpperPointsUp(int index) => index % 2 == 0;
     }
 
     /// <summary>
-    /// Problem adapter of <c>TwoTierRing</c>: one inlet, 20 outlets in two staggered tiers (10 down through the flange, 10 around
-    /// the mantle tilted alternately 45 deg up and down), four bolts,
+    /// Problem adapter of <c>TwoTierRing</c>: one inlet, 20 outlets in two staggered tiers (10 down through the flange, 10
+    /// horizontally around the mantle), four bolts,
     /// three crossing conduits and a radial rib of the housing cover that interrupts the ring. Constructed show case, not a
     /// real component. The routing kernel is not edited.
     /// </summary>

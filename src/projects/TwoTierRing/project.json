@@ -2,17 +2,17 @@
   // TwoTierRing -- Project Settings (Single Source of Truth). See docs/vascular-routing.md and docs/creating-a-project.md
   "$schema": "../../../schemas/project.schema.json",
   // Vascular DNA (all continuous, read by TwoTierRingProblem.ToOptions). Narrow a bound only where the build space
-  // cannot route it (here: thick trunks in the 38 mm wide ring, MurrayExponent >= 2.5 and BaseChannelScale <= 1.08; 278 of 300 valid).
+  // cannot route it (here: thick trunks in the 38 mm wide ring, MurrayExponent >= 2.5 and BaseChannelScale <= 1.08; 285 of 300 valid).
   "BaseParameters": {
-    "BranchingAlpha": 0.84,
-    "TargetBranchAngleDeg": 33.0,
-    "MinBendRadiusRatio": 2.53,
-    "PathBalanceWeight": 0.36,
-    "MurrayExponent": 3.18,
-    "BaseChannelScale": 1.05,
-    "ObstacleOverpassBias": 0.89,
-    "HydraulicBalanceGain": 0.56,
-    "ResidualThroatTilt": 0.02
+    "BranchingAlpha": 0.7333,
+    "TargetBranchAngleDeg": 27.78,
+    "MinBendRadiusRatio": 1.56,
+    "PathBalanceWeight": 0.551,
+    "MurrayExponent": 2.5868,
+    "BaseChannelScale": 0.9602,
+    "ObstacleOverpassBias": 0.5156,
+    "HydraulicBalanceGain": 0.374,
+    "ResidualThroatTilt": 0.275
   },
   "ParameterBounds": {
     "BranchingAlpha":       { "Min": 0.22,  "Max": 0.95 },

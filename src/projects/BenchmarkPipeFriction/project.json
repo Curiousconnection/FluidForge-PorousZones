@@ -1,0 +1,17 @@
+{
+  "$schema": "../../../schemas/project.schema.json",
+  "BaseParameters": {
+    "RadiusScale": 1.0
+  },
+  "ParameterBounds": {
+    "RadiusScale": { "Min": 0.95, "Max": 1.05 }
+  },
+  "OptimizationTargets": {
+    "PipeRadiusMm": 15.0,
+    "LengthDiameters": 60.0,
+    "ReferenceDensity": 998.2,
+    "ReferenceViscosity": 0.001002,
+    "ReferenceInletVelocity": 3.34
+  },
+  "DimensionalParameters": []
+}

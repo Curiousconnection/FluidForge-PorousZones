@@ -266,6 +266,7 @@ namespace FluidForge.Tests
         [Theory]
         [InlineData("BenchmarkNaca0012")]
         [InlineData("BenchmarkPipeBend90")]
+        [InlineData("BenchmarkPipeFriction")]
         [InlineData("BenchmarkSuboffOpenFoam")]
         [InlineData("BenchmarkSuboffSu2")]
         public void Benchmark_Readmes_Exist_In_English_With_Exactly_Two_Body_Paragraphs(string projectName)
@@ -302,9 +303,30 @@ namespace FluidForge.Tests
             Assert.DoesNotMatch(@"[äöüÄÖÜß]", content);
         }
 
+        [Fact]
+        public void BenchmarkPipeFriction_Uses_Superpipe_Reference_And_Analytic_Cylinder()
+        {
+            // Measured Superpipe value (McKeon et al. 2004): 0.01815 at Re = 9.846e4, 0.01461 at Re = 3.085e5.
+            Assert.Equal(0.01815, FluidForge.Projects.BenchmarkPipeFriction.BenchmarkPipeFrictionFitnessCalculator.SuperpipeFrictionFactor(9.846e4), 4);
+            Assert.Equal(0.01461, FluidForge.Projects.BenchmarkPipeFriction.BenchmarkPipeFrictionFitnessCalculator.SuperpipeFrictionFactor(3.085e5), 4);
+
+            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("BenchmarkPipeFriction");
+            ProjectContext ctx = OptimizeCommand.LoadConfiguration(definition, null);
+            GeometryResult geo = definition.CreateGeometry(ctx).GenerateAndExport(
+                1, 1, ctx.Project.BaseParameters, Sub("pipe_friction"), ctx.Simulation);
+
+            MeshMeasurement m = MeshMetrics.Measure(StlWriter.ReadTriangles(geo.StlPath));
+            Assert.InRange(m.Volume / geo.Metrics["Volume"], 0.999f, 1.0005f);
+            Assert.Equal(3, geo.SurfacePatches.Count);
+            (int open, int nonManifold) = MeshMetrics.CountBoundaryAndNonManifoldEdges(StlWriter.ReadTriangles(geo.StlPath));
+            Assert.Equal(0, open);
+            Assert.Equal(0, nonManifold);
+        }
+
         [Theory]
         [InlineData("BenchmarkNaca0012", "External2D:VerificationFine", 0.5f)]
         [InlineData("BenchmarkPipeBend90", "Internal3D:VerificationFine", 1.0f)]
+        [InlineData("BenchmarkPipeFriction", "Internal3D:VerificationFine", 1.0f)]
         [InlineData("BenchmarkSuboffOpenFoam", "External3D:VerificationFine", 0.8f)]
         [InlineData("BenchmarkSuboffSu2", "External3D:VerificationFine", 0.8f)]
         public void All_Physics_Benchmarks_Inherit_VerificationFine_Manual_Defaults_From_Preset(

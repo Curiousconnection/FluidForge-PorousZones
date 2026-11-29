@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
@@ -17,6 +18,7 @@ namespace FluidForge.Core
         public PresetDefinition(
             string name,
             string domain,
+            string flowRegime,
             string accuracy,
             string description,
             bool isPlaceholder,
@@ -25,6 +27,7 @@ namespace FluidForge.Core
         {
             Name = name;
             Domain = domain;
+            FlowRegime = flowRegime;
             Accuracy = accuracy;
             Description = description;
             IsPlaceholder = isPlaceholder;
@@ -41,11 +44,17 @@ namespace FluidForge.Core
             }
         }
 
-        /// <summary>Canonical preset name, e.g. <c>"External3D:StandardRans"</c>.</summary>
+        /// <summary>Canonical preset name, e.g. <c>"External3D:Turbulent:StandardRans"</c>.</summary>
         public string Name { get; }
 
         /// <summary>Physical domain: <c>"External2D"</c>, <c>"External3D"</c>, or <c>"Internal3D"</c>.</summary>
         public string Domain { get; }
+
+        /// <summary>Flow regime the preset is made for; currently always <c>"Turbulent"</c>.</summary>
+        public string FlowRegime { get; }
+
+        /// <summary>Name used before the flow regime became part of it, e.g. <c>"External3D:StandardRans"</c>; still accepted as an alias.</summary>
+        public string LegacyName => $"{Domain}:{Accuracy}";
 
         /// <summary>Accuracy/budget tier: <c>"FastConcept"</c>, <c>"StandardRans"</c>, or <c>"VerificationFine"</c>.</summary>
         public string Accuracy { get; }
@@ -90,25 +99,28 @@ namespace FluidForge.Core
     }
 
     /// <summary>
-    /// Registry of curated 3x3 domain x accuracy presets (Layer 1.5 configuration).
+    /// Registry of curated presets (Layer 1.5 configuration), named <c>Domain:FlowRegime:Accuracy</c>.
     /// </summary>
     public static class SimulationPresets
     {
         private static readonly IReadOnlyList<PresetDefinition> Catalog = BuildCatalog();
         private static readonly Dictionary<string, PresetDefinition> ByName = BuildLookup(Catalog);
+        private static readonly Dictionary<string, PresetDefinition> ByLegacyName =
+            Catalog.ToDictionary(p => p.LegacyName, StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, bool> ReportedLegacyNames = new(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> Shorthands = new(StringComparer.OrdinalIgnoreCase)
         {
-            ["External2D"] = "External2D:StandardRans",
-            ["External3D"] = "External3D:StandardRans",
-            ["Internal3D"] = "Internal3D:StandardRans"
+            ["External2D"] = "External2D:Turbulent:StandardRans",
+            ["External3D"] = "External3D:Turbulent:StandardRans",
+            ["Internal3D"] = "Internal3D:Turbulent:StandardRans"
         };
 
         /// <summary>All curated presets in canonical matrix order.</summary>
         public static IReadOnlyList<PresetDefinition> All => Catalog;
 
         /// <summary>
-        /// Looks up a preset by canonical name or domain shorthand (<c>"External2D"</c>, <c>"External3D"</c>,
-        /// <c>"Internal3D"</c>). Empty or <c>"Custom"</c> yields <c>false</c>.
+        /// Looks up a preset by canonical name, former two-part name, or domain shorthand (<c>"External2D"</c>,
+        /// <c>"External3D"</c>, <c>"Internal3D"</c>). Empty or <c>"Custom"</c> yields <c>false</c>.
         /// </summary>
         public static bool TryGet(string? name, out PresetDefinition? preset)
         {
@@ -121,12 +133,13 @@ namespace FluidForge.Core
             if (Shorthands.TryGetValue(trimmed, out string? canonical))
                 trimmed = canonical;
 
-            return ByName.TryGetValue(trimmed, out preset);
+            return ByName.TryGetValue(trimmed, out preset) || ByLegacyName.TryGetValue(trimmed, out preset);
         }
 
         /// <summary>
         /// Resolves <paramref name="name"/> to a <see cref="PresetDefinition"/>, or returns <c>null</c>
-        /// when empty or <c>"Custom"</c>. Throws a clear <c>[CONFIG]</c> error on unknown names.
+        /// when empty or <c>"Custom"</c>. Former two-part names print a notice once per process.
+        /// Throws a clear <c>[CONFIG]</c> error on unknown names.
         /// </summary>
         public static PresetDefinition? Resolve(string? name)
         {
@@ -136,13 +149,18 @@ namespace FluidForge.Core
             if (trimmed.Equals("Custom", StringComparison.OrdinalIgnoreCase)) return null;
 
             if (TryGet(trimmed, out PresetDefinition? preset))
+            {
+                if (trimmed.Equals(preset!.LegacyName, StringComparison.OrdinalIgnoreCase)
+                    && ReportedLegacyNames.TryAdd(preset.LegacyName, true))
+                    Console.WriteLine($"{OutputConventions.ConfigTag} Notice: Preset '{trimmed}' is now called '{preset.Name}'; the old name still works.");
                 return preset;
+            }
 
             string validList = string.Join(", ", Catalog.Select(p => p.Name));
             throw new InvalidOperationException(
                 $"{OutputConventions.ConfigTag} Unknown Preset '{name}'. "
                 + $"Valid presets are: {validList} "
-                + "(or 'Custom' / empty for none; shorthands 'External2D', 'External3D', 'Internal3D' map to ':StandardRans').");
+                + "(or 'Custom' / empty for none; shorthands 'External2D', 'External3D', 'Internal3D' map to ':Turbulent:StandardRans').");
         }
 
         private static Dictionary<string, PresetDefinition> BuildLookup(IReadOnlyList<PresetDefinition> items)
@@ -157,8 +175,9 @@ namespace FluidForge.Core
         {
             // --- External2D ---
             new(
-                name: "External2D:FastConcept",
+                name: "External2D:Turbulent:FastConcept",
                 domain: "External2D",
+                flowRegime: "Turbulent",
                 accuracy: "FastConcept",
                 description: "Fast 2D aerodynamic screening with coarse manual mesh (1.5x), relaxed SU2 budget, and verification off.",
                 isPlaceholder: false,
@@ -202,8 +221,9 @@ namespace FluidForge.Core
                 }),
 
             new(
-                name: "External2D:StandardRans",
+                name: "External2D:Turbulent:StandardRans",
                 domain: "External2D",
+                flowRegime: "Turbulent",
                 accuracy: "StandardRans",
                 description: "Balanced 2D RANS optimization with auto mesh calibration (5%), y+ ~ 1.0, 500c farfield, and Top-3 verification.",
                 isPlaceholder: false,
@@ -248,8 +268,9 @@ namespace FluidForge.Core
                 }),
 
             new(
-                name: "External2D:VerificationFine",
+                name: "External2D:Turbulent:VerificationFine",
                 domain: "External2D",
+                flowRegime: "Turbulent",
                 accuracy: "VerificationFine",
                 description: "High-accuracy 2D RANS (NASA-TMR aligned) with manual fine 0.5x mesh, calibration & verification off, y+ ~ 0.8, BL growth 1.15, SlopeLimiterFlow VAN_ALBADA_EDGE (parameter-free; VenkatLimiterCoeff 0.5), SA nu_tilde/nu=3, 10k iters (Cauchy 5e-6 / floor 2e-6), AutoStop off.",
                 isPlaceholder: false,
@@ -298,8 +319,9 @@ namespace FluidForge.Core
 
             // --- External3D ---
             new(
-                name: "External3D:FastConcept",
+                name: "External3D:Turbulent:FastConcept",
                 domain: "External3D",
+                flowRegime: "Turbulent",
                 accuracy: "FastConcept",
                 description: "Fast 3D external CFD smoke-test/concept run with manual 1.5x mesh, prism y+ ~ 2.0, DetailBox off, and verification off.",
                 isPlaceholder: false,
@@ -364,8 +386,9 @@ namespace FluidForge.Core
                 }),
 
             new(
-                name: "External3D:StandardRans",
+                name: "External3D:Turbulent:StandardRans",
                 domain: "External3D",
+                flowRegime: "Turbulent",
                 accuracy: "StandardRans",
                 description: "Production 3D external RANS optimization with auto mesh calibration (5%), prism y+ ~ 1.5, and Top-3 verification.",
                 isPlaceholder: false,
@@ -431,8 +454,9 @@ namespace FluidForge.Core
                 }),
 
             new(
-                name: "External3D:VerificationFine",
+                name: "External3D:Turbulent:VerificationFine",
                 domain: "External3D",
+                flowRegime: "Turbulent",
                 accuracy: "VerificationFine",
                 description: "High-accuracy 3D external RANS with manual fine 0.8x mesh, calibration & verification off, prism y+ ~ 1.0, smooth off-body growth (0.15), VAN_ALBADA_EDGE limiter, DetailBox on, and 8k SU2 iterations (Cauchy 1e-5 / floor 1e-6).",
                 isPlaceholder: false,
@@ -502,10 +526,11 @@ namespace FluidForge.Core
 
             // --- Internal3D (OpenFOAM internal flow) ---
             new(
-                name: "Internal3D:FastConcept",
+                name: "Internal3D:Turbulent:FastConcept",
                 domain: "Internal3D",
+                flowRegime: "Turbulent",
                 accuracy: "FastConcept",
-                description: "Fast 3D internal OpenFOAM screening with manual 1.5x mesh, 3 wall layers, y+ ~ 30, and verification off.",
+                description: "Fast 3D internal OpenFOAM screening with manual 1.5x mesh, automatic wall layers, wall functions at y+ ~ 50, and verification off.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -556,10 +581,11 @@ namespace FluidForge.Core
                 }),
 
             new(
-                name: "Internal3D:StandardRans",
+                name: "Internal3D:Turbulent:StandardRans",
                 domain: "Internal3D",
+                flowRegime: "Turbulent",
                 accuracy: "StandardRans",
-                description: "Production 3D internal OpenFOAM RANS optimization with auto mesh calibration (5%), 5 layers, y+ ~ 5, and Top-3 verification.",
+                description: "Production 3D internal OpenFOAM RANS optimization with auto mesh calibration (5%), automatic wall layers, wall functions at y+ ~ 50, and Top-3 verification.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -611,10 +637,11 @@ namespace FluidForge.Core
                 }),
 
             new(
-                name: "Internal3D:VerificationFine",
+                name: "Internal3D:Turbulent:VerificationFine",
                 domain: "Internal3D",
+                flowRegime: "Turbulent",
                 accuracy: "VerificationFine",
-                description: "High-accuracy 3D internal OpenFOAM RANS with manual fine 1.0x mesh (BaseCellSizeMm 1.2, 8 layers, y+ ~ 1.5, 2k simpleFoam iterations), calibration & verification off.",
+                description: "High-accuracy 3D internal OpenFOAM RANS with manual fine 1.0x mesh (32 wall cells per inlet diameter, automatic wall layers, wall functions at y+ ~ 30, 2nd-order turbulence, 2k simpleFoam iterations), calibration & verification off.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {

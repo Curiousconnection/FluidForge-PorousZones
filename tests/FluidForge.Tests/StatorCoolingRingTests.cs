@@ -749,7 +749,7 @@ namespace FluidForge.Tests
             SimulationConfig sim = JsonConfigLoader.Load(
                 SimulationConfig.CreateDefault(),
                 Path.Combine(ProjectDir, "simulation.json"));
-            Assert.Equal("Internal3D:StandardRans", sim.Preset);
+            Assert.Equal("Internal3D:Turbulent:StandardRans", sim.Preset);
             Assert.Equal("BoTorch", sim.OptimizationAlgorithm);
             Assert.Equal("qNEHVI", sim.ExternalOptimizer.Acquisition);
             Assert.True(sim.ExternalOptimizer.FallbackToBuiltInBayes);

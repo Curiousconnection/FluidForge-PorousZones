@@ -18,7 +18,7 @@ namespace FluidForge.Tests
     /// <summary>
     /// K8 measurement (plan 9.9.4 / 9.10): pushes NEW feasible Halton designs (index &gt;= <c>VASCULAR_FUNNEL_START</c>, default
     /// 2000, i.e. never part of the Halton-2000 atlases) of Stator / Box1to6 / Plate1to16 through the production fluid export and
-    /// the production OpenFOAM mesher of the StatorCoolingRing project (preset <c>Internal3D:StandardRans</c>,
+    /// the production OpenFOAM mesher of the StatorCoolingRing project (preset <c>Internal3D:Turbulent:StandardRans</c>,
     /// <c>snappyHexMesh</c> + <c>checkMesh</c> gate), then optionally runs <c>simpleFoam</c> on a quantile-spread subset and
     /// compares the CFD pressure drop (mass-flux weighted total pressure) with the 1D <c>PredictedPressureDropPa</c>
     /// (Spearman) and fits the junction loss scale A_zeta.

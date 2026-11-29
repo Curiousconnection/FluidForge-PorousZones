@@ -110,7 +110,7 @@ namespace FluidForge.Core
                         enumValues.Add(JsonValue.Create(preset.Name));
 
                     strSchema["enum"] = enumValues;
-                    strSchema["description"] = "Physics & workflow preset (Layer 1.5), e.g. 'External3D:StandardRans', 'External2D:StandardRans', or 'Custom'/empty for none.";
+                    strSchema["description"] = "Physics & workflow preset (Layer 1.5), e.g. 'External3D:Turbulent:StandardRans', 'External2D:Turbulent:StandardRans', or 'Custom'/empty for none.";
                 }
                 return strSchema;
             }

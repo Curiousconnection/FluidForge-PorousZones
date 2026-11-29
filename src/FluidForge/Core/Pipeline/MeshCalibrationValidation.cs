@@ -246,7 +246,11 @@ namespace FluidForge.Core
         {
             var sb = new StringBuilder();
             sb.Append("mesher:").Append(MeshCalibration.MesherSchemeVersion).Append(';');
-            sb.Append("preset:").Append(context.Simulation.Preset ?? string.Empty).Append(';');
+            // Former two-part name: renaming the presets did not change their values, so existing calibrations stay valid.
+            string presetKey = SimulationPresets.TryGet(context.Simulation.Preset, out PresetDefinition? preset)
+                ? preset!.LegacyName
+                : context.Simulation.Preset ?? string.Empty;
+            sb.Append("preset:").Append(presetKey).Append(';');
 
             // 1. Sorted BaseParameters
             foreach (var kvp in context.Project.BaseParameters.OrderBy(p => p.Key, StringComparer.Ordinal))

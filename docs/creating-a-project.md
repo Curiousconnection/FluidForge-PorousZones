@@ -85,7 +85,7 @@ The optimizer **always maximizes `record.Fitness`**:
 
 ## 5. Choose a Preset & Verify Locally
 
-Select a preset in `simulation.json` (e.g. `"Preset": "External3D:StandardRans"` or `"External2D:StandardRans"`) and keep only your project-specific overrides in `simulation.json` and `solvers/*.json`.
+Select a preset in `simulation.json` (e.g. `"Preset": "External3D:Turbulent:StandardRans"` or `"External2D:Turbulent:StandardRans"`) and keep only your project-specific overrides in `simulation.json` and `solvers/*.json`.
 
 Validate locally before deploying:
 

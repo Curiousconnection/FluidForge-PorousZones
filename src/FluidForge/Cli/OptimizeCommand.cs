@@ -51,8 +51,8 @@ namespace FluidForge.Cli
                 preset?.Name,
                 preset?.SimulationOverrides);
             simulation.Report.PrintMachineOverrideWarning(name);
-            if (presetOverride != null && preset != null)
-                simulation.Value.Preset = preset.Name; // solver overlays are resolved from this name
+            if (preset != null)
+                simulation.Value.Preset = preset.Name; // canonical name: aliases and overrides resolve to the same configuration
 
             var project = JsonConfigLoader.LoadForProject(
                 ProjectConfigDto.FromProjectConfig(definition.CreateDefaults()), ProjectPaths.ManifestFileName, projectDirectory);

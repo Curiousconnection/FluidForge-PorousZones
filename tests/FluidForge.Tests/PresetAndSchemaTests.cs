@@ -42,7 +42,7 @@ namespace FluidForge.Tests
 
             foreach (string accuracy in new[] { "FastConcept", "StandardRans", "VerificationFine" })
             {
-                PresetDefinition preset = SimulationPresets.Resolve($"Internal3D:{accuracy}")!;
+                PresetDefinition preset = SimulationPresets.Resolve($"Internal3D:Turbulent:{accuracy}")!;
                 Assert.False(preset.SimulationOverrides["UseRubberBandScaler"]?.GetValue<bool>());
                 Assert.False(preset.SimulationOverrides["UseStlSmoothing"]?.GetValue<bool>());
             }
@@ -60,10 +60,11 @@ namespace FluidForge.Tests
             {
                 foreach (string accuracy in expectedAccuracies)
                 {
-                    string name = $"{domain}:{accuracy}";
+                    string name = $"{domain}:Turbulent:{accuracy}";
                     Assert.True(SimulationPresets.TryGet(name, out PresetDefinition? preset), $"Missing preset {name}");
                     Assert.NotNull(preset);
                     Assert.Equal(domain, preset!.Domain);
+                    Assert.Equal("Turbulent", preset.FlowRegime);
                     Assert.Equal(accuracy, preset.Accuracy);
                     Assert.False(preset.IsPlaceholder);
 
@@ -114,7 +115,7 @@ namespace FluidForge.Tests
         [Fact]
         public void Preset_Overrides_Return_Fresh_DeepClones()
         {
-            PresetDefinition preset = SimulationPresets.Resolve("External3D:StandardRans")!;
+            PresetDefinition preset = SimulationPresets.Resolve("External3D:Turbulent:StandardRans")!;
             JsonObject sim1 = preset.SimulationOverrides;
             sim1["MaxIterations"] = 999;
             JsonObject sim2 = preset.SimulationOverrides;
@@ -127,15 +128,93 @@ namespace FluidForge.Tests
         }
 
         [Theory]
-        [InlineData("External2D", "External2D:StandardRans")]
-        [InlineData("External3D", "External3D:StandardRans")]
-        [InlineData("Internal3D", "Internal3D:StandardRans")]
-        [InlineData("external3d:fastconcept", "External3D:FastConcept")]
+        [InlineData("External2D", "External2D:Turbulent:StandardRans")]
+        [InlineData("External3D", "External3D:Turbulent:StandardRans")]
+        [InlineData("Internal3D", "Internal3D:Turbulent:StandardRans")]
+        [InlineData("external3d:turbulent:fastconcept", "External3D:Turbulent:FastConcept")]
+        [InlineData("External3D:FastConcept", "External3D:Turbulent:FastConcept")]
         public void Shorthands_And_CaseInsensitive_Names_Resolve_Correctly(string input, string expectedCanonical)
         {
             PresetDefinition? resolved = SimulationPresets.Resolve(input);
             Assert.NotNull(resolved);
             Assert.Equal(expectedCanonical, resolved!.Name);
+        }
+
+        [Fact]
+        public void Former_Two_Part_Names_Are_Aliases_With_A_Single_Notice()
+        {
+            var originalOut = Console.Out;
+            var buffer = new StringWriter();
+            try
+            {
+                Console.SetOut(buffer);
+                foreach (PresetDefinition preset in SimulationPresets.All)
+                {
+                    Assert.Equal($"{preset.Domain}:Turbulent:{preset.Accuracy}", preset.Name);
+                    Assert.Same(preset, SimulationPresets.Resolve(preset.LegacyName));
+                    Assert.Same(preset, SimulationPresets.Resolve(preset.LegacyName.ToLowerInvariant()));
+                    Assert.Same(preset, SimulationPresets.Resolve(preset.Name));
+                }
+            }
+            finally
+            {
+                Console.SetOut(originalOut);
+            }
+
+            // At most one notice per name; another test may have triggered it already in this process.
+            foreach (PresetDefinition preset in SimulationPresets.All)
+                Assert.InRange(buffer.ToString().Split($"is now called '{preset.Name}'").Length - 1, 0, 1);
+        }
+
+        [Fact]
+        public void Old_And_New_Preset_Name_Yield_The_Same_Effective_Configuration()
+        {
+            foreach (string project in new[] { "BenchmarkPipeFriction", "BenchmarkSuboffSu2", "Naca2D" })
+            {
+                string sourceDir = ProjectPaths.ResolveProjectDirectory(project)!;
+                IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve(project);
+                string newName = SimulationPresets.Resolve(
+                    JsonConfigLoader.PeekProjectStringKey("Preset", "simulation.json", sourceDir))!.Name;
+                string oldName = SimulationPresets.Resolve(newName)!.LegacyName;
+
+                var results = new[] { newName, oldName }.Select(name =>
+                {
+                    // Same project folder, only the preset name in simulation.json differs.
+                    string root = Path.Combine(_tempRoot, project + name.Replace(':', '_'));
+                    string dir = Path.Combine(root, project);
+                    foreach (string file in Directory.EnumerateFiles(sourceDir, "*.json", SearchOption.AllDirectories))
+                    {
+                        string target = Path.Combine(dir, Path.GetRelativePath(sourceDir, file));
+                        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                        File.WriteAllText(target, File.ReadAllText(file).Replace($"\"Preset\": \"{newName}\"", $"\"Preset\": \"{name}\""));
+                    }
+                    Assert.Contains($"\"Preset\": \"{name}\"", File.ReadAllText(Path.Combine(dir, "simulation.json")));
+
+                    ProjectContext context = OptimizeCommand.LoadConfiguration(definition, root);
+                    definition.CreateStages(context);
+                    return (
+                        Values: ConfigFingerprint.Sections(context).ToDictionary(s => s.Key, s => s.Value),
+                        context.Simulation.Preset,
+                        Fine: FineReference.ResolvePresetName(context.Simulation.Preset));
+                }).ToArray();
+
+                Assert.Equal(newName, results[1].Preset);
+                Assert.True(results[0].Values.Count >= 3);
+                Assert.Equal(results[0].Values, results[1].Values);
+                Assert.Equal(results[0].Fine, results[1].Fine);
+            }
+        }
+
+        [Fact]
+        public void Renaming_The_Presets_Keeps_Existing_Calibrations_Valid()
+        {
+            var project = new ProjectConfig { BaseParameters = new Dictionary<string, float> { ["L"] = 100f } };
+            string Print(string preset) => MeshCalibration.ComputeFingerprint(
+                new ProjectContext("A", null, null, new SimulationConfig { Preset = preset }, project));
+
+            foreach (PresetDefinition preset in SimulationPresets.All)
+                Assert.Equal(Print(preset.LegacyName), Print(preset.Name));
+            Assert.Equal(9, SimulationPresets.All.Select(p => Print(p.Name)).Distinct().Count());
         }
 
         [Theory]
@@ -155,8 +234,8 @@ namespace FluidForge.Tests
         {
             var ex = Assert.Throws<InvalidOperationException>(() => SimulationPresets.Resolve("External3D:SuperFine"));
             Assert.StartsWith(OutputConventions.ConfigTag, ex.Message);
-            Assert.Contains("External3D:StandardRans", ex.Message);
-            Assert.Contains("External2D:FastConcept", ex.Message);
+            Assert.Contains("External3D:Turbulent:StandardRans", ex.Message);
+            Assert.Contains("External2D:Turbulent:FastConcept", ex.Message);
         }
 
         [Fact]
@@ -174,7 +253,7 @@ namespace FluidForge.Tests
             // Preset sets: MaxIterations=10, VariantsPerIteration=8, Su2MaxIterations=3000, CauchyTolerance="5e-5"
             File.WriteAllText(projSim, @"{
                 ""$schema"": ""../../../schemas/simulation.schema.json"",
-                ""Preset"": ""External3D:StandardRans"",
+                ""Preset"": ""External3D:Turbulent:StandardRans"",
                 ""VariantsPerIteration"": 4,
                 ""MpiCores"": 8
             }");
@@ -219,7 +298,7 @@ namespace FluidForge.Tests
         [Fact]
         public void ProjectContext_LoadSolverOptions_Applies_Preset_Even_Without_ProjectDirectory()
         {
-            var sim = new SimulationConfig { Preset = "External2D:VerificationFine" };
+            var sim = new SimulationConfig { Preset = "External2D:Turbulent:VerificationFine" };
             var context = new ProjectContext("Standalone", null, null, sim, new ProjectConfig());
 
             var su2 = context.LoadSolverOptions<Su2SolverOptions>("su2");
@@ -237,7 +316,7 @@ namespace FluidForge.Tests
         [Fact]
         public void External2D_VerificationFine_Applies_Literature_Hardened_Settings()
         {
-            PresetDefinition preset = SimulationPresets.Resolve("External2D:VerificationFine")!;
+            PresetDefinition preset = SimulationPresets.Resolve("External2D:Turbulent:VerificationFine")!;
             SimulationConfig sim = JsonConfigLoader.LoadWithPresetCore(
                 SimulationConfig.CreateDefault(), preset.Name, preset.SimulationOverrides, printOrigins: false).Value;
 
@@ -266,7 +345,7 @@ namespace FluidForge.Tests
         [Fact]
         public void External3D_VerificationFine_Uses_Edge_Limiter_And_Smooth_Volume_Growth()
         {
-            PresetDefinition preset = SimulationPresets.Resolve("External3D:VerificationFine")!;
+            PresetDefinition preset = SimulationPresets.Resolve("External3D:Turbulent:VerificationFine")!;
             Su2SolverOptions su2 = JsonConfigLoader.LoadWithPresetCore(
                 new Su2SolverOptions(), preset.Name, preset.GetSolverOverrides("solvers/su2.json"), printOrigins: false).Value;
             GmshMesherOptions gmsh = JsonConfigLoader.LoadWithPresetCore(
@@ -278,15 +357,15 @@ namespace FluidForge.Tests
             Assert.Equal(1.5f, gmsh.BoundaryLayerCoverage);
 
             // Coarser tiers keep the legacy volume sizing.
-            PresetDefinition standard = SimulationPresets.Resolve("External3D:StandardRans")!;
+            PresetDefinition standard = SimulationPresets.Resolve("External3D:Turbulent:StandardRans")!;
             Assert.Equal(0f, JsonConfigLoader.LoadWithPresetCore(
                 new GmshMesherOptions(), standard.Name, standard.GetSolverOverrides("solvers/gmsh.json"), printOrigins: false).Value.VolumeGrowthRate);
         }
 
         [Theory]
-        [InlineData("External2D:VerificationFine", 0.5f, "2e-6")]
-        [InlineData("External3D:VerificationFine", 0.8f, "1e-6")]
-        [InlineData("Internal3D:VerificationFine", 1.0f, null)]
+        [InlineData("External2D:Turbulent:VerificationFine", 0.5f, "2e-6")]
+        [InlineData("External3D:Turbulent:VerificationFine", 0.8f, "1e-6")]
+        [InlineData("Internal3D:Turbulent:VerificationFine", 1.0f, null)]
         public void All_VerificationFine_Presets_Use_Manual_Fine_Mesh_Without_Calibration_Or_Verification(
             string presetName,
             float expectedFactor,
@@ -311,11 +390,11 @@ namespace FluidForge.Tests
             string projectDir = Path.Combine(_tempRoot, "VerificationPlusAuto");
             Directory.CreateDirectory(projectDir);
             File.WriteAllText(Path.Combine(projectDir, "simulation.json"), @"{
-                ""Preset"": ""External2D:VerificationFine"",
+                ""Preset"": ""External2D:Turbulent:VerificationFine"",
                 ""MeshCalibration"": { ""Mode"": ""Auto"" }
             }");
 
-            PresetDefinition preset = SimulationPresets.Resolve("External2D:VerificationFine")!;
+            PresetDefinition preset = SimulationPresets.Resolve("External2D:Turbulent:VerificationFine")!;
             var result = JsonConfigLoader.LoadForProjectWithPreset(
                 SimulationConfig.CreateDefault(), "simulation.json", projectDir, preset.Name, preset.SimulationOverrides);
 
@@ -332,11 +411,11 @@ namespace FluidForge.Tests
             string projectDir = Path.Combine(_tempRoot, "FastPlusAuto");
             Directory.CreateDirectory(projectDir);
             File.WriteAllText(Path.Combine(projectDir, "simulation.json"), @"{
-                ""Preset"": ""External3D:FastConcept"",
+                ""Preset"": ""External3D:Turbulent:FastConcept"",
                 ""MeshCalibration"": { ""Mode"": ""Auto"" }
             }");
 
-            PresetDefinition preset = SimulationPresets.Resolve("External3D:FastConcept")!;
+            PresetDefinition preset = SimulationPresets.Resolve("External3D:Turbulent:FastConcept")!;
             var result = JsonConfigLoader.LoadForProjectWithPreset(
                 SimulationConfig.CreateDefault(), "simulation.json", projectDir, preset.Name, preset.SimulationOverrides);
 
@@ -348,7 +427,7 @@ namespace FluidForge.Tests
 
             // Now add explicit MeshRefinementFactor in project JSON -> MUST throw
             File.WriteAllText(Path.Combine(projectDir, "simulation.json"), @"{
-                ""Preset"": ""External3D:FastConcept"",
+                ""Preset"": ""External3D:Turbulent:FastConcept"",
                 ""MeshCalibration"": { ""Mode"": ""Auto"" },
                 ""MeshRefinementFactor"": 1.2
             }");
@@ -365,8 +444,8 @@ namespace FluidForge.Tests
         public void Calibration_Fingerprint_Includes_Preset()
         {
             var project = new ProjectConfig { BaseParameters = new Dictionary<string, float> { ["L"] = 100f } };
-            var ctx1 = new ProjectContext("A", null, null, new SimulationConfig { Preset = "External3D:FastConcept" }, project);
-            var ctx2 = new ProjectContext("A", null, null, new SimulationConfig { Preset = "External3D:StandardRans" }, project);
+            var ctx1 = new ProjectContext("A", null, null, new SimulationConfig { Preset = "External3D:Turbulent:FastConcept" }, project);
+            var ctx2 = new ProjectContext("A", null, null, new SimulationConfig { Preset = "External3D:Turbulent:StandardRans" }, project);
 
             Assert.NotEqual(MeshCalibration.ComputeFingerprint(ctx1), MeshCalibration.ComputeFingerprint(ctx2));
         }
@@ -412,21 +491,21 @@ namespace FluidForge.Tests
 
             // 2. Dump 2D preset to directory
             string out2d = Path.Combine(_tempRoot, "dump2d");
-            InfoCommands.DumpPreset("External2D:StandardRans", out2d);
+            InfoCommands.DumpPreset("External2D:Turbulent:StandardRans", out2d);
             Assert.True(File.Exists(Path.Combine(out2d, "simulation.json")));
             Assert.True(File.Exists(Path.Combine(out2d, "solvers", "su2.json")));
             Assert.True(File.Exists(Path.Combine(out2d, "solvers", "gmsh.json")));
 
             // 3. Dump Internal3D preset -> simulation.json + solvers/openfoam.json
             string outInternal = Path.Combine(_tempRoot, "dumpInternal");
-            InfoCommands.DumpPreset("Internal3D:StandardRans", outInternal);
+            InfoCommands.DumpPreset("Internal3D:Turbulent:StandardRans", outInternal);
             Assert.True(File.Exists(Path.Combine(outInternal, "simulation.json")));
             Assert.True(File.Exists(Path.Combine(outInternal, "solvers", "openfoam.json")));
             Assert.False(File.Exists(Path.Combine(outInternal, "solvers", "su2.json")));
 
             // 4. Dump External3D preset -> includes solvers/openfoam.json alongside su2/gmsh
             string out3d = Path.Combine(_tempRoot, "dump3d");
-            InfoCommands.DumpPreset("External3D:StandardRans", out3d);
+            InfoCommands.DumpPreset("External3D:Turbulent:StandardRans", out3d);
             Assert.True(File.Exists(Path.Combine(out3d, "solvers", "su2.json")));
             Assert.True(File.Exists(Path.Combine(out3d, "solvers", "gmsh.json")));
             Assert.True(File.Exists(Path.Combine(out3d, "solvers", "openfoam.json")));
@@ -530,12 +609,12 @@ namespace FluidForge.Tests
         }
 
         [Theory]
-        [InlineData("Internal3D:FastConcept", 10f, 50f, false)]
-        [InlineData("Internal3D:StandardRans", 20f, 50f, false)]
-        [InlineData("Internal3D:VerificationFine", 32f, 30f, true)]
-        [InlineData("External3D:FastConcept", 60f, 50f, false)]
-        [InlineData("External3D:StandardRans", 120f, 50f, false)]
-        [InlineData("External3D:VerificationFine", 200f, 30f, true)]
+        [InlineData("Internal3D:Turbulent:FastConcept", 10f, 50f, false)]
+        [InlineData("Internal3D:Turbulent:StandardRans", 20f, 50f, false)]
+        [InlineData("Internal3D:Turbulent:VerificationFine", 32f, 30f, true)]
+        [InlineData("External3D:Turbulent:FastConcept", 60f, 50f, false)]
+        [InlineData("External3D:Turbulent:StandardRans", 120f, 50f, false)]
+        [InlineData("External3D:Turbulent:VerificationFine", 200f, 30f, true)]
         public void All_OpenFoam_Presets_Enforce_ScaleInvariant_AutoSizing_And_YPlus_Defaults(
             string presetName,
             float expectedCellsPerCharLen,
@@ -557,12 +636,12 @@ namespace FluidForge.Tests
         [Fact]
         public void VenkatLimiterCoeff_Resolves_Per_Preset_And_Rejects_Invalid_Values()
         {
-            PresetDefinition ext2dFine = SimulationPresets.Resolve("External2D:VerificationFine")!;
+            PresetDefinition ext2dFine = SimulationPresets.Resolve("External2D:Turbulent:VerificationFine")!;
             Su2SolverOptions su2_2d = JsonConfigLoader.LoadWithPresetCore(
                 new Su2SolverOptions(), ext2dFine.Name, ext2dFine.GetSolverOverrides("solvers/su2.json"), printOrigins: false).Value;
             Assert.Equal(0.5f, su2_2d.VenkatLimiterCoeff, 3);
 
-            PresetDefinition ext3dFine = SimulationPresets.Resolve("External3D:VerificationFine")!;
+            PresetDefinition ext3dFine = SimulationPresets.Resolve("External3D:Turbulent:VerificationFine")!;
             Su2SolverOptions su2_3d = JsonConfigLoader.LoadWithPresetCore(
                 new Su2SolverOptions(), ext3dFine.Name, ext3dFine.GetSolverOverrides("solvers/su2.json"), printOrigins: false).Value;
             Assert.Equal(0.05f, su2_3d.VenkatLimiterCoeff, 3);

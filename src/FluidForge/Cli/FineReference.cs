@@ -10,7 +10,7 @@ using FluidForge.Core;
 namespace FluidForge.Cli
 {
     /// <summary>
-    /// Runs designs with the finest preset of the project's domain (<c>&lt;Domain&gt;:VerificationFine</c>) including the project's own
+    /// Runs designs with the finest preset of the project's domain (<c>&lt;Domain&gt;:&lt;Flow&gt;:VerificationFine</c>) including the project's own
     /// overrides. Used as calibration reference and for the final verification of the best designs.
     /// </summary>
     internal sealed class FineReference
@@ -41,7 +41,7 @@ namespace FluidForge.Cli
         {
             PresetDefinition? active = SimulationPresets.Resolve(presetName);
             if (active == null) return null;
-            string fine = $"{active.Domain}:{Accuracy}";
+            string fine = $"{active.Domain}:{active.FlowRegime}:{Accuracy}";
             return SimulationPresets.TryGet(fine, out _) ? fine : null;
         }
 

@@ -191,14 +191,14 @@ namespace FluidForge.Tests
                         r.PassiveParameters["MeshCells"] = Cells(0f) / (s * s);
                         return r;
                     },
-                    "Internal3D:VerificationFine", 1f, ReferenceKey, () => _last, () => _last),
+                    "Internal3D:Turbulent:VerificationFine", 1f, ReferenceKey, () => _last, () => _last),
                 Metrics, 150f);
         }
 
         private Case CreateCase(Action<MeshCalibrationConfig>? configure = null)
         {
             SimulationConfig sim = SimulationConfig.CreateDefault();
-            sim.Preset = "Internal3D:StandardRans";
+            sim.Preset = "Internal3D:Turbulent:StandardRans";
             sim.MeshCalibration.MeshNoiseRuns = 0;
             configure?.Invoke(sim.MeshCalibration);
             var project = new ProjectConfig { ProjectName = "T" };
@@ -384,9 +384,10 @@ namespace FluidForge.Tests
         }
 
         [Theory]
-        [InlineData("Internal3D:StandardRans", "Internal3D:VerificationFine")]
-        [InlineData("External3D:FastConcept", "External3D:VerificationFine")]
-        [InlineData("External2D", "External2D:VerificationFine")]
+        [InlineData("Internal3D:Turbulent:StandardRans", "Internal3D:Turbulent:VerificationFine")]
+        [InlineData("External3D:Turbulent:FastConcept", "External3D:Turbulent:VerificationFine")]
+        [InlineData("External2D", "External2D:Turbulent:VerificationFine")]
+        [InlineData("Internal3D:StandardRans", "Internal3D:Turbulent:VerificationFine")]
         [InlineData("Custom", null)]
         [InlineData("", null)]
         public void Fine_Preset_Follows_The_Domain(string preset, string? expected)
@@ -397,9 +398,9 @@ namespace FluidForge.Tests
         {
             IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("PlateSpreader1to16");
             ProjectContext production = OptimizeCommand.LoadConfiguration(definition, null);
-            ProjectContext fine = OptimizeCommand.LoadConfiguration(definition, null, "Internal3D:VerificationFine");
+            ProjectContext fine = OptimizeCommand.LoadConfiguration(definition, null, "Internal3D:Turbulent:VerificationFine");
 
-            Assert.Equal("Internal3D:VerificationFine", fine.Simulation.Preset);
+            Assert.Equal("Internal3D:Turbulent:VerificationFine", fine.Simulation.Preset);
             OpenFoamOptions a = production.LoadSolverOptions<OpenFoamOptions>("openfoam");
             OpenFoamOptions b = fine.LoadSolverOptions<OpenFoamOptions>("openfoam");
             Assert.True(b.SecondOrderTurbulence);
@@ -420,7 +421,7 @@ namespace FluidForge.Tests
                 OptimizationAlgorithmFactory.Create(production.Simulation.OptimizationAlgorithm, fitness, new Random(1)), null);
 
             Assert.NotNull(reference);
-            Assert.Equal("Internal3D:VerificationFine", reference!.PresetName);
+            Assert.Equal("Internal3D:Turbulent:VerificationFine", reference!.PresetName);
             Assert.Equal(1.0f, reference.MeshFactor, 3);
             Assert.Equal(reference.Fingerprint(), reference.Fingerprint());
             Assert.Null(reference.LastDurationSeconds);

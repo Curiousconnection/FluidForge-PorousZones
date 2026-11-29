@@ -220,9 +220,9 @@ Write-Host @"
                    duplication needed; MaxDeviations is auto-derived if omitted).
 
     4. Presets     src/projects/$Name/simulation.json & solvers/*.json
-                   Starts with a curated Preset (External3D:StandardRans or External2D:StandardRans)
+                   Starts with a curated Preset (External3D:Turbulent:StandardRans or External2D:Turbulent:StandardRans)
                    so you only edit what differs. Inspect full effective defaults with:
-                     dotnet run --project src\FluidForge -- --dump-preset External3D:StandardRans
+                     dotnet run --project src\FluidForge -- --dump-preset External3D:Turbulent:StandardRans
                    Guides: docs/creating-a-project.md and docs/physics-presets.md
 
     Verify the configuration chain locally before deploying:

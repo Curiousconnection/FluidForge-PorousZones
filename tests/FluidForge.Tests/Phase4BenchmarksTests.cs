@@ -324,11 +324,11 @@ namespace FluidForge.Tests
         }
 
         [Theory]
-        [InlineData("BenchmarkNaca0012", "External2D:VerificationFine", 0.5f)]
-        [InlineData("BenchmarkPipeBend90", "Internal3D:VerificationFine", 1.0f)]
-        [InlineData("BenchmarkPipeFriction", "Internal3D:VerificationFine", 1.0f)]
-        [InlineData("BenchmarkSuboffOpenFoam", "External3D:VerificationFine", 0.8f)]
-        [InlineData("BenchmarkSuboffSu2", "External3D:VerificationFine", 0.8f)]
+        [InlineData("BenchmarkNaca0012", "External2D:Turbulent:VerificationFine", 0.5f)]
+        [InlineData("BenchmarkPipeBend90", "Internal3D:Turbulent:VerificationFine", 1.0f)]
+        [InlineData("BenchmarkPipeFriction", "Internal3D:Turbulent:VerificationFine", 1.0f)]
+        [InlineData("BenchmarkSuboffOpenFoam", "External3D:Turbulent:VerificationFine", 0.8f)]
+        [InlineData("BenchmarkSuboffSu2", "External3D:Turbulent:VerificationFine", 0.8f)]
         public void All_Physics_Benchmarks_Inherit_VerificationFine_Manual_Defaults_From_Preset(
             string projectName,
             string expectedPreset,

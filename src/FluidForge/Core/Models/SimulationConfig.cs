@@ -7,8 +7,8 @@ namespace FluidForge.Core
     public class SimulationConfig
     {
         /// <summary>
-        /// Optional physics &amp; workflow preset (Layer 1.5), e.g. <c>"External3D:StandardRans"</c>,
-        /// <c>"External2D:StandardRans"</c>, or <c>"Custom"</c> / empty for none.
+        /// Optional physics &amp; workflow preset (Layer 1.5), e.g. <c>"External3D:Turbulent:StandardRans"</c>,
+        /// <c>"External2D:Turbulent:StandardRans"</c>, or <c>"Custom"</c> / empty for none.
         /// </summary>
         public string Preset { get; set; } = "";
 

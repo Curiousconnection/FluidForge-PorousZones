@@ -10,7 +10,7 @@
 | Plan | Thema | Status | Nächster Schritt | Branch / Server |
 | :--- | :--- | :--- | :--- | :--- |
 | [`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md) | Allgemeine 3D-Gefäßnetz-Engine `v5` (Weg A) inkl. Template `_TemplateVascular3D` (V.14) | **Abgeschlossen und nach `main` gemergt** (28.11., §9.10.7; enthält den ap6-Stand) | Showcase neu planen (siehe unten) | `main` · Vascular-Rechnungen auf **`BIC_10`** |
-| [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md) | OpenFOAM-/SU2-Preset-Reife, Physik-Benchmarks B1–B3 (AP 6) | **Aktiv** (Presets fertig; B2/B3 ≤ 3 % im Nominalnetz, Rohr streut bis +3,3 %; B1-Pipeline-Lauf nicht bestanden, §10.11) | §10.11: B1 nachrechnen (Nutzerentscheid), Lauf E3 auswerten | `main` (ap6-Branch am 28.11. vollständig gemergt, Worktree entfernt) · **`BIC_12`** |
+| [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md) | OpenFOAM-/SU2-Preset-Reife, Physik-Benchmarks B1–B3 (AP 6) | **Aktiv** (Presets fertig; B2/B3 ≤ 3 % im Nominalnetz, Rohr streut bis +3,3 %; B1 in der Pipeline bestanden, §10.11) | §10.11: Lauf E3 auswerten, Netzstudie/Laminar/Verteiler für Innenströmung (Nutzerentscheid) | `main` (ap6-Branch am 28.11. vollständig gemergt, Worktree entfernt) · **`BIC_12`** |
 | [`phase4_validierung_benchmarks_und_release.md`](phase4_validierung_benchmarks_und_release.md) | Masterplan Phase 4 (4.1–4.6) | Aktiv (Steuerung) | nach Merge: Showcase neu planen (siehe unten), dann 4.5 Auswertung/Release | — |
 | [`ROADMAP.md`](ROADMAP.md) | Gesamt-Roadmap v2 (Phasen 0–5, Grundsatzentscheidungen E1–E7) | Aktiv (Überblick) | — | — |
 

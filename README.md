@@ -72,9 +72,11 @@ Instead of tuning dozens of solver and meshing knobs manually, `simulation.json`
 
 | Domain \ Accuracy | `FastConcept` | `StandardRans` | `VerificationFine` |
 |---|---|---|---|
-| `External2D` | 2D manual 1.5x mesh, $y^+ \approx 1.5$, 200c farfield | 2D auto-calibrated (5%), $y^+ \approx 1.0$, 500c farfield | 2D auto-calibrated (2%), $y^+ \approx 0.8$, 10k SU2 iters |
-| `External3D` | 3D manual 1.5x mesh, prism $y^+ \approx 2.0$, fast budget | 3D auto-calibrated (5%), prism $y^+ \approx 1.5$, Top-3 verify | 3D auto-calibrated (2%), prism $y^+ \approx 1.0$, DetailBox on |
-| `Internal3D` | OpenFOAM auto-sized ($D_h$, 10 cells/$D_h$), auto layers, $y^+ \approx 30$, 500 iters | OpenFOAM auto-calibrated (5%, 20 cells/$D_h$), auto layers, $y^+ \approx 5$ | OpenFOAM 32 cells/$D_h$, auto layers, $y^+ \approx 5$, 2nd-order turb., 2k iters |
+| `External2D` | 2D manual 1.5x mesh, $y^+ \approx 1.5$, 200c farfield | 2D auto-calibrated (5%), $y^+ \approx 1.0$, 500c farfield | 2D manual 0.5x mesh, $y^+ \approx 0.8$, 10k SU2 iters |
+| `External3D` | 3D manual 1.5x mesh, prism $y^+ \approx 2.0$, fast budget | 3D auto-calibrated (5%), prism $y^+ \approx 1.5$, Top-3 verify | 3D manual 0.8x mesh, prism $y^+ \approx 1.0$, DetailBox on (OpenFOAM: wall functions, $y^+ \approx 30$) |
+| `Internal3D` | OpenFOAM auto-sized ($D_h$, 10 cells/$D_h$), auto layers, $y^+ \approx 50$, 500 iters | OpenFOAM auto-calibrated (5%, 20 cells/$D_h$), auto layers, $y^+ \approx 50$ | OpenFOAM 32 cells/$D_h$, auto layers, $y^+ \approx 30$, 2nd-order turb., 2k iters |
+
+> **Literature agreement of `VerificationFine` (2026-11):** NACA 0012 $C_D$ +1.8 % (0°) / +2.8 % (10°), straight pipe friction +1.5 %, DARPA SUBOFF drag +1.3 % (OpenFOAM) / -1.5 % (SU2). Higher accuracy on smooth bodies is possible with wall-resolved OpenFOAM layers, see [Wall-resolved option](docs/physics-presets.md#22-wall-resolved-openfoam-layers-expert-option-not-a-preset).
 
 > **3D Cell-Count Safeguards (`MaxCells3D` / `MaxGlobalCells` / `MaxLocalCells`):**
 > To protect against out-of-memory (RAM overflow) crashes and multi-hour miscalculations from accidentally over-refined 3D meshes, FluidForge enforces default cell caps of `MeshCalibration.MaxCells3D = 15_000_000`, `OpenFoam.MaxGlobalCells = 15_000_000`, and `OpenFoam.MaxLocalCells = 4_000_000` (in serial runs with `MpiCores == 1`, `maxLocalCells` automatically scales up to `MaxGlobalCells`).

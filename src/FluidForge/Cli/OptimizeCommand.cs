@@ -15,7 +15,8 @@ namespace FluidForge.Cli
     internal static class OptimizeCommand
     {
         /// <summary>Loads framework and project configuration and builds the <see cref="ProjectContext"/>.</summary>
-        public static ProjectContext LoadConfiguration(IProjectDefinition definition, string? projectDirectoryArgument)
+        public static ProjectContext LoadConfiguration(
+            IProjectDefinition definition, string? projectDirectoryArgument, string? presetOverride = null)
         {
             string name = definition.Name;
             string? projectDirectory = ProjectPaths.ResolveProjectDirectory(name, projectDirectoryArgument);
@@ -30,7 +31,7 @@ namespace FluidForge.Cli
 
             Console.WriteLine($"{OutputConventions.ConfigTag} Project directory: {JsonConfigLoader.Label(projectDirectory)}");
 
-            string? requestedPreset = JsonConfigLoader.PeekProjectStringKey("Preset", "simulation.json", projectDirectory);
+            string? requestedPreset = presetOverride ?? JsonConfigLoader.PeekProjectStringKey("Preset", "simulation.json", projectDirectory);
             PresetDefinition? preset = SimulationPresets.Resolve(requestedPreset);
             if (preset != null)
             {
@@ -50,6 +51,8 @@ namespace FluidForge.Cli
                 preset?.Name,
                 preset?.SimulationOverrides);
             simulation.Report.PrintMachineOverrideWarning(name);
+            if (presetOverride != null && preset != null)
+                simulation.Value.Preset = preset.Name; // solver overlays are resolved from this name
 
             var project = JsonConfigLoader.LoadForProject(
                 ProjectConfigDto.FromProjectConfig(definition.CreateDefaults()), ProjectPaths.ManifestFileName, projectDirectory);
@@ -103,6 +106,8 @@ namespace FluidForge.Cli
             {
                 MeshDimensions = CalibrationCommand.ResolveMeshDimensions(context)
             };
+            controller.FineVerification = CreateFineVerification(
+                definition, context, simulationContext, fitness, validator, optimizer, journal);
 
             float effectiveVoxelResolution = VoxelResolutionAdvisor.Resolve(context.Simulation, context.Project, stages);
 
@@ -169,6 +174,26 @@ namespace FluidForge.Cli
             return true;
         }
 
+        /// <summary>Verification of the best designs with the finest preset; <c>null</c> keeps the mesh refinement steps.</summary>
+        private static FineVerification? CreateFineVerification(
+            IProjectDefinition definition, ProjectContext context, SimulationContext simulationContext, IFitnessCalculator fitness,
+            IModelValidator validator, IOptimizationAlgorithm optimizer, RunJournal journal)
+        {
+            ChampionVerificationConfig config = context.Simulation.ChampionVerification;
+            if ((config.Mode ?? "Off").Trim().Equals("Off", StringComparison.OrdinalIgnoreCase)) return null;
+            if (!(config.Reference ?? "Auto").Trim().Equals("Auto", StringComparison.OrdinalIgnoreCase)) return null;
+
+            FineReference? reference = FineReference.TryCreate(
+                definition, context, simulationContext, fitness, validator, optimizer, journal);
+            if (reference == null || string.Equals(reference.PresetName, context.Simulation.Preset, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            return new FineVerification(
+                reference.PresetName,
+                reference.MeshFactor,
+                (parameters, iteration, variant, tag) => reference.Run(parameters, iteration, variant, tag, FidelityLevels.Verification));
+        }
+
         private static void ApplyMeshCalibration(
             IProjectDefinition definition, ProjectContext context, SimulationContext simulationContext,
             WorkflowController controller, IFitnessCalculator fitness, IModelValidator validator,
@@ -190,7 +215,7 @@ namespace FluidForge.Cli
                 if (string.IsNullOrEmpty(simulationContext.MeshRefinementSource)
                     || simulationContext.MeshRefinementSource.StartsWith("MANUAL", StringComparison.OrdinalIgnoreCase))
                 {
-                    simulationContext.MeshRefinementSource = $"CALIBRATED at run start, tolerance {context.Simulation.MeshCalibration.Tolerance * 100:0.0} %, level {decision.SelectedStage.LevelIndex} of {decision.AllStages.Count}, report: {reportRelPath}";
+                    simulationContext.MeshRefinementSource = $"CALIBRATED at run start, {DescribeLimits(context.Simulation.MeshCalibration)}, level {decision.SelectedStage.LevelIndex} of {decision.AllStages.Count}, report: {reportRelPath}";
                 }
                 simulationContext.CalibrationReportPath = reportRelPath;
                 Console.WriteLine($"Mesh factor: {decision.SelectedStage.Factor.ToString("0.00", CultureInfo.InvariantCulture)} ({simulationContext.MeshRefinementSource})");
@@ -201,7 +226,7 @@ namespace FluidForge.Cli
                 Console.WriteLine($"{OutputConventions.WarningTag} Automatic mesh calibration: {decision.SummaryMessage}");
                 Console.WriteLine($"{OutputConventions.WarningTag} Using finest validated fallback level {effectiveStage.LevelIndex} (factor {effectiveStage.Factor.ToString("0.00", CultureInfo.InvariantCulture)}) for the optimization run.");
                 simulationContext.EffectiveMeshRefinementFactor = effectiveStage.Factor;
-                simulationContext.MeshRefinementSource = $"CALIBRATED (fallback to level {effectiveStage.LevelIndex}, factor {effectiveStage.Factor.ToString("0.00", CultureInfo.InvariantCulture)}, tolerance {context.Simulation.MeshCalibration.Tolerance * 100:0.0} % not quite reached at stage/cell limit), report: {reportRelPath}";
+                simulationContext.MeshRefinementSource = $"CALIBRATED (fallback to level {effectiveStage.LevelIndex}, factor {effectiveStage.Factor.ToString("0.00", CultureInfo.InvariantCulture)}, {DescribeLimits(context.Simulation.MeshCalibration)} not quite reached at stage/cell limit), report: {reportRelPath}";
                 simulationContext.CalibrationReportPath = reportRelPath;
                 Console.WriteLine($"Mesh factor: {effectiveStage.Factor.ToString("0.00", CultureInfo.InvariantCulture)} ({simulationContext.MeshRefinementSource})");
             }
@@ -211,6 +236,12 @@ namespace FluidForge.Cli
                     $"{OutputConventions.CalibrationTag} Automatic mesh calibration failed: {decision.SummaryMessage}");
             }
         }
+
+        private static string DescribeLimits(MeshCalibrationConfig config)
+            => RankingCalibration.IsRanking(config) && !config.Use2DPrecalibration
+                ? string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"limits {config.MaxAbsoluteDeviation * 100:0.0} % absolute / {config.MaxRankingDeviation * 100:0.0} % ranking")
+                : $"tolerance {config.Tolerance * 100:0.0} %";
 
         /// <summary>Repository root for the project folder (contains .git or deploy-info.json).</summary>
         private static string? RepositoryRootOf(ProjectContext context)

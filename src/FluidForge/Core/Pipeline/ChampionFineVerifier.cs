@@ -7,6 +7,12 @@ using System.Text;
 
 namespace FluidForge.Core
 {
+    /// <summary>Re-evaluates a design with the finest preset: (parameters, iteration, variant, tag).</summary>
+    public sealed record FineVerification(
+        string PresetName,
+        float MeshFactor,
+        Func<Dictionary<string, float>, int, int, string, ModelRecord> Run);
+
     /// <summary>
     /// Fine-mesh re-evaluation of champions (TODO-43).
     /// Verifies mesh independence of optimization results.
@@ -14,6 +20,18 @@ namespace FluidForge.Core
     public static class ChampionFineVerifier
     {
         public const string VerificationCsvFileName = OutputConventions.VerificationCsvFileName;
+
+        /// <summary>Tag prefix of runs with the fine preset. Not "Fine": that would switch SU2 to the control-run profile.</summary>
+        public const string PresetVerificationTagPrefix = "Verify";
+
+        /// <summary>
+        /// Allowed deviation in the final verification. Against the fine preset, the offset accepted by the calibration
+        /// (<see cref="MeshCalibrationConfig.MaxAbsoluteDeviation"/>) is not a mesh-dependency warning.
+        /// </summary>
+        internal static float VerificationTolerance(SimulationConfig config, FineVerification? fine)
+            => fine == null
+                ? config.ChampionVerification.Tolerance
+                : Math.Max(config.ChampionVerification.Tolerance, config.MeshCalibration.MaxAbsoluteDeviation);
 
         /// <summary>
         /// Computes the fine mesh factor: effectiveFactor / (√2 ^ RefinementSteps).
@@ -126,16 +144,19 @@ namespace FluidForge.Core
             SimulationContext context,
             Func<Dictionary<string, float>, float, string, ModelRecord> resimulate,
             Action<ModelRecord> evaluateFitness,
-            IReadOnlyCollection<string>? monitoredMetrics)
+            IReadOnlyCollection<string>? monitoredMetrics,
+            FineVerification? fineVerification = null)
         {
             string mode = (context.Config.ChampionVerification.Mode ?? "Off").Trim();
             if (!mode.Equals("EachIteration", StringComparison.OrdinalIgnoreCase)) return;
 
-            float fineFactor = CalculateFineFactor(
+            float fineFactor = fineVerification?.MeshFactor ?? CalculateFineFactor(
                 context.EffectiveMeshRefinementFactor,
                 context.Config.ChampionVerification.RefinementSteps);
+            string tagPrefix = fineVerification != null ? PresetVerificationTagPrefix : "Fine";
+            float tolerance = VerificationTolerance(context.Config, fineVerification);
 
-            string tag = $"Fine_Gen{iteration}";
+            string tag = $"{tagPrefix}_Gen{iteration}";
 
             SimulationLog.Detail($"{OutputConventions.VerificationTag} Fine-verifying iteration winner Gen {iteration} (factor: {fineFactor:0.00}, tag: {tag})...");
 
@@ -144,7 +165,7 @@ namespace FluidForge.Core
 
             float maxRelDev = ComputeMaxRelativeDeviation(winner, fineRecord, monitoredMetrics);
             float maxNorm = ComputeMaxNormalizedDeviation(winner, fineRecord, monitoredMetrics,
-                context.Config.ChampionVerification.Tolerance, context.Config.MeshCalibration.AbsoluteTolerances);
+                tolerance, context.Config.MeshCalibration.AbsoluteTolerances);
 
             // Document on record
             winner.PassiveParameters["FineVerified"] = 1f;
@@ -156,7 +177,7 @@ namespace FluidForge.Core
             {
                 SimulationLog.Warning(
                     $"Result is mesh-dependent - fine-mesh deviation is {maxRelDev * 100:0.0} % "
-                    + $"(allowed: {context.Config.ChampionVerification.Tolerance * 100:0.0} % plus floor; normalized {maxNorm:0.0}, allowed <= 1) - check calibration!");
+                    + $"(allowed: {tolerance * 100:0.0} % plus floor; normalized {maxNorm:0.0}, allowed <= 1) - check calibration!");
             }
         }
 
@@ -167,7 +188,8 @@ namespace FluidForge.Core
             SimulationContext context,
             Func<Dictionary<string, float>, float, string, ModelRecord> resimulate,
             Action<ModelRecord> evaluateFitness,
-            IReadOnlyCollection<string>? monitoredMetrics)
+            IReadOnlyCollection<string>? monitoredMetrics,
+            FineVerification? fineVerification = null)
         {
             string mode = (context.Config.ChampionVerification.Mode ?? "Off").Trim();
 
@@ -177,9 +199,11 @@ namespace FluidForge.Core
                 return;
             }
 
-            float fineFactor = CalculateFineFactor(
+            float fineFactor = fineVerification?.MeshFactor ?? CalculateFineFactor(
                 context.EffectiveMeshRefinementFactor,
                 context.Config.ChampionVerification.RefinementSteps);
+            string tagPrefix = fineVerification != null ? PresetVerificationTagPrefix : "Fine";
+            float tolerance = VerificationTolerance(context.Config, fineVerification);
 
             var validRecords = context.History.Where(r => !r.SimulationFailed).ToList();
             if (validRecords.Count == 0) return;
@@ -204,7 +228,9 @@ namespace FluidForge.Core
 
             SimulationLog.PrintBanner(
                 $"FINAL CHAMPION VERIFICATION (Mode: {mode})",
-                $"Fine mesh factor: {fineFactor:0.00} (refinement steps: {context.Config.ChampionVerification.RefinementSteps})",
+                fineVerification != null
+                    ? $"Reference preset: {fineVerification.PresetName} (mesh factor {fineFactor:0.00})"
+                    : $"Fine mesh factor: {fineFactor:0.00} (refinement steps: {context.Config.ChampionVerification.RefinementSteps})",
                 $"Candidates to verify: {itemsToVerify.Count}");
 
             var results = new List<VerificationRow>();
@@ -213,7 +239,7 @@ namespace FluidForge.Core
             {
                 var candidate = itemsToVerify[i];
                 // Tag identifies the candidate (Fine1_Gen5_Var1); otherwise all files would be named Gen99_Var99_Fine1.
-                string tag = $"Fine{i + 1}_Gen{candidate.Iteration}_Var{candidate.Variant}";
+                string tag = $"{tagPrefix}{i + 1}_Gen{candidate.Iteration}_Var{candidate.Variant}";
 
                 SimulationLog.Detail($"{OutputConventions.VerificationTag} Verifying candidate {i + 1}/{itemsToVerify.Count}: Iteration {candidate.Iteration}, Variant {candidate.Variant}...");
 
@@ -222,7 +248,7 @@ namespace FluidForge.Core
 
                 float maxDev = ComputeMaxRelativeDeviation(candidate, fineRecord, monitoredMetrics);
                 float maxNorm = ComputeMaxNormalizedDeviation(candidate, fineRecord, monitoredMetrics,
-                    context.Config.ChampionVerification.Tolerance, context.Config.MeshCalibration.AbsoluteTolerances);
+                    tolerance, context.Config.MeshCalibration.AbsoluteTolerances);
 
                 // A failed fine evaluation (meshing or SU2) verifies nothing.
                 // Previously FineVerified = 1 and "ranking holds" were reported (server test 06.11.2026).
@@ -295,7 +321,7 @@ namespace FluidForge.Core
                 Console.WriteLine();
                 SimulationLog.Warning(
                     $"Result is mesh-dependent - fine-mesh deviation exceeds tolerance "
-                    + $"of {context.Config.ChampionVerification.Tolerance * 100:0.0} % - check calibration!");
+                    + $"of {tolerance * 100:0.0} % - check calibration!");
             }
             Console.WriteLine("==================================================\n");
         }

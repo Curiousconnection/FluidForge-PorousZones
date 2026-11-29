@@ -220,7 +220,7 @@ namespace FluidForge.Tests
             Assert.True(options.MeshSizeFromCurvature);
             Assert.Equal(0.5f, options.CurvatureMinSizeFactor);
             Assert.Equal(20, options.CurvatureElements);
-            Assert.Equal("tunnel-scaled-curvature-2", MeshCalibration.MesherSchemeVersion);
+            Assert.Equal("wall-function-yplus30-3", MeshCalibration.MesherSchemeVersion);
         }
 
         [Fact]

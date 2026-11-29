@@ -22,7 +22,7 @@ namespace FluidForge.Core
         /// when the scheme changes (here: AP-2..AP-5 incl. decoupled tunnel scaling, DetailBox, and
         /// curvature refinement), any older calibration is considered stale.
         /// </summary>
-        public const string MesherSchemeVersion = "tunnel-scaled-curvature-2";
+        public const string MesherSchemeVersion = "wall-function-yplus30-3";
 
         /// <summary>Additional refinement levels beyond the five standard levels (0.35, 0.25, 0.18, 0.13).</summary>
         public const int MaxAdditionalStages = 4;
@@ -32,6 +32,9 @@ namespace FluidForge.Core
 
         public static void ValidateConfig(SimulationConfig config, ConfigLoadReport? simulationReport, string projectName)
             => MeshCalibrationValidation.ValidateConfig(config, simulationReport, projectName);
+
+        public static void ValidateRankingSettings(MeshCalibrationConfig config)
+            => MeshCalibrationValidation.ValidateRankingSettings(config);
 
         public static void ValidatePrecalibrationSupport(SimulationConfig config, IProjectDefinition definition)
             => MeshCalibrationValidation.ValidatePrecalibrationSupport(config, definition);

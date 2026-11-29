@@ -289,7 +289,41 @@ namespace FluidForge.Core
         /// <summary>"Auto" (default: calibrate mesh factor at run start) or "Manual" (use MeshRefinementFactor).</summary>
         public string Mode { get; set; } = "Auto";
 
-        /// <summary>Allowed relative deviation of all monitored metrics compared to the finest reference level (0.05 = 5%).</summary>
+        /// <summary>
+        /// <c>"Ranking"</c> (default): cheapest mesh that reproduces the differences between designs predicted by the domain's
+        /// <c>VerificationFine</c> preset. <c>"Absolute"</c>: grid convergence of the base design against the finest level
+        /// (<see cref="Tolerance"/>), also used without a curated preset and with <see cref="Use2DPrecalibration"/>.
+        /// </summary>
+        public string Criterion { get; set; } = "Ranking";
+
+        /// <summary>
+        /// <c>"ThreeVariants"</c> (default): base design plus two designs inside the parameter bounds, so the ranking is checked.
+        /// <c>"BaseOnly"</c>: base design only (a third of the cost, no ranking check). Only for <c>Criterion = "Ranking"</c>.
+        /// </summary>
+        public string Probes { get; set; } = "ThreeVariants";
+
+        /// <summary>
+        /// Plausibility limit for <c>Criterion = "Ranking"</c>: largest allowed relative deviation from the reference
+        /// (0.10 = 10 %). A constant offset within this limit is accepted.
+        /// </summary>
+        public float MaxAbsoluteDeviation { get; set; } = 0.10f;
+
+        /// <summary>
+        /// Ranking limit for <c>Criterion = "Ranking"</c>: largest allowed error of a design-to-design difference, relative to the
+        /// largest difference between the probe designs (0.25 = 25 %).
+        /// </summary>
+        public float MaxRankingDeviation { get; set; } = 0.25f;
+
+        /// <summary>
+        /// Extra reference runs per design on a 5 % different mesh (0 = off, 1 = default, at most 2). They measure how much the
+        /// reference itself scatters; differences below that scatter are not used to judge a candidate. Doubles the reference cost.
+        /// </summary>
+        public int MeshNoiseRuns { get; set; } = 1;
+
+        /// <summary>
+        /// Allowed relative deviation of all monitored metrics compared to the finest reference level (0.05 = 5%).
+        /// Only for <c>Criterion = "Absolute"</c>.
+        /// </summary>
         public float Tolerance { get; set; } = 0.05f;
 
         /// <summary>Use 2D pre-calibration before 3D confirmation.</summary>
@@ -321,7 +355,13 @@ namespace FluidForge.Core
         /// <summary>Number of top variants to verify at the end when Mode = "FinalTopN".</summary>
         public int TopN { get; set; } = 3;
 
-        /// <summary>Number of refinement steps relative to the effective factor (÷ √2 per step).</summary>
+        /// <summary>
+        /// <c>"Auto"</c> (default): verify with the domain's <c>VerificationFine</c> preset. <c>"Off"</c>, or no curated preset:
+        /// refine the optimization mesh by <see cref="RefinementSteps"/>.
+        /// </summary>
+        public string Reference { get; set; } = "Auto";
+
+        /// <summary>Number of refinement steps relative to the effective factor (÷ √2 per step); used without a reference preset.</summary>
         public int RefinementSteps { get; set; } = 1;
 
         /// <summary>Relative deviation above which a mesh-dependency warning is emitted (0.05 = 5%).</summary>

@@ -75,6 +75,10 @@
           "type": "string",
           "default": "FinalTopN"
         },
+        "Reference": {
+          "type": "string",
+          "default": "Auto"
+        },
         "RefinementSteps": {
           "type": "integer",
           "default": 1
@@ -187,6 +191,14 @@
             "type": "number"
           }
         },
+        "Criterion": {
+          "type": "string",
+          "default": "Ranking"
+        },
+        "MaxAbsoluteDeviation": {
+          "type": "number",
+          "default": 0.1
+        },
         "MaxCells2D": {
           "type": "integer",
           "default": 2000000
@@ -195,9 +207,21 @@
           "type": "integer",
           "default": 15000000
         },
+        "MaxRankingDeviation": {
+          "type": "number",
+          "default": 0.25
+        },
+        "MeshNoiseRuns": {
+          "type": "integer",
+          "default": 1
+        },
         "Mode": {
           "type": "string",
           "default": "Auto"
+        },
+        "Probes": {
+          "type": "string",
+          "default": "ThreeVariants"
         },
         "Tolerance": {
           "type": "number",

@@ -21,6 +21,7 @@
 | Plan | Thema | Wann |
 | :--- | :--- | :--- |
 | [`phase4_2b_kalibrierung_am_preset.md`](phase4_2b_kalibrierung_am_preset.md) | Kalibrierungsleiter an `*:VerificationFine` ausrichten (Analyse K1–K6) | nach Abschluss der Presets (B2/B3) |
+| [`phase4_2c_recherche_presets_openfoam_su2.md`](phase4_2c_recherche_presets_openfoam_su2.md) | Literaturrecherche zu y⁺, Wandbehandlung, Vernetzung und Schemata mit Preset-Entscheidungen | erledigt, Referenz |
 | [`phase4_6_vascular_physarum_weg_b.md`](phase4_6_vascular_physarum_weg_b.md) | Weg B: biologisches Fluss-Netzwerk (`PhysarumTopologySynthesizer`, Schleifen/Anastomosen) über `IVascularTopologySynthesizer` | nach dem neuen Showcase |
 | [`phase5_llm_code_evolution_ausblick.md`](phase5_llm_code_evolution_ausblick.md) | Phase 5: LLM-gestützte Topologie-/Code-Evolution | nach Phase 4 und Community-Feedback |
 | [`phase5_docker_container.md`](phase5_docker_container.md) | Phase 5 (AP 5.5): optionales Docker-/Apptainer-Image | nach Phase 4 |

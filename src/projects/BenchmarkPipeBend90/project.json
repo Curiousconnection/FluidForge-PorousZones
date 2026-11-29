@@ -10,8 +10,8 @@
   },
   "OptimizationTargets": {
     "PipeRadiusMm": 15.0,
-    "InletStraightRatio": 40.0,
-    "OutletStraightRatio": 60.0,
+    "InletStraightRatio": 60.0,
+    "OutletStraightRatio": 100.0,
     "ReferenceDensity": 998.2,
     "ReferenceViscosity": 0.001002,
     "ReferenceInletVelocity": 3.34

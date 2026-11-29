@@ -2,6 +2,8 @@
   "$schema": "../../../../schemas/openfoam.schema.json",
   "Density": 998.2,
   "DynamicViscosity": 0.001002,
+  "InletCondition": "VolumetricFlowRate",
+  "InletVolumetricFlowRate": 0.00236091,
   "InletVelocity": 3.34,
   "TargetYPlus": 25.0,
   "ExportVtk": true,

@@ -434,7 +434,7 @@ namespace FluidForge.Core
                 name: "External3D:VerificationFine",
                 domain: "External3D",
                 accuracy: "VerificationFine",
-                description: "High-accuracy 3D external RANS with manual fine 0.8x mesh, calibration & verification off, prism y+ ~ 1.0, DetailBox on, and 8k SU2 iterations (Cauchy 1e-5 / floor 1e-6).",
+                description: "High-accuracy 3D external RANS with manual fine 0.8x mesh, calibration & verification off, prism y+ ~ 1.0, smooth off-body growth (0.15), VAN_ALBADA_EDGE limiter, DetailBox on, and 8k SU2 iterations (Cauchy 1e-5 / floor 1e-6).",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -466,13 +466,15 @@ namespace FluidForge.Core
                         ["Dimensions"] = 3,
                         ["AutoRestartOnDrift"] = true,
                         ["PlateauChunkIterations"] = 1000,
+                        ["SlopeLimiterFlow"] = "VAN_ALBADA_EDGE",
                         ["TargetYPlus"] = 1.0f
                     },
                     ["solvers/gmsh.json"] = new JsonObject
                     {
                         ["BoundaryLayerMode"] = "Prism",
                         ["TargetYPlus"] = 1.0f,
-                        ["DetailBox"] = true
+                        ["DetailBox"] = true,
+                        ["VolumeGrowthRate"] = 0.15f
                     },
                     ["solvers/openfoam.json"] = new JsonObject
                     {

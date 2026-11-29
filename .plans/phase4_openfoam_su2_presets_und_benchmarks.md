@@ -388,4 +388,6 @@ Details und Quellen: [`phase4_2c_recherche_presets_openfoam_su2.md`](phase4_2c_r
 - **B3b:** Lauf C konvergiert, C_T = 0,003102, −1,5 %; Lauf E (y⁺ 0,2) lief an, war aber zunächst wegen verschmolzener Gmsh-Knoten abgebrochen (`6676ce3` behebt das), E3 rechnet.
 - **Mesh-Gate unverändert.** Ein y⁺ ≲ 0,5 würde die Streckungsgrenze (1000) reißen; nur für glatte Körper sinnvoll, Nutzerentscheid offen.
 - **Offen:** E3 auswerten; Kalibrierungsplan ([`phase4_2b`](phase4_2b_kalibrierung_am_preset.md)) mit den neuen y⁺-Zielen abgleichen (Standard 50, fein 30); Bericht und Abbildungen auf die vier Benchmarks umstellen (NACA, Rohr, 2 × SUBOFF); SU2-Sollwert 0,00314 → 0,00315.
-
+- **Netzstreuung gemessen:** Rohr +1,5 bis +3,3 %, SUBOFF OpenFOAM +1,2 bis +1,6 % (§8 von 4_2c).
+- **Korrektur B1:** „akzeptiert" beruhte auf R3, dieser Pipeline-Lauf ist aber nicht bestanden (`SimulationFailed = 1`): 10° verfehlte das Drift-Gate (7×), bei 0° meldete der Plateau-Stopp „stationär", obwohl C_D noch zwischen 0,0064 und 0,0120 schwang (Fenstermittel +1,8 %, letzter Wert +3,8 %). Belastbar sind die Diagnoseläufe `diag_b1/va_*`: 0° +1,0 % (stationär), 10° +2,5 % (fällt noch 0,4 % je 1.000 It.). **Offen (Nutzerentscheid):** Plateau-Erkennung um Schwingungsprüfung ergänzen und B1 einmal in der Pipeline nachrechnen (rund 1 h).
+- **Bericht** `docs/report/01_physik_benchmarks` auf die vier Benchmarks umgestellt, Sollwert `ReferenceCt` 0,00314 → 0,00315. Offen: Lauf E3.

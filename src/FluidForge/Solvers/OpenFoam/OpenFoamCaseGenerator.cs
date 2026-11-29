@@ -1037,6 +1037,11 @@ namespace FluidForge.Solvers.OpenFoam
                 else
                 {
                     sb.AppendLine($"        type            {wallType};");
+                    if (wallType == "omegaWallFunction")
+                    {
+                        // tanh blends viscous and log-layer omega; the default over-predicts friction by 5-9 % at y+ 5-40.
+                        sb.AppendLine("        blending        tanh;");
+                    }
                     sb.AppendLine($"        value           {wallValue};");
                 }
                 sb.AppendLine("    }");

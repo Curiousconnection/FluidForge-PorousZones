@@ -232,6 +232,33 @@ namespace FluidForge.Tests
             Assert.Contains("missing_port", ex.Message);
         }
 
+        [Theory]
+        [InlineData(1f, 0f, 0f)]
+        [InlineData(1f, 0.3f, 0f)]
+        public void PortPlaneCutter_Cuts_A_Sharp_Rim_With_Exact_Area_And_Keeps_The_Mesh_Closed(float nx, float ny, float nz)
+        {
+            const float radius = 2f;
+            Vector3 normal = Vector3.Normalize(new Vector3(nx, ny, nz));
+            IReadOnlyList<StlTriangle> cyl = CreateClosedCylinderAlongX(30f, radius, segments: 72);
+            List<StlTriangle> cut = PortPlaneCutter.Cut(cyl, new Vector3(25f, 0f, 0f), normal, localRadius: 5f, depth: 8f);
+
+            Assert.Equal((0, 0), MeshMetrics.CountBoundaryAndNonManifoldEdges(cut));
+            PartitionResult partition = MultiPatchMeshPartitioner.PartitionClosedMesh(cut, new[]
+            {
+                new PatchPlaneSpec("outlet", new Vector3(25f, 0f, 0f), normal, CaptureRadius: radius + 1f)
+            });
+            Assert.InRange(partition.PatchAreas["outlet"] * normal.X / (MathF.PI * radius * radius), 0.99f, 1.01f);
+            Assert.InRange(MeshMetrics.Measure(cut).Volume / (MathF.PI * radius * radius * 25f), 0.99f, 1.01f);
+        }
+
+        [Fact]
+        public void PortPlaneCutter_Refuses_A_Cut_That_Touches_Other_Geometry()
+        {
+            // The local cut region is narrower than the tube, so the removed part would be connected to the rest.
+            IReadOnlyList<StlTriangle> cyl = CreateClosedCylinderAlongX(30f, 5f, segments: 72);
+            Assert.Throws<InvalidOperationException>(() => PortPlaneCutter.Cut(cyl, new Vector3(25f, 0f, 0f), Vector3.UnitX, localRadius: 4f, depth: 8f));
+        }
+
         private static IReadOnlyList<StlTriangle> CreateClosedCylinderAlongX(float length, float radius, int segments)
         {
             var triangles = new List<StlTriangle>(segments * 4);

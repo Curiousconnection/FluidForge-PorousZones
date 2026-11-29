@@ -10,7 +10,7 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
     /// <summary>
     /// Turns any synthesized vascular network into a CFD-ready multi-patch fluid domain without project code:
     /// sweeps the fluid with <see cref="VascularVoxelBuilder"/> (straight overhang past every port), cuts each port with a
-    /// local planar cutter perpendicular to its bore and exports watertight per-patch STLs via
+    /// plane perpendicular to its bore (<see cref="PortPlaneCutter"/>) and exports watertight per-patch STLs via
     /// <see cref="MultiPatchFluidExporter"/>. Patch names follow the OpenFOAM case generator defaults: a single inlet is
     /// <c>inlet</c> (several inlets <c>inlet_01</c>, ...), outlets are <c>outlet_01</c>, ... in port order.
     /// </summary>
@@ -71,27 +71,15 @@ namespace FluidForge.Kernels.PicoGk.InternalFlow
             IReadOnlyList<FlowPort> ports = BuildFlowPorts(problem);
 
             using Voxels fluid = VascularVoxelBuilder.BuildFluidVoxels(graph, problem, opts);
-            Voxels trimmed = new(fluid);
-            try
-            {
-                // One local cutter per port (bore radius + 3 mm wide, overhang + smoothing + 2 mm deep): a global
-                // half-space cutter could clip channels near curved or adjacent walls.
-                float depth = opts.PortOverhangMm + opts.FinalSmoothMm + 2.0f;
-                foreach (FlowPort port in ports)
-                {
-                    Voxels next = MultiPatchFluidExporter.TrimWithPortPlanes(
-                        trimmed, new[] { port }, cutterThicknessMm: depth, cutterHalfWidthMm: port.RadiusMm + 3.0f);
-                    trimmed.Dispose();
-                    trimmed = next;
-                }
 
-                return MultiPatchFluidExporter.Export(
-                    trimmed, ports, FluidSeedPoint(problem), outputDirectory, baseName, trimPorts: false, applySmoothing: false);
-            }
-            finally
-            {
-                trimmed.Dispose();
-            }
+            // One local cut per port (bore radius + 3 mm wide, overhang + smoothing + 2 mm deep): a global half-space would
+            // clip channels near curved or adjacent walls. The mesh is cut, not the voxels, so the port rims stay sharp.
+            float depth = opts.PortOverhangMm + opts.FinalSmoothMm + 2.0f;
+            List<StlTriangle> triangles = MultiPatchFluidExporter.ExtractMesh(fluid);
+            foreach (FlowPort port in ports)
+                triangles = PortPlaneCutter.Cut(triangles, port.Center, port.OutwardNormal, port.RadiusMm + 3.0f, depth);
+
+            return MultiPatchFluidExporter.ExportMesh(triangles, ports, FluidSeedPoint(problem), outputDirectory, baseName.Trim());
         }
 
         /// <summary>

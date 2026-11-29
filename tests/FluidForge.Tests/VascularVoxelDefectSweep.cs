@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -51,8 +51,8 @@ namespace FluidForge.Tests
 
             var domains = new List<VascularGalleryAtlas.Domain>
             {
-                VascularGalleryAtlas.BuildStatorDomain(KV.CrossSectionProfile.Circular),
-                VascularGalleryAtlas.BuildStatorDomain(KV.CrossSectionProfile.SmoothTeardrop45),
+                VascularGalleryAtlas.BuildRingDomain(KV.CrossSectionProfile.Circular),
+                VascularGalleryAtlas.BuildRingDomain(KV.CrossSectionProfile.SmoothTeardrop45),
                 new("Box1to6", VascularGalleryAtlas.BoxAxes, p => (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), VascularGalleryAtlas.ToOptions(p))),
                 new("Plate1to16", VascularGalleryAtlas.GenericAxes, p => (VascularGalleryAtlas.CreatePlateSpreader1to16Spec(), VascularGalleryAtlas.ToOptions(p)))
             };

@@ -8,7 +8,7 @@ using System.Text;
 using FluidForge.Cli;
 using FluidForge.Core;
 using FluidForge.Kernels.PicoGk.InternalFlow;
-using FluidForge.Projects.StatorCoolingRing;
+using FluidForge.Projects.TwoTierRing;
 using Xunit;
 using Xunit.Abstractions;
 using KV = FluidForge.Kernels.Vascular;
@@ -17,16 +17,16 @@ namespace FluidForge.Tests
 {
     /// <summary>
     /// K8 measurement (plan 9.9.4 / 9.10): pushes NEW feasible Halton designs (index &gt;= <c>VASCULAR_FUNNEL_START</c>, default
-    /// 2000, i.e. never part of the Halton-2000 atlases) of Stator / Box1to6 / Plate1to16 through the production fluid export and
-    /// the production OpenFOAM mesher of the StatorCoolingRing project (preset <c>Internal3D:Turbulent:StandardRans</c>,
+    /// 2000, i.e. never part of the Halton-2000 atlases) of Ring / Box1to6 / Plate1to16 through the production fluid export and
+    /// the production OpenFOAM mesher of the TwoTierRing project (its preset,
     /// <c>snappyHexMesh</c> + <c>checkMesh</c> gate), then optionally runs <c>simpleFoam</c> on a quantile-spread subset and
     /// compares the CFD pressure drop (mass-flux weighted total pressure) with the 1D <c>PredictedPressureDropPa</c>
     /// (Spearman) and fits the junction loss scale A_zeta.
     /// Opt-in: <c>RUN_VASCULAR_MESH_FUNNEL=1</c>. Env: <c>VASCULAR_FUNNEL_TAG</c>, <c>VASCULAR_FUNNEL_COUNTS</c>
-    /// (default <c>Stator=30,Box1to6=10,Plate1to16=10</c>), <c>VASCULAR_FUNNEL_START</c>, <c>VASCULAR_FUNNEL_MESH</c> (0 = export
-    /// only), <c>VASCULAR_FUNNEL_CORES</c> (MPI cores), <c>VASCULAR_FUNNEL_CFD</c> (number of Stator designs for the CFD check,
+    /// (default <c>Ring=30,Box1to6=10,Plate1to16=10</c>), <c>VASCULAR_FUNNEL_START</c>, <c>VASCULAR_FUNNEL_MESH</c> (0 = export
+    /// only), <c>VASCULAR_FUNNEL_CORES</c> (MPI cores), <c>VASCULAR_FUNNEL_CFD</c> (number of Ring designs for the CFD check,
     /// picked from the meshed designs over the 1D dP quantiles; 0 = none), <c>VASCULAR_FUNNEL_CFD_ONLY</c> (comma-separated
-    /// Halton indices: only these Stator designs, export + mesh + CFD). Needs PicoGK (xvfb) and OpenFOAM for meshing.
+    /// Halton indices: only these Ring designs, export + mesh + CFD). Needs PicoGK (xvfb) and OpenFOAM for meshing.
     /// </summary>
     [Trait("Category", "AtlasV5")]
     [Collection(ProcessWideStateCollection.Name)]
@@ -66,27 +66,25 @@ namespace FluidForge.Tests
             int[] cfdOnly = (Environment.GetEnvironmentVariable("VASCULAR_FUNNEL_CFD_ONLY") ?? "")
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(s => int.Parse(s, CultureInfo.InvariantCulture)).ToArray();
-            var counts = ParseCounts(Environment.GetEnvironmentVariable("VASCULAR_FUNNEL_COUNTS") ?? "Stator=30,Box1to6=10,Plate1to16=10");
-            if (cfdOnly.Length > 0) counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["Stator"] = cfdOnly.Length };
+            var counts = ParseCounts(Environment.GetEnvironmentVariable("VASCULAR_FUNNEL_COUNTS") ?? "Ring=30,Box1to6=10,Plate1to16=10");
+            if (cfdOnly.Length > 0) counts = new Dictionary<string, int>(StringComparer.Ordinal) { ["Ring"] = cfdOnly.Length };
 
             string outDir = Path.Combine(VascularGalleryAtlas.ResolveResultsDirectory(), $"mesh_funnel_{tag}");
             string workDir = Path.Combine(outDir, "work");
             Directory.CreateDirectory(workDir);
 
-            var definition = new StatorCoolingRingProject();
+            var definition = new TwoTierRingProject();
             ProjectContext context = OptimizeCommand.LoadConfiguration(definition, null);
             if (int.TryParse(Environment.GetEnvironmentVariable("VASCULAR_FUNNEL_CORES"), out int cores) && cores > 0)
                 context.Simulation.MpiCores = cores;
             SolverStage stage = definition.CreateStages(context)[0];
             var simContext = new SimulationContext(context.Simulation, context.Project, workDir);
             float voxel = VoxelResolutionAdvisor.Resolve(context.Simulation, context.Project, new[] { stage });
-            var statorGen = new StatorCoolingRingGeometryGenerator(context.Project);
-            StatorCoolingRingTargets targets = StatorCoolingRingTargets.FromProject(context.Project);
             _output.WriteLine($"Funnel '{tag}': voxel {voxel:0.###} mm, MPI cores {context.Simulation.MpiCores}, mesh={mesh}, start index {start}");
 
             var domains = new List<VascularGalleryAtlas.Domain>
             {
-                VascularGalleryAtlas.BuildStatorDomain(KV.CrossSectionProfile.Circular),
+                VascularGalleryAtlas.BuildRingDomain(KV.CrossSectionProfile.Circular),
                 new("Box1to6", VascularGalleryAtlas.BoxAxes, p => (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), VascularGalleryAtlas.ToOptions(p))),
                 new("Plate1to16", VascularGalleryAtlas.GenericAxes, p => (VascularGalleryAtlas.CreatePlateSpreader1to16Spec(), VascularGalleryAtlas.ToOptions(p)))
             };
@@ -97,7 +95,7 @@ namespace FluidForge.Tests
                 foreach (VascularGalleryAtlas.Domain d in domains)
                 {
                     if (!counts.TryGetValue(d.Name, out int want) || want <= 0) continue;
-                    IEnumerable<int> indices = cfdOnly.Length > 0 && d.Name == "Stator" ? cfdOnly : Enumerable.Range(start, 40 * want);
+                    IEnumerable<int> indices = cfdOnly.Length > 0 && d.Name == "Ring" ? cfdOnly : Enumerable.Range(start, 40 * want);
                     int got = 0, infeasible = 0;
                     foreach (int k in indices)
                     {
@@ -105,7 +103,7 @@ namespace FluidForge.Tests
                         var prms = d.Axes.ToDictionary(a => a.Name, a => a.Base, StringComparer.Ordinal);
                         for (int dim = 0; dim < d.Axes.Length; dim++)
                             prms[d.Axes[dim].Name] = d.Axes[dim].Min + (float)VascularGalleryAtlas.Halton(k + 21, dim) * (d.Axes[dim].Max - d.Axes[dim].Min);
-                        Row? row = ExportDesign(d, k, prms, workDir, statorGen, targets, context.Simulation);
+                        Row? row = ExportDesign(d, k, prms, workDir);
                         if (row == null) { infeasible++; continue; }
                         got++;
                         rows.Add(row);
@@ -134,8 +132,8 @@ namespace FluidForge.Tests
             }
 
             List<Row> cfd = cfdOnly.Length > 0
-                ? meshed.Where(r => r.Domain == "Stator").ToList()
-                : PickQuantileSpread(meshed.Where(r => r.Domain == "Stator").ToList(), cfdN);
+                ? meshed.Where(r => r.Domain == "Ring").ToList()
+                : PickQuantileSpread(meshed.Where(r => r.Domain == "Ring").ToList(), cfdN);
             if (cfd.Count == 0) return;
 
             foreach (Row row in cfd)
@@ -148,42 +146,23 @@ namespace FluidForge.Tests
         }
 
         private static Row? ExportDesign(
-            VascularGalleryAtlas.Domain d, int k, Dictionary<string, float> prms, string workDir,
-            StatorCoolingRingGeometryGenerator statorGen, StatorCoolingRingTargets targets, SimulationConfig config)
+            VascularGalleryAtlas.Domain d, int k, Dictionary<string, float> prms, string workDir)
         {
             var row = new Row { Domain = d.Name, Index = k, Id = $"{d.Name}_H{k}", Params = prms };
             string dir = Path.Combine(workDir, row.Id);
             var sw = Stopwatch.StartNew();
-            if (d.Name == "Stator")
+            var (spec, opt) = d.Build(prms);
+            KV.VascularNetwork net = KV.VascularEngine.Build(spec, opt, null, d.Name == "Ring" ? TwoTierRingProblem.Fluid : null);
+            if (!net.Quality.IsFeasible) return null;
+            row.Graph = net.Graph; row.Spec = spec;
+            row.DpPa1D = net.PredictedPressureDropPa; row.Cv1D = net.PredictedFlowImbalanceCv;
+            try
             {
-                StatorCoolingRingParams p = StatorCoolingRingParams.Read(prms);
-                VascularBuildResult build = StatorCoolingRingVascularEngine.BuildValidatedNetwork(p, targets);
-                if (!build.Report.IsFeasible) return null;
-                row.Graph = build.Network.KernelGraph; row.Spec = build.Network.KernelProblem;
-                row.DpPa1D = build.Report.PredictedPressureDropPa; row.Cv1D = build.Report.PredictedFlowImbalanceCv;
-                try
-                {
-                    // iteration 0, variant != 1: the project skips the printable solid and context STL (CFD fluid only)
-                    row.Geometry = statorGen.GenerateAndExport(0, k + 2, new Dictionary<string, float>(prms, StringComparer.Ordinal), dir, config);
-                    row.StlPath = row.Geometry.StlPath; row.Status = "exported";
-                }
-                catch (Exception ex) { row.Status = "export_failed"; row.Reason = Short(ex.Message); }
+                InternalFlowExportResult ex = VascularFluidDomainExporter.Export(net.Graph, spec, dir, $"Model_Gen0_Var{k + 2}");
+                row.Geometry = ex.ToGeometryResult();
+                row.StlPath = row.Geometry.StlPath; row.Status = "exported";
             }
-            else
-            {
-                var (spec, opt) = d.Build(prms);
-                KV.VascularNetwork net = KV.VascularEngine.Build(spec, opt);
-                if (!net.Quality.IsFeasible) return null;
-                row.Graph = net.Graph; row.Spec = spec;
-                row.DpPa1D = net.PredictedPressureDropPa; row.Cv1D = net.PredictedFlowImbalanceCv;
-                try
-                {
-                    InternalFlowExportResult ex = VascularFluidDomainExporter.Export(net.Graph, spec, dir, $"Model_Gen0_Var{k + 2}");
-                    row.Geometry = ex.ToGeometryResult();
-                    row.StlPath = row.Geometry.StlPath; row.Status = "exported";
-                }
-                catch (Exception ex) { row.Status = "export_failed"; row.Reason = Short(ex.Message); }
-            }
+            catch (Exception ex) { row.Status = "export_failed"; row.Reason = Short(ex.Message); }
             row.ExportSec = sw.Elapsed.TotalSeconds;
             return row;
         }

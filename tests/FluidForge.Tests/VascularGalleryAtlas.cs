@@ -9,7 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using FluidForge.Core;
-using FluidForge.Projects.StatorCoolingRing;
+using FluidForge.Projects.TwoTierRing;
 using Xunit;
 using Xunit.Abstractions;
 using KV = FluidForge.Kernels.Vascular;
@@ -22,7 +22,7 @@ namespace FluidForge.Tests
     /// and a random-design gallery export. Pure C# (no PicoGK), opt-in via <c>RUN_VASCULAR_GALLERY=1</c>.
     /// Env: <c>VASCULAR_GALLERY_N</c> (Halton samples per domain, default 300),
     /// <c>VASCULAR_GALLERY_TAG</c> (output sub-folder, default "dev"),
-    /// <c>VASCULAR_GALLERY_TEARDROP=1</c> (adds Stator SmoothTeardrop45 suite).
+    /// <c>VASCULAR_GALLERY_TEARDROP=1</c> (adds Ring SmoothTeardrop45 suite).
     /// </summary>
     [Trait("Category", "AtlasV5")]
     [Collection(ProcessWideStateCollection.Name)]
@@ -88,12 +88,12 @@ namespace FluidForge.Tests
 
             var domains = new List<Domain>
             {
-                BuildStatorDomain(KV.CrossSectionProfile.Circular),
+                BuildRingDomain(KV.CrossSectionProfile.Circular),
                 new("Box1to6", BoxAxes, p => (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), ToOptions(p))),
                 new("Plate1to16", GenericAxes, p => (CreatePlateSpreader1to16Spec(), ToOptions(p)))
             };
             if (Environment.GetEnvironmentVariable("VASCULAR_GALLERY_TEARDROP") == "1")
-                domains.Add(BuildStatorDomain(KV.CrossSectionProfile.SmoothTeardrop45));
+                domains.Add(BuildRingDomain(KV.CrossSectionProfile.SmoothTeardrop45));
 
             var summaries = new Dictionary<string, object>(StringComparer.Ordinal);
             var gallery = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -152,36 +152,26 @@ namespace FluidForge.Tests
         // Domains
         // ------------------------------------------------------------------
 
-        internal static Domain BuildStatorDomain(KV.CrossSectionProfile profile)
+        internal static Domain BuildRingDomain(KV.CrossSectionProfile profile)
         {
-            ProjectConfig project = LoadStatorProject(profile);
-            StatorCoolingRingTargets targets = StatorCoolingRingTargets.FromProject(project);
+            ProjectConfig project = LoadRingProject(profile);
             var axes = project.ParameterBounds
                 .Select(kv => (kv.Key, kv.Value.Min, kv.Value.Max, project.BaseParameters.TryGetValue(kv.Key, out float b) ? b : 0.5f * (kv.Value.Min + kv.Value.Max)))
                 .ToArray();
-            string name = profile == KV.CrossSectionProfile.Circular ? "Stator" : "StatorTeardrop";
-            return new Domain(name, axes, prms =>
-            {
-                StatorCoolingRingParams p = StatorCoolingRingParams.Read(prms);
-                return (StatorCoolingRingVascularEngine.BuildProblemSpec(p, targets), StatorCoolingRingVascularEngine.ToSynthesisOptions(p));
-            });
+            string name = profile == KV.CrossSectionProfile.Circular ? "Ring" : "RingTeardrop";
+            return new Domain(name, axes, prms => (TwoTierRingProblem.BuildSpec(project), TwoTierRingProblem.ToOptions(prms, project)));
         }
 
-        internal static ProjectConfig LoadStatorProject(KV.CrossSectionProfile profile)
+        internal static ProjectConfig LoadRingProject(KV.CrossSectionProfile profile)
         {
-            string? dir = ProjectPaths.ResolveProjectDirectory("StatorCoolingRing");
+            string? dir = ProjectPaths.ResolveProjectDirectory("TwoTierRing");
             Assert.NotNull(dir);
-            var def = new StatorCoolingRingProject();
+            var def = new TwoTierRingProject();
             ProjectConfig project = JsonConfigLoader.Load(
                 ProjectConfigDto.FromProjectConfig(def.CreateDefaults()),
                 Path.Combine(dir!, ProjectPaths.ManifestFileName)).ToProjectConfig();
-            float profVal = profile switch { KV.CrossSectionProfile.SmoothTeardrop45 => 0f, KV.CrossSectionProfile.Circular => 1f, _ => 2f };
+            float profVal = profile == KV.CrossSectionProfile.SmoothTeardrop45 ? 0f : 1f;
             project.OptimizationTargets = new Dictionary<string, float>(project.OptimizationTargets, StringComparer.Ordinal) { ["CrossSectionProfile"] = profVal };
-            if (profile != KV.CrossSectionProfile.Circular)
-            {
-                project.ParameterBounds = new Dictionary<string, (float Min, float Max)>(project.ParameterBounds, StringComparer.Ordinal) { ["CrossSectionAspect"] = (0.80f, 1.25f) };
-                project.BaseParameters = new Dictionary<string, float>(project.BaseParameters, StringComparer.Ordinal) { ["CrossSectionAspect"] = 1.00f };
-            }
             return project;
         }
 

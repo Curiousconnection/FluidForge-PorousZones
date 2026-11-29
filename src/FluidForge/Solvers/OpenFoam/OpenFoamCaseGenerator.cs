@@ -50,6 +50,9 @@ namespace FluidForge.Solvers.OpenFoam
     /// </summary>
     public static class OpenFoamCaseGenerator
     {
+        /// <summary>From this target y+ on, layers are planned for wall functions (few, thick).</summary>
+        internal const float WallFunctionYPlus = 15f;
+
         private static string F(double value) => (value == 0.0 ? 0.0 : value).ToString("G7", CultureInfo.InvariantCulture);
         private static string F(float value) => (value == 0f ? 0f : value).ToString("G6", CultureInfo.InvariantCulture);
 
@@ -314,9 +317,9 @@ namespace FluidForge.Solvers.OpenFoam
                         return nTarget;
                     }
 
-                    if (yPlusRaised)
+                    if (yPlusRaised || options.TargetYPlus >= WallFunctionYPlus)
                     {
-                        // Total layer thickness ~ one surface cell (transition into the volume mesh), few layers.
+                        // Wall function regime: total layer thickness ~ one surface cell, few layers (robust extrusion).
                         float totalTarget = maxTotal > firstLayerM ? MathF.Min(targetSurfM, maxTotal) : targetSurfM;
                         (effLayers, effRatio) = PlanLayersForTotalThickness(firstLayerM, totalTarget, r0);
                     }

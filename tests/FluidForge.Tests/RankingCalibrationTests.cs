@@ -184,7 +184,13 @@ namespace FluidForge.Tests
                 Context, Simulation,
                 new RankingCalibrationSetup(
                     (p, f, t) => { Candidates.Add((f, t)); return Record(p, f); },
-                    (p, s, t) => { References.Add(t); return Record(p, 0f, ReferenceScatter(p["P"], s)); },
+                    (p, s, t) =>
+                    {
+                        References.Add(t);
+                        ModelRecord r = Record(p, 0f, ReferenceScatter(p["P"], s));
+                        r.PassiveParameters["MeshCells"] = Cells(0f) / (s * s);
+                        return r;
+                    },
                     "Internal3D:VerificationFine", 1f, ReferenceKey, () => _last, () => _last),
                 Metrics, 150f);
         }
@@ -270,6 +276,15 @@ namespace FluidForge.Tests
             Assert.Equal(accepted, decision.Success);
             Assert.Equal(3 * runsPerDesign, c.References.Count);
             if (accepted) Assert.Contains("not resolved", decision.SummaryMessage);
+        }
+
+        [Fact]
+        public void Unchanged_Mesh_Is_Not_Reported_As_Zero_Scatter()
+        {
+            Case c = CreateCase(m => m.MeshNoiseRuns = 1);
+            c.Cells = f => f <= 0f ? 90000f : 10000f;
+            (CalibrationDecision decision, _) = c.Run();
+            Assert.Contains("not measured", decision.SummaryMessage);
         }
 
         [Fact]

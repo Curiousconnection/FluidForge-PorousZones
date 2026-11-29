@@ -47,7 +47,7 @@ namespace FluidForge.Core
         public const float UnchangedCellRatio = 0.95f;
 
         /// <summary>Mesh factor multipliers of the extra runs that measure the mesh scatter.</summary>
-        public static readonly float[] NoiseFactors = { 1.05f, 0.95f };
+        public static readonly float[] NoiseFactors = { 0.95f, 1.05f };
 
         /// <summary>Tags must not start with Cal/Fine/Recheck: those switch SU2 to the stricter control-run profile.</summary>
         public const string ReferenceTagPrefix = "Ref";
@@ -288,7 +288,9 @@ namespace FluidForge.Core
             {
                 ModelRecord record = setup.RunReference(new Dictionary<string, float>(design), NoiseFactors[k], $"{tag}N{k + 1}");
                 CalibrationProbeResult repeat = ToProbe(record, metrics, 0.0);
-                if (repeat.Valid) runs.Add(repeat.Values);
+                if (repeat.Valid && repeat.MeshCells == nominal.MeshCells && nominal.MeshCells > 0)
+                    SimulationLog.Warning("Mesh scatter not measured: the mesh does not change with the factor.");
+                else if (repeat.Valid) runs.Add(repeat.Values);
                 else SimulationLog.Warning($"Mesh scatter run failed ({repeat.FailReason}) - scatter of this design is not measured.");
             }
             if (runs.Count < 2) return nominal;
@@ -430,6 +432,8 @@ namespace FluidForge.Core
                 new Dictionary<string, float>(design), selected.Factor * NoiseFactors[0], $"{CandidateTagPrefix}{selected.LevelIndex}N1");
             CalibrationProbeResult repeat = ToProbe(record, metrics, 0.0);
             if (!repeat.Valid) return $" Mesh scatter run failed ({repeat.FailReason}).";
+            if (repeat.MeshCells == selected.MeshCells && selected.MeshCells > 0)
+                return " Mesh scatter not measured: the mesh does not change with the factor.";
 
             var parts = metrics
                 .Where(m => selected.Metrics.TryGetValue(m, out float v) && MathF.Abs(v) > 1e-12f && repeat.Values.ContainsKey(m))

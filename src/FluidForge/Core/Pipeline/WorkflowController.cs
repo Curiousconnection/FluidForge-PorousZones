@@ -41,6 +41,9 @@ namespace FluidForge.Core
         /// </summary>
         public double? LastCallDurationSeconds { get; private set; }
 
+        /// <summary>Verification of the best designs with the finest preset; <c>null</c> = refine the optimization mesh instead.</summary>
+        public FineVerification? FineVerification { get; set; }
+
         /// <summary>
         /// 2 or 3: determines how cell count scales during fine verification and thus the time forecast.
         /// Set from <c>su2.json</c>; defaults to 3 if omitted.
@@ -249,9 +252,12 @@ namespace FluidForge.Core
                     trueWinner,
                     iter,
                     _context,
-                    (p, f, t) => RunPipeline(p, iter, ValidationVariantNumber, f, t, customFidelityLevel: FidelityLevels.Verification),
+                    (p, f, t) => FineVerification != null
+                        ? FineVerification.Run(p, iter, ValidationVariantNumber, t)
+                        : RunPipeline(p, iter, ValidationVariantNumber, f, t, customFidelityLevel: FidelityLevels.Verification),
                     r => _optimizer.EvaluateAndSelectBest(new List<ModelRecord> { r }, _context),
-                    _requiredMetrics);
+                    _requiredMetrics,
+                    FineVerification);
 
                 lastIterationWinner = trueWinner;
 
@@ -292,9 +298,12 @@ namespace FluidForge.Core
             // Final verification (Mode = "Final" or "FinalTopN", TODO-43)
             ChampionFineVerifier.VerifyFinal(
                 _context,
-                (p, f, t) => RunPipeline(p, ValidationVariantNumber, ValidationVariantNumber, f, t, customFidelityLevel: FidelityLevels.Verification),
+                (p, f, t) => FineVerification != null
+                    ? FineVerification.Run(p, ValidationVariantNumber, ValidationVariantNumber, t)
+                    : RunPipeline(p, ValidationVariantNumber, ValidationVariantNumber, f, t, customFidelityLevel: FidelityLevels.Verification),
                 r => _optimizer.EvaluateAndSelectBest(new List<ModelRecord> { r }, _context),
-                _requiredMetrics);
+                _requiredMetrics,
+                FineVerification);
 
             // Best record across the ENTIRE run, not just the last iteration's winner:
             // with EA they are usually the same, while with RSM/DoE they often differ.

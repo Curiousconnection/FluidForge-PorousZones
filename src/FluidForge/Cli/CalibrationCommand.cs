@@ -19,6 +19,7 @@ namespace FluidForge.Cli
         {
             Console.WriteLine($"{OutputConventions.SystemTag} Starting calibration for project: {context.Name}");
 
+            MeshCalibration.ValidateRankingSettings(context.Simulation.MeshCalibration);
             MeshCalibration.ValidatePrecalibrationSupport(context.Simulation, definition);
 
             IGeometryGenerator geometry = definition.CreateGeometry(context);
@@ -108,6 +109,55 @@ namespace FluidForge.Cli
             return options;
         }
 
+        /// <summary>Ranking calibration against the fine preset; <c>null</c> when the project has no curated preset.</summary>
+        private static (CalibrationDecision Decision, string ReportRelativePath)? TryRankingCalibration(
+            IProjectDefinition definition,
+            ProjectContext context,
+            SimulationContext simulationContext,
+            WorkflowController controller,
+            IFitnessCalculator fitness,
+            IModelValidator validator,
+            IOptimizationAlgorithm optimizer,
+            RunJournal? journal,
+            int dimensions)
+        {
+            // Read before the reference loads further configuration files.
+            var metrics = MeshCalibration.ResolveMonitoredMetrics(context);
+            (float yPlusLimit, _) = MeshCalibration.ResolveYPlusLimits(context);
+
+            FineReference? reference = FineReference.TryCreate(
+                definition, context, simulationContext, fitness, validator, optimizer, journal);
+            if (reference == null)
+            {
+                Console.WriteLine(
+                    $"{OutputConventions.CalibrationTag} No curated preset (Domain:Accuracy) - the finest level is undefined; using Criterion \"Absolute\".");
+                return null;
+            }
+
+            MeshCalibrationConfig cal = context.Simulation.MeshCalibration;
+            long maxCells = dimensions == 2 ? cal.MaxCells2D : cal.MaxCells3D;
+            var setup = new RankingCalibrationSetup(
+                (parameters, factor, tag) =>
+                {
+                    ModelRecord record = controller.RunPipeline(parameters, 1, 1, customRefinementFactor: factor, customTag: tag);
+                    fitness.CalculateFitness(record, context.Simulation);
+                    return record;
+                },
+                (parameters, factorScale, tag) =>
+                {
+                    ModelRecord record = reference.Run(parameters, 1, 1, tag, factorScale: factorScale);
+                    fitness.CalculateFitness(record, context.Simulation);
+                    return record;
+                },
+                reference.PresetName,
+                reference.MeshFactor,
+                reference.Fingerprint(),
+                () => controller.LastCallDurationSeconds,
+                () => reference.LastDurationSeconds);
+
+            return RankingCalibration.Run(context, simulationContext, setup, metrics, yPlusLimit, maxCells);
+        }
+
         public static (CalibrationDecision Decision, string ReportRelativePath) ExecuteCalibration(
             IProjectDefinition definition,
             ProjectContext context,
@@ -174,6 +224,14 @@ namespace FluidForge.Cli
 
             // 2D projects (e.g., Naca2D) scale cell counts with factor^2.
             int dimensions = ResolveCalibrationDimensions(context);
+
+            if (RankingCalibration.IsRanking(context.Simulation.MeshCalibration))
+            {
+                var ranked = TryRankingCalibration(
+                    definition, context, simulationContext, controller3D, fitness, validator, optimizer, journal, dimensions);
+                if (ranked.HasValue) return ranked.Value;
+            }
+
             return MeshCalibration.Run(
                 context,
                 simulationContext,

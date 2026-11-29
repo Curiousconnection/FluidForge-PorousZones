@@ -119,7 +119,12 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `Mode` | `string` | `"Auto"` | `"Auto"` (calibrate at run start) or `"Manual"` (use `MeshRefinementFactor`). |
-| `Tolerance` | `float` | `0.05` | Max relative deviation vs. finest reference mesh (`0.05` = 5%). |
+| `Criterion` | `string` | `"Ranking"` | `"Ranking"`: cheapest mesh that reproduces the differences between designs predicted by `<Domain>:VerificationFine`. `"Absolute"`: grid convergence of the base design against the finest level (`Tolerance`); also used without a curated preset and with `Use2DPrecalibration`. |
+| `Probes` | `string` | `"ThreeVariants"` | `"ThreeVariants"`: base design plus two designs inside `ParameterBounds`, so the ranking is checked. `"BaseOnly"`: base design only (a third of the cost, no ranking check; useful for expensive SU2 3D cases). |
+| `MaxAbsoluteDeviation` | `float` | `0.10` | `Ranking`: largest allowed deviation of any monitored metric from the reference (`0.10` = 10 %). A constant offset within this limit is accepted. |
+| `MaxRankingDeviation` | `float` | `0.25` | `Ranking`: largest allowed error of a design-to-design difference, relative to the largest difference between the probe designs (`0.25` = 25 %). |
+| `MeshNoiseRuns` | `int` | `1` | `Ranking`: extra reference runs per design on a 5 % different mesh (`0` off, at most `2`). Measures how much the reference itself scatters; smaller design differences are not used to judge a candidate. Doubles the reference cost. |
+| `Tolerance` | `float` | `0.05` | `Absolute`: max relative deviation vs. finest reference mesh (`0.05` = 5%). |
 | `Use2DPrecalibration` | `bool` | `false` | Enables fast 2D precalibration for 3D projects implementing `IHasRepresentativeSection`. |
 | `AbsoluteTolerances` | `Dictionary<string, float>` | `{}` | Per-metric minimum absolute tolerance overrides (`|Δ| <= Tolerance * |Ref| + Absolute`). |
 | `MaxCells2D` | `long` | `2000000` | Maximum measured/extrapolated cell count allowed in 2D calibration. |
@@ -130,6 +135,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 |---|---|---|---|
 | `Mode` | `string` | `"FinalTopN"` | `"Off"`, `"Final"`, `"FinalTopN"`, or `"EachIteration"`. |
 | `TopN` | `int` | `3` | Number of top candidates verified when `Mode = "FinalTopN"`. |
+| `Reference` | `string` | `"Auto"` | `"Auto"`: verify the best designs with `<Domain>:VerificationFine`. `"Off"` (or no curated preset): refine the optimization mesh by `RefinementSteps`. |
 | `RefinementSteps` | `int` | `1` | Number of $\div \sqrt{2}$ mesh refinement steps relative to the effective factor. |
 | `Tolerance` | `float` | `0.05` | Relative deviation threshold above which a mesh-dependency warning is logged. |
 

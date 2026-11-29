@@ -30,6 +30,8 @@ namespace FluidForge.Core
                     + "Valid values are 'Manual' and 'Auto'.");
             }
 
+            ValidateRankingSettings(config.MeshCalibration);
+
             if (mode.Equals("Auto", StringComparison.OrdinalIgnoreCase))
             {
                 if (simulationReport != null
@@ -38,8 +40,40 @@ namespace FluidForge.Core
                 {
                     throw new InvalidOperationException(
                         $"{OutputConventions.ConfigTag} In Auto mode, the mesh factor is calibrated automatically. Please remove 'MeshRefinementFactor' "
-                        + $"from {originFile} — only MeshCalibration.Tolerance should be specified.");
+                        + $"from {originFile} — only the limits under MeshCalibration should be specified.");
                 }
+            }
+        }
+
+        /// <summary>Validates the settings of the ranking calibration (also for the standalone <c>--calibrate</c>).</summary>
+        public static void ValidateRankingSettings(MeshCalibrationConfig cal)
+        {
+            RequireChoice("Criterion", cal.Criterion, RankingCalibration.CriterionRanking, RankingCalibration.CriterionAbsolute);
+            RequireChoice("Probes", cal.Probes, RankingCalibration.ProbesThreeVariants, RankingCalibration.ProbesBaseOnly);
+            RequirePositive("MaxAbsoluteDeviation", cal.MaxAbsoluteDeviation);
+            RequirePositive("MaxRankingDeviation", cal.MaxRankingDeviation);
+            if (cal.MeshNoiseRuns is < 0 or > 2)
+            {
+                throw new InvalidOperationException(
+                    $"{OutputConventions.ConfigTag} MeshCalibration.MeshNoiseRuns must be 0, 1 or 2, got {cal.MeshNoiseRuns}.");
+            }
+        }
+
+        private static void RequireChoice(string key, string? value, params string[] valid)
+        {
+            if (!valid.Any(v => v.Equals((value ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException(
+                    $"{OutputConventions.ConfigTag} Unknown MeshCalibration.{key} '{value}'. Valid values: {string.Join(", ", valid)}.");
+            }
+        }
+
+        private static void RequirePositive(string key, float value)
+        {
+            if (!float.IsFinite(value) || value <= 0f)
+            {
+                throw new InvalidOperationException(
+                    $"{OutputConventions.ConfigTag} MeshCalibration.{key} must be greater than 0 (a fraction, 0.10 = 10 %), got {value.ToString(CultureInfo.InvariantCulture)}.");
             }
         }
 

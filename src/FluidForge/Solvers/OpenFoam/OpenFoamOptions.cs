@@ -32,8 +32,21 @@ namespace FluidForge.Solvers.OpenFoam
         /// </summary>
         public string TurbulenceModel { get; set; } = "kOmegaSST";
 
-        /// <summary>Inlet turbulence intensity as a fraction (default 0.05 = 5%).</summary>
+        /// <summary>Inlet turbulence intensity as a fraction (default 0.05 = 5%); <c>Internal3D</c> only (duct inflow, length scale <c>0.07 * D_h</c>).</summary>
         public float TurbulenceIntensity { get; set; } = 0.05f;
+
+        /// <summary>
+        /// Freestream turbulence intensity as a fraction for <c>External3D</c> (default 0.002 = 0.2%, typical of towing
+        /// tanks, low-turbulence wind tunnels and free flight). Set it to the turbulence level of the modelled inflow.
+        /// </summary>
+        public float FreestreamTurbulenceIntensity { get; set; } = 0.002f;
+
+        /// <summary>
+        /// Freestream eddy-to-laminar viscosity ratio <c>nu_t/nu</c> for <c>External3D</c> (default 1.0). The internal-flow
+        /// length scale must not be used here: it gives ratios above 10^4 at high Reynolds numbers and contaminates
+        /// skin friction and pressure drag.
+        /// </summary>
+        public float FreestreamViscosityRatio { get; set; } = 1.0f;
 
         /// <summary>Hydraulic diameter in meters (0 = auto-derived from inlet patch area).</summary>
         public float HydraulicDiameter { get; set; } = 0.0f;

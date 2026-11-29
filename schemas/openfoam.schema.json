@@ -91,6 +91,14 @@
       "type": "number",
       "default": 0.05
     },
+    "FreestreamTurbulenceIntensity": {
+      "type": "number",
+      "default": 0.002
+    },
+    "FreestreamViscosityRatio": {
+      "type": "number",
+      "default": 1
+    },
     "HydraulicDiameter": {
       "type": "number",
       "default": 0

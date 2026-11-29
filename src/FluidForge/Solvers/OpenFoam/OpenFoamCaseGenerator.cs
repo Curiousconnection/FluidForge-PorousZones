@@ -167,6 +167,36 @@ namespace FluidForge.Solvers.OpenFoam
             return speed;
         }
 
+        /// <summary>
+        /// Inflow turbulence quantities. <c>Internal3D</c>: intensity plus length scale <c>0.07 * D_h</c>.
+        /// <c>External3D</c>: freestream intensity plus viscosity ratio <c>nu_t/nu</c> (SA: fully turbulent <c>nuTilda = 3 nu</c>).
+        /// </summary>
+        internal static (double K, double Omega, double Epsilon, double NuTilda) ComputeInflowTurbulence(
+            OpenFoamOptions options, bool isExternal, float speed, float inletAreaM2)
+        {
+            const double cMu = 0.09;
+            if (isExternal)
+            {
+                double nu = options.DynamicViscosity / Math.Max(options.Density, 1e-3f);
+                double tu = Math.Clamp(options.FreestreamTurbulenceIntensity, 1e-5, 0.5);
+                double nut = Math.Max(options.FreestreamViscosityRatio, 1e-6) * nu;
+                double k = Math.Max(1.5 * Math.Pow(speed * tu, 2.0), 1e-12);
+                return (k, k / nut, cMu * k * k / nut, 3.0 * nu);
+            }
+
+            double dh = options.HydraulicDiameter > 0f
+                ? options.HydraulicDiameter
+                : (inletAreaM2 > 1e-12f ? Math.Sqrt(4.0 * inletAreaM2 / Math.PI) : Math.Max(options.ReferenceLength, 0.01));
+            double intensity = Math.Clamp(options.TurbulenceIntensity, 0.001, 0.5);
+            double kVal = Math.Max(1.5 * Math.Pow(speed * intensity, 2.0), 1e-8);
+            double lt = Math.Max(0.07 * dh, 1e-5);
+            return (
+                kVal,
+                Math.Sqrt(kVal) / (Math.Pow(cMu, 0.25) * lt),
+                Math.Pow(cMu, 0.75) * Math.Pow(kVal, 1.5) / lt,
+                Math.Sqrt(1.5) * speed * intensity * lt);
+        }
+
         internal static OpenFoamMeshPlan ResolveMeshPlan(
             MeshRequest request,
             OpenFoamOptions options,
@@ -808,16 +838,8 @@ namespace FluidForge.Solvers.OpenFoam
             if (turb.Equals("laminar", StringComparison.OrdinalIgnoreCase))
                 return;
 
-            double dh = options.HydraulicDiameter > 0f
-                ? options.HydraulicDiameter
-                : (inletAreaM2 > 1e-12f ? Math.Sqrt(4.0 * inletAreaM2 / Math.PI) : Math.Max(options.ReferenceLength, 0.01));
-            double intensity = Math.Clamp(options.TurbulenceIntensity, 0.001, 0.5);
-            double kVal = Math.Max(1.5 * Math.Pow(speed * intensity, 2.0), 1e-8);
-            double lt = Math.Max(0.07 * dh, 1e-5);
-            const double cMu = 0.09;
-            double omegaVal = Math.Sqrt(kVal) / (Math.Pow(cMu, 0.25) * lt);
-            double epsilonVal = Math.Pow(cMu, 0.75) * Math.Pow(kVal, 1.5) / lt;
-            double nuTildaVal = Math.Sqrt(1.5) * speed * intensity * lt;
+            (double kVal, double omegaVal, double epsilonVal, double nuTildaVal) =
+                ComputeInflowTurbulence(options, isExternal, speed, inletAreaM2);
 
             if (turb.Equals("SpalartAllmaras", StringComparison.OrdinalIgnoreCase))
             {

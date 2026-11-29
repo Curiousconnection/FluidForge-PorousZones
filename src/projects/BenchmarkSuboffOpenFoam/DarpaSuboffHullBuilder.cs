@@ -23,7 +23,7 @@ namespace FluidForge.Projects.BenchmarkSuboffOpenFoam
         public const double FeetToMm = 304.8;
 
         public const float DefaultModelScaleFactor = 0.1f;
-        public const float DefaultReferenceCt = 0.00314f;
+        public const float DefaultReferenceCt = 0.00315f;
         public const int DefaultAxialStations = 240;
         public const int DefaultCircumferentialSegments = 96;
 

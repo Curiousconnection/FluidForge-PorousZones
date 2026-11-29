@@ -42,6 +42,10 @@
       "type": "number",
       "default": 0
     },
+    "CellsPerSmallestPort": {
+      "type": "number",
+      "default": 0
+    },
     "CustomDictionaryOverrides": {
       "type": "object",
       "additionalProperties": {

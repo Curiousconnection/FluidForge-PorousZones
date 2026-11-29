@@ -120,7 +120,9 @@ namespace FluidForge.Solvers.OpenFoam
                 : ResolveNominalInletArea(request.Geometry, inletName, patchAreaM2, scaleToMeters);
             float inletAreaM2 = nominalInletAreaM2 > 0f ? nominalInletAreaM2 : patchAreaM2;
             float referenceAreaM2 = ResolveReferenceAreaM2(options, record, minBounds, maxBounds, symAxis);
-            OpenFoamMeshPlan meshPlan = ResolveMeshPlan(request, options, isExternal, minBounds, maxBounds, inletAreaM2);
+            OpenFoamMeshPlan meshPlan = ResolveMeshPlan(
+                request, options, isExternal, minBounds, maxBounds, inletAreaM2,
+                isExternal ? 0f : ResolveSmallestPortArea(request.Geometry, inletName, outletPatchNames, scaledPatches, scaleToMeters));
             if (meshPlan.EffectiveTargetYPlus > 0f)
             {
                 SimulationLog.Warning(
@@ -210,7 +212,8 @@ namespace FluidForge.Solvers.OpenFoam
             bool isExternal,
             Vector3 minBounds,
             Vector3 maxBounds,
-            float inletAreaM2)
+            float inletAreaM2,
+            float smallestPortAreaM2 = 0f)
         {
             float rf = MathF.Max(request.RefinementFactor, 0.05f);
             Vector3 size = maxBounds - minBounds;
@@ -240,7 +243,10 @@ namespace FluidForge.Solvers.OpenFoam
             else if (!isExternal)
             {
                 float nCells = options.CellsPerCharacteristicLength > 0f ? options.CellsPerCharacteristicLength : 20f;
-                targetSurfM = MathF.Max((dh / nCells) * rf, 1e-5f);
+                float surfaceCellM = dh / nCells;
+                if (options.CellsPerSmallestPort > 0f && smallestPortAreaM2 > 1e-12f)
+                    surfaceCellM = MathF.Min(surfaceCellM, MathF.Sqrt(4f * smallestPortAreaM2 / MathF.PI) / options.CellsPerSmallestPort);
+                targetSurfM = MathF.Max(surfaceCellM * rf, 1e-5f);
                 levelMin = Math.Max(0, options.SurfaceRefinementLevelMin);
                 levelMax = Math.Max(levelMin, options.SurfaceRefinementLevelMax);
                 baseCellM = MathF.Max(MathF.Min(targetSurfM * MathF.Pow(2f, levelMax), dh / 5.0f), 1e-5f);
@@ -651,6 +657,28 @@ namespace FluidForge.Solvers.OpenFoam
             }
 
             return 0f;
+        }
+
+        /// <summary>
+        /// Smallest nominal area (m²) of inlet and outlets; the meshed patch area replaces a missing or implausible nominal value.
+        /// Basis of <see cref="OpenFoamOptions.CellsPerSmallestPort"/>.
+        /// </summary>
+        private static float ResolveSmallestPortArea(
+            GeometryResult? geometry,
+            string inletName,
+            IEnumerable<string> outletPatchNames,
+            IReadOnlyDictionary<string, IReadOnlyList<StlTriangle>> patches,
+            float scaleToMeters)
+        {
+            float smallest = float.PositiveInfinity;
+            foreach (string port in outletPatchNames.Prepend(inletName))
+            {
+                float patch = ComputePatchArea(patches, port);
+                float nominal = ResolveNominalInletArea(geometry, port, patch, scaleToMeters);
+                float area = nominal > 0f ? nominal : patch;
+                if (area > 1e-12f) smallest = MathF.Min(smallest, area);
+            }
+            return float.IsFinite(smallest) ? smallest : 0f;
         }
 
         private static float ComputePatchArea(IReadOnlyDictionary<string, IReadOnlyList<StlTriangle>> patches, string patchName)

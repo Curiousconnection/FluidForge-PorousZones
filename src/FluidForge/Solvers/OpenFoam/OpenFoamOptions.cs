@@ -135,6 +135,13 @@ namespace FluidForge.Solvers.OpenFoam
         /// </summary>
         public float CellsPerCharacteristicLength { get; set; } = 0.0f;
 
+        /// <summary>
+        /// Internal3D with automatic sizing: at least this many surface cells across the smallest port (inlet or outlet),
+        /// so the mesh of a branched part follows its smallest channel instead of only the inlet. The finer of this and
+        /// <see cref="CellsPerCharacteristicLength"/> applies; 0 = off.
+        /// </summary>
+        public float CellsPerSmallestPort { get; set; } = 0.0f;
+
         /// <summary>Minimum surface refinement level in <c>snappyHexMesh</c>.</summary>
         public int SurfaceRefinementLevelMin { get; set; } = 1;
 

@@ -73,6 +73,15 @@ namespace FluidForge.Cli
         }
 
         /// <summary>
+        /// Dimension of the calibrated project. Must not load <c>su2.json</c>: the y+ limit and the monitored metrics come
+        /// from the last loaded solver options, so an OpenFOAM project would be judged by the SU2 defaults.
+        /// </summary>
+        public static int ResolveCalibrationDimensions(ProjectContext context)
+        {
+            return ResolveMeshDimensions(context);
+        }
+
+        /// <summary>
         /// Resolves the 2D mesher options for 2D precalibration:
         /// loads <c>solvers/gmsh2d.json</c> if present; otherwise copies compatible defaults
         /// from already loaded <see cref="GmshMesherOptions"/>.
@@ -163,8 +172,8 @@ namespace FluidForge.Cli
                     durationProvider3D: () => controller3D.LastCallDurationSeconds);
             }
 
-            // Dimension from the project's su2.json: 2D projects (e.g., Naca2D) scale cell counts with factor^2.
-            int dimensions = context.LoadSolverOptions<Su2SolverOptions>("su2").Dimensions == 2 ? 2 : 3;
+            // 2D projects (e.g., Naca2D) scale cell counts with factor^2.
+            int dimensions = ResolveCalibrationDimensions(context);
             return MeshCalibration.Run(
                 context,
                 simulationContext,

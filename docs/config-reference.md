@@ -239,6 +239,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `BoundaryLayerSizeMax` | `float` | `120.0` | Maximum farfield cell size (mm). |
 | `BoundaryLayerDistMin` | `float` | `3.0` | Distance from wall up to which `BoundaryLayerSizeMin` applies (mm). |
 | `BoundaryLayerDistMax` | `float` | `40.0` | Distance beyond which `BoundaryLayerSizeMax` applies (mm). |
+| `VolumeGrowthRate` | `float` | `0.0` | Growth of the volume cell size per unit wall distance outside the boundary layer; `0` = legacy (grow to `BoundaryLayerSizeMax` within `BoundaryLayerDistMax`), `0.15` typical. |
 | `WakeRefinement` | `bool` | `true` | Enables downstream wake refinement box. |
 | `WakeLengthFactor` | `float` | `2.0` | Wake box length behind model as multiple of `lenX`. |
 | `WakeWidthFactor` | `float` | `0.5` | Wake box half-width padding as multiple of `lenY` / `lenZ`. |

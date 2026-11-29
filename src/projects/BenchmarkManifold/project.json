@@ -1,0 +1,8 @@
+{
+  // BenchmarkManifold -- InletLengthDiameters 4.5 = experiment (confuser outlet), 35 = nearly developed profile
+  "$schema": "../../../schemas/project.schema.json",
+  "BaseParameters": { "RadiusScale": 1.0 },
+  "ParameterBounds": { "RadiusScale": { "Min": 0.95, "Max": 1.05 } },
+  "OptimizationTargets": { "InletLengthDiameters": 4.5 },
+  "DimensionalParameters": []
+}

@@ -1,0 +1,13 @@
+{
+  // BenchmarkManifold -- air 24 degC, 101 kPa; InletVelocity 30.37 m/s = Re 39,200 (20.14 = 26,000, 10.23 = 13,200), header 20 mm
+  "$schema": "../../../../schemas/openfoam.schema.json",
+  "Density": 1.184,
+  "DynamicViscosity": 0.00001835,
+  "InletCondition": "Velocity",
+  "InletVelocity": 30.37,
+  "ExportVtk": true,
+  "ResultMetrics": {
+    "PressureDrop": "PressureDrop",
+    "FlowImbalance": "FlowImbalance"
+  }
+}

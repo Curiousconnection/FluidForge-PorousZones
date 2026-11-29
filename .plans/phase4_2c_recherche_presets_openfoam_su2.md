@@ -107,11 +107,11 @@ Die „Literatur"-Einstellungen (`lit`) brachten nur +0,2…+0,5 Punkte, `displa
 | # | Änderung | Commit | Status |
 | :--- | :--- | :--- | :--- |
 | E1 | `omegaWallFunction blending binomial` statt `tanh` | `d7c10b0` | umgesetzt |
-| E2 | y⁺ 30 (fein), 50 (Fast/Standard) für OpenFOAM-Presets | Commit folgt | Pipeline bestanden (§8) |
-| E3 | Wiederholung mit dickeren Layern bei zu geringer Deckung (Gate unverändert) | Commit folgt | umgesetzt, Unit-Test; im Pipeline-Lauf bisher nicht ausgelöst |
-| E4 | Oberfläche bei `Internal3D:VerificationFine` voll auf 32 Zellen/D_h (bisher praktisch 16: ca. 0,4 % zu kleiner Querschnitt ≈ 1 % in λ) | Commit folgt | Pipeline bestanden (§8) |
+| E2 | y⁺ 30 (fein), 50 (Fast/Standard) für OpenFOAM-Presets | `017d1de` | Pipeline bestanden (§8) |
+| E3 | Wiederholung mit dickeren Layern bei zu geringer Deckung (Gate unverändert) | `c87bbf9` | umgesetzt, Unit-Test; im Pipeline-Lauf bisher nicht ausgelöst |
+| E4 | Oberfläche bei `Internal3D:VerificationFine` voll auf 32 Zellen/D_h (bisher praktisch 16: ca. 0,4 % zu kleiner Querschnitt ≈ 1 % in λ) | `017d1de` | Pipeline bestanden (§8) |
 | E5 | Volumenstrom = U × Nennfläche des Ports | `8f9e841` | umgesetzt |
-| E6 | neuer B2: gerades Rohr (`BenchmarkPipeFriction`) | Commit folgt | Pipeline bestanden (§8) |
+| E6 | neuer B2: gerades Rohr (`BenchmarkPipeFriction`) | `296d12a` | Pipeline bestanden (§8) |
 | E7 | Mesh-Gate (Streckung) bleibt unverändert | – | Vorschlag; Nutzerentscheid offen, mit y⁺ 30 aber nicht mehr nötig |
 
 **Verworfen (mit Grund):** y⁺ 0,5 als Ziel (zu ungenau, reißt die Streckungsgrenze), y⁺ 0,1 als Standard (auf verzweigter Geometrie nicht vernetzbar), SA und k-ε (im Rohr schlechter), cfMesh (Gate Nicht-Orthogonalität, Größensprünge).

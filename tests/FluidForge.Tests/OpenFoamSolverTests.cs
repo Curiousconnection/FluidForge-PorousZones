@@ -593,6 +593,40 @@ wall 3075     2        1.98     0.00111   97.3
             Assert.Contains(executedCommands, c => c.Contains("foamToVTK"));
         }
 
+        [Theory]
+        [InlineData(71.6f, 64.0f, true)]   // one bad cell by chance: the second mesh passes the unchanged gate
+        [InlineData(71.6f, 70.0f, false)]  // still above 65 degrees after all retries -> the variant fails as before
+        public void Mesher_Retries_With_A_Slightly_Different_Mesh_When_The_Quality_Gate_Fails(float first, float later, bool passes)
+        {
+            string workDir = Sub($"quality_work_{later}");
+            Directory.CreateDirectory(workDir);
+            GeometryResult geo = WriteMultiPatchPipeGeometry(Sub($"quality_geom_{later}"));
+            int checks = 0;
+            var runnerMock = new Mock<IOpenFoamCommandRunner>();
+            runnerMock.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<OpenFoamOptions>(), It.IsAny<int>()))
+                .Returns((string _, string cmd, OpenFoamOptions _, int _) =>
+                {
+                    if (!cmd.StartsWith("checkMesh", StringComparison.Ordinal))
+                        return new OpenFoamCommandResult(0, "wall 1200 5.0 0.001 100.0\n", "");
+                    float angle = checks++ == 0 ? first : later;
+                    return new OpenFoamCommandResult(0,
+                        $"cells: 15000\nMesh non-orthogonality Max: {angle.ToString(System.Globalization.CultureInfo.InvariantCulture)} average: 5\nMesh OK.\n", "");
+                });
+            var mesher = new OpenFoamSnappyMesher(new OpenFoamOptions { FallbackToCfMesh = false }, runnerMock.Object);
+            var request = new MeshRequest(geo.StlPath, 1, 1, new SimulationConfig { MpiCores = 1 }, 1.0f, workDir, Geometry: geo);
+
+            if (passes)
+            {
+                mesher.GenerateMesh(request);
+                Assert.Equal(2, checks);
+            }
+            else
+            {
+                Assert.Throws<MeshGenerationException>(() => mesher.GenerateMesh(request));
+                Assert.Equal(1 + OpenFoamSnappyMesher.QualityRetryFactors.Length, checks);
+            }
+        }
+
         [Fact]
         public void Mesher_Removes_Results_Of_An_Earlier_Run_In_The_Same_Case_Directory()
         {

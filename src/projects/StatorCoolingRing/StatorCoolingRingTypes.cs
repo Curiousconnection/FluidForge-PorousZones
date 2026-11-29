@@ -688,7 +688,8 @@ namespace FluidForge.Projects.StatorCoolingRing
         KV.VascularProblemSpec? KernelProblem = null,
         KV.VascularQualityReport? KernelQuality = null,
         float PredictedPressureDropPa = 0f,
-        float PredictedFlowImbalanceCv = 0f);
+        float PredictedFlowImbalanceCv = 0f,
+        KV.VascularChannelReynolds ChannelReynolds = default);
 
     /// <summary>
     /// Single source of truth for every vascular flow-quality gate limit (v4.2, principle 2 "one checker, one truth").

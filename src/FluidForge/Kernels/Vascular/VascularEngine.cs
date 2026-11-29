@@ -30,7 +30,9 @@ namespace FluidForge.Kernels.Vascular
             VascularQualityReport quality = VascularQualityEvaluator.Evaluate(optimized, problem);
             VascularHydraulicResult hyd = VascularHydraulics1D.Evaluate(optimized, problem, fluid);
 
-            return new VascularNetwork(optimized, quality, hyd.TotalPressureDropPa, hyd.FlowImbalanceCv);
+            return new VascularNetwork(
+                optimized, quality, hyd.TotalPressureDropPa, hyd.FlowImbalanceCv,
+                VascularChannelReynolds.From(hyd, fluid ?? VascularFluidProperties.WaterDefault));
         }
     }
 }

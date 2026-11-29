@@ -14,6 +14,7 @@ using Xunit;
 
 namespace FluidForge.Tests
 {
+    [Collection(ProcessWideStateCollection.Name)]
     public sealed class OpenFoamSolverTests : TempDirectoryTest
     {
         private static IReadOnlyList<StlTriangle> CreateUnitBoxTriangles(Vector3 min, Vector3 max)
@@ -568,8 +569,28 @@ wall 3075     2        1.98     0.00111   97.3
             var mesher = new OpenFoamSnappyMesher(options, runnerMock.Object);
             var solver = new OpenFoamSimpleSolver(options, runnerMock.Object);
 
-            string caseDir = mesher.GenerateMesh(new MeshRequest(geo.StlPath, 1, 1, simConfig, 1.0f, workDir, Geometry: geo));
+            geo.AddMetric(ChannelReynoldsMetrics.MinKey, 0.1f);
+            geo.AddMetric(ChannelReynoldsMetrics.MaxKey, 0.2f);
+            geo.AddMetric(ChannelReynoldsMetrics.FlowParameterKey, 1f);
+            TextWriter originalOut = Console.Out;
+            var log = new StringWriter();
+            string caseDir;
+            try
+            {
+                Console.SetOut(log);
+                caseDir = mesher.GenerateMesh(new MeshRequest(geo.StlPath, 1, 1, simConfig, 1.0f, workDir, Geometry: geo));
+            }
+            finally
+            {
+                Console.SetOut(originalOut);
+            }
             Assert.True(File.Exists(Path.Combine(caseDir, "case.foam")));
+            Assert.Contains("Channel Reynolds numbers (1D)", log.ToString());
+            Assert.Contains("another fluid or flow rate", log.ToString());
+            float flowParameter = mesher.LastMeshMetrics[ChannelReynoldsMetrics.FlowParameterKey];
+            Assert.Equal(1000f * 1.0f * 0.0004f / options.DynamicViscosity, flowParameter, 1.0f);
+            Assert.Equal(0.1f * flowParameter, mesher.LastMeshMetrics[ChannelReynoldsMetrics.MinKey], 0.1f);
+            Assert.Equal(0.2f * flowParameter, mesher.LastMeshMetrics[ChannelReynoldsMetrics.MaxKey], 0.1f);
             Assert.Equal(42000f, mesher.LastMeshMetrics["MeshCells"]);
             Assert.Equal(95f, mesher.LastMeshMetrics["BoundaryLayerCoveragePct"]);
 

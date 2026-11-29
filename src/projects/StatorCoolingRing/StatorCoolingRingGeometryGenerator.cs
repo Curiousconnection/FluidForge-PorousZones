@@ -164,6 +164,7 @@ namespace FluidForge.Projects.StatorCoolingRing
             result.AddMetric("PredictedFlowImbalanceCv", packaging.PredictedFlowImbalanceCv, MetricScaling.None);
             result.AddMetric("PrintableSolidVolume", printableSolidVolume, MetricScaling.Volume);
             result.AddMetric("ReasonCode", VascularReasonCodes.ToNumeric(packaging.IsFeasible ? "" : build.WorstGate), MetricScaling.None);
+            result.AddChannelReynolds(network.ChannelReynolds);
             return result;
         }
 

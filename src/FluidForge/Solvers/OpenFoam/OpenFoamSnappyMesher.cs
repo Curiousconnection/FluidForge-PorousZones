@@ -46,6 +46,7 @@ namespace FluidForge.Solvers.OpenFoam
             CleanPreviousMeshArtifacts(caseDir);
 
             OpenFoamCaseInfo caseInfo = OpenFoamCaseGenerator.Generate(caseDir, request, _options);
+            ReportChannelReynolds(request, caseInfo);
 
             if (!_versionReported)
             {
@@ -314,6 +315,24 @@ namespace FluidForge.Solvers.OpenFoam
                 _lastMetrics[HydraulicDiameterKey] = meshPlan.CharacteristicLengthM;
 
             _lastMetrics[ModelRecord.MeshFallbackKey] = usedFallback ? 1f : 0f;
+        }
+
+        /// <summary>
+        /// Logs the per-channel Reynolds range of the 1D network calculation for the fluid and flow rate of this case, warns when
+        /// turbulence model or wall treatment do not fit, and publishes the converted values for the results table.
+        /// </summary>
+        private void ReportChannelReynolds(MeshRequest request, OpenFoamCaseInfo caseInfo)
+        {
+            float volumeFlow = OpenFoamCaseGenerator.ResolveEffectiveSpeed(_options, caseInfo.InletAreaM2) * caseInfo.InletAreaM2;
+            if (ChannelReynoldsAdvisor.Resolve(request.Geometry?.Metrics, _options, volumeFlow) is not { } range) return;
+
+            _lastMetrics[ChannelReynoldsMetrics.MinKey] = range.Min;
+            _lastMetrics[ChannelReynoldsMetrics.MaxKey] = range.Max;
+            _lastMetrics[ChannelReynoldsMetrics.FlowParameterKey] = range.FlowParameterM;
+            SimulationLog.Detail(string.Create(
+                CultureInfo.InvariantCulture, $"Channel Reynolds numbers (1D): {range.Min:0} (smallest) to {range.Max:0} (largest)"));
+            foreach (string warning in ChannelReynoldsAdvisor.Check(range, _options))
+                SimulationLog.Warning(warning);
         }
 
         /// <summary>Record key (meters) under which the mesher publishes the hydraulic diameter of internal flows.</summary>

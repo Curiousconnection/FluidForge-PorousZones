@@ -377,3 +377,15 @@ C_D,p-Überschuss gegen 2D: 36 → 9·10⁻⁵, Rest am Heck (x/L 0,88–0,96). 
 **Fehler/Learnings:** Voxel-Einlasspatches liegen 3,3 % unter der Kreisfläche → alle `Internal3D`-Geschwindigkeitseinlässe liefern zu wenig Volumenstrom (offen). · `postProcess` auf unfertigen Läufen liefert t = 0. · Auf gemeinsam genutzten Servern nur eigene PIDs über `/proc/PID/cwd` beenden, kein breites `pkill`.
 
 **Offen:** (a) C auswerten: Wachstum 1,2/Abdeckung 1,5 ins Preset ja/nein; (b) konvergierter B3b-Lauf mit finalem Preset; (c) B2-Akzeptanz; (d) 3D-Versuch einstelliges y⁺ ja/nein; (e) `TargetYPlus`-Regel; (f) Patch-Flächen-Korrektur; (g) Solver-Sollwert 0,00314 → 0,00315; (h) Kalibrierung, siehe [`phase4_2b_kalibrierung_am_preset.md`](phase4_2b_kalibrierung_am_preset.md); (i) `results/`-Abruf von B3a/B3b/B2 und Berichte B2/B3 in `docs/report/01_physik_benchmarks`.
+
+### 10.11 Korrekturen und neuer Stand (29.11.2026, nach Literaturrecherche)
+
+Details und Quellen: [`phase4_2c_recherche_presets_openfoam_su2.md`](phase4_2c_recherche_presets_openfoam_su2.md).
+
+- **§10.9/§10.10 korrigiert:** Der SST-Grenzwert 0,00303 war nicht y⁺-konvergent, richtig ist ≈ 0,0031 (2D-SU2 und 2D-OpenFOAM: SU2 0,003099/0,003122, OpenFOAM 0,003100/0,003129 bei y⁺ 0,1/0,02). Das tanh-Blending (`faa8819`) war falsch begründet und ist zurückgenommen (`d7c10b0`).
+- **B2 neu:** gerades Rohr `BenchmarkPipeFriction`, λ = 0,01838, +1,5 % zur Superpipe (40 D/60 D, Pipeline). Der Rohrbogen bleibt nur Beispielprojekt.
+- **B3a:** C_T = 0,003190, +1,3 % zum Versuch, 100 % Layer (Pipeline).
+- **B3b:** Lauf C konvergiert, C_T = 0,003102, −1,5 %; Lauf E (y⁺ 0,2) lief an, war aber zunächst wegen verschmolzener Gmsh-Knoten abgebrochen (`6676ce3` behebt das), E3 rechnet.
+- **Mesh-Gate unverändert.** Ein y⁺ ≲ 0,5 würde die Streckungsgrenze (1000) reißen; nur für glatte Körper sinnvoll, Nutzerentscheid offen.
+- **Offen:** E3 auswerten; Kalibrierungsplan ([`phase4_2b`](phase4_2b_kalibrierung_am_preset.md)) mit den neuen y⁺-Zielen abgleichen (Standard 50, fein 30); Bericht und Abbildungen auf die vier Benchmarks umstellen (NACA, Rohr, 2 × SUBOFF); SU2-Sollwert 0,00314 → 0,00315.
+

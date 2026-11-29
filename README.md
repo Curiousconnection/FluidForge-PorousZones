@@ -20,7 +20,7 @@ And you immediately get the printable `.stl` model right along with it!
 
 The optimization algorithms and the physics solvers are modular and interchangeable, while the underlying principle stays the same. Right now, you can choose between **Bayesian Optimization** (`Bayes`, default) and an **Inverse-Distance-Weighting baseline** (`IdwBaseline`; the older evolutionary optimizer was retired after falling behind in benchmarks). `Bayes` learns a surrogate model from previous evaluations. You can calibrate your complexity level along the classic trade-off: **Speed vs. Accuracy**. Running at lower accuracy saves expensive CFD compute time while still evaluating every candidate with real physics and validating the best results at the end. I try to keep the core framework as problem-independent as possible; up to now, 2D and 3D fluid simulations in a virtual wind/water tunnel are implemented.
 
-For all the technical details, check out the guides and `.md` files linked below. They cover everything you need to know about configuration and settings. (And hallelujah, there are a lot of them by now — I even lost track myself in a few places, which is why we now have physics presets like `External3D:StandardRans` so you can get started with just a handful of settings and only touch the deep knobs when you want to.)
+For all the technical details, check out the guides and `.md` files linked below. They cover everything you need to know about configuration and settings. (And hallelujah, there are a lot of them by now — I even lost track myself in a few places, which is why we now have physics presets like `External3D:Turbulent:StandardRans` so you can get started with just a handful of settings and only touch the deep knobs when you want to.)
 
 For my work so far, I have used **SU2**, **Gmsh**, and **OpenFOAM** (`Internal3D` / `PipeBend90`) for meshing and CFD simulation. The 3D geometry kernel is **PicoGK** (paired with **`LEAP71_ShapeKernel`** for implicit pipes and ducts), the 2D kernel is **`Planar2D`**, and optimization supports both native C# (`Bayes`, `IdwBaseline`) and hybrid Python backends (**`BoTorch`** / **`pymoo`**)!
 
@@ -49,7 +49,7 @@ Every project lives in its own folder under `src/projects/<Name>/` with clean JS
    - Parameters & bounds (`project.json`, Single Source of Truth)
    - Geometry (`<Name>GeometryGenerator.cs`)
    - Objective function (`<Name>FitnessCalculator.cs`, framework maximizes `Fitness`)
-   - Preset & overrides (`simulation.json`, e.g. `"Preset": "External3D:StandardRans"`)
+   - Preset & overrides (`simulation.json`, e.g. `"Preset": "External3D:Turbulent:StandardRans"`)
 3. **Verify configuration & run unit tests locally (no CFD solvers needed):**
    ```powershell
    dotnet build FluidForge.sln
@@ -68,7 +68,9 @@ Every project lives in its own folder under `src/projects/<Name>/` with clean JS
 
 ## Physics & Workflow Presets
 
-Instead of tuning dozens of solver and meshing knobs manually, `simulation.json` can select a curated Layer 1.5 preset (`Domain:Accuracy`):
+Instead of tuning dozens of solver and meshing knobs manually, `simulation.json` can select a curated Layer 1.5 preset (`Domain:FlowRegime:Accuracy`, e.g. `External3D:Turbulent:StandardRans`; all current presets are `Turbulent`, steady, incompressible and isothermal):
+
+> **The presets are still experimental.** Only the highest level (`VerificationFine`) was checked for plausibility against literature. What each preset is valid for: [validity table](docs/physics-presets.md#21-validity).
 
 | Domain \ Accuracy | `FastConcept` | `StandardRans` | `VerificationFine` |
 |---|---|---|---|
@@ -76,7 +78,7 @@ Instead of tuning dozens of solver and meshing knobs manually, `simulation.json`
 | `External3D` | 3D manual 1.5x mesh, prism $y^+ \approx 2.0$, fast budget | 3D auto-calibrated (5%), prism $y^+ \approx 1.5$, Top-3 verify | 3D manual 0.8x mesh, prism $y^+ \approx 1.0$, DetailBox on (OpenFOAM: wall functions, $y^+ \approx 30$) |
 | `Internal3D` | OpenFOAM auto-sized ($D_h$, 10 cells/$D_h$), auto layers, $y^+ \approx 50$, 500 iters | OpenFOAM auto-calibrated (5%, 20 cells/$D_h$), auto layers, $y^+ \approx 50$ | OpenFOAM 32 cells/$D_h$, auto layers, $y^+ \approx 30$, 2nd-order turb., 2k iters |
 
-> **Literature agreement of `VerificationFine` (2026-11):** NACA 0012 $C_D$ +1.8 % (0°) / +2.8 % (10°), straight pipe friction +1.5 %, DARPA SUBOFF drag +1.3 % (OpenFOAM) / -1.5 % (SU2). Higher accuracy on smooth bodies is possible with wall-resolved OpenFOAM layers, see [Wall-resolved option](docs/physics-presets.md#22-wall-resolved-openfoam-layers-expert-option-not-a-preset).
+> **Literature agreement of `VerificationFine` (2026-11):** NACA 0012 $C_D$ +1.0 % (0°) / +2.1 % (10°), straight pipe friction +1.5 %, DARPA SUBOFF drag +1.3 % (OpenFOAM) / -1.5 % (SU2). Higher accuracy on smooth bodies is possible with wall-resolved OpenFOAM layers, see [Wall-resolved option](docs/physics-presets.md#23-wall-resolved-openfoam-layers-expert-option-not-a-preset).
 
 > **3D Cell-Count Safeguards (`MaxCells3D` / `MaxGlobalCells` / `MaxLocalCells`):**
 > To protect against out-of-memory (RAM overflow) crashes and multi-hour miscalculations from accidentally over-refined 3D meshes, FluidForge enforces default cell caps of `MeshCalibration.MaxCells3D = 15_000_000`, `OpenFoam.MaxGlobalCells = 15_000_000`, and `OpenFoam.MaxLocalCells = 4_000_000` (in serial runs with `MpiCores == 1`, `maxLocalCells` automatically scales up to `MaxGlobalCells`).
@@ -87,7 +89,7 @@ Instead of tuning dozens of solver and meshing knobs manually, `simulation.json`
 Inspect presets and effective values anytime via CLI:
 ```powershell
 dotnet run --project src\FluidForge -- --dump-preset
-dotnet run --project src\FluidForge -- --dump-preset External3D:StandardRans
+dotnet run --project src\FluidForge -- --dump-preset External3D:Turbulent:StandardRans
 ```
 
 ## Documentation (`docs/` & Guides)

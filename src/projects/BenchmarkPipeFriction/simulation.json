@@ -1,6 +1,6 @@
 {
   "$schema": "../../../schemas/simulation.schema.json",
-  "Preset": "Internal3D:VerificationFine",
+  "Preset": "Internal3D:Turbulent:VerificationFine",
   "MaxIterations": 1,
   "VariantsPerIteration": 1,
   "UseRubberBandScaler": false,

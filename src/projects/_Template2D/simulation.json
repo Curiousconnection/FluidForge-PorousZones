@@ -1,7 +1,7 @@
 {
   // MyProject2D -- Framework Settings. Presets & overrides: docs/physics-presets.md | All keys: docs/config-reference.md
   "$schema": "../../../schemas/simulation.schema.json",
-  "Preset": "External2D:StandardRans",
+  "Preset": "External2D:Turbulent:StandardRans",
   "MaxIterations": 5,
   "VariantsPerIteration": 5,
   "MpiCores": 12,

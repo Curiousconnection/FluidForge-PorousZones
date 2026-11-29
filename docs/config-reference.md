@@ -14,7 +14,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 ### Preset & Tool Paths
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `Preset` | `string` | `""` | Curated Layer 1.5 preset (e.g. `"External3D:StandardRans"`, `"External2D:StandardRans"`, or `"Custom"` / `""` for none). |
+| `Preset` | `string` | `""` | Curated Layer 1.5 preset (e.g. `"External3D:Turbulent:StandardRans"`, `"External2D:Turbulent:StandardRans"`, or `"Custom"` / `""` for none). The former two-part names (`"External3D:StandardRans"`) still work as aliases. |
 | `MpiRunPath` | `string` | `"mpirun"` | MPI launcher path or executable name (on server, bare `mpirun`/`mpiexec` auto-prefers MPICH). |
 | `Su2Path` | `string` | `"SU2_CFD"` | SU2 solver executable path or name. |
 | `GmshPath` | `string` | `"gmsh"` | Gmsh mesher executable path or name. |
@@ -119,7 +119,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `Mode` | `string` | `"Auto"` | `"Auto"` (calibrate at run start) or `"Manual"` (use `MeshRefinementFactor`). |
-| `Criterion` | `string` | `"Ranking"` | `"Ranking"`: cheapest mesh that reproduces the differences between designs predicted by `<Domain>:VerificationFine`. `"Absolute"`: grid convergence of the base design against the finest level (`Tolerance`); also used without a curated preset and with `Use2DPrecalibration`. |
+| `Criterion` | `string` | `"Ranking"` | `"Ranking"`: cheapest mesh that reproduces the differences between designs predicted by `<Domain>:<Flow>:VerificationFine`. `"Absolute"`: grid convergence of the base design against the finest level (`Tolerance`); also used without a curated preset and with `Use2DPrecalibration`. |
 | `Probes` | `string` | `"ThreeVariants"` | `"ThreeVariants"`: base design plus two designs inside `ParameterBounds`, so the ranking is checked. `"BaseOnly"`: base design only (a third of the cost, no ranking check; useful for expensive SU2 3D cases). |
 | `MaxAbsoluteDeviation` | `float` | `0.10` | `Ranking`: largest allowed deviation of any monitored metric from the reference (`0.10` = 10 %). A constant offset within this limit is accepted. |
 | `MaxRankingDeviation` | `float` | `0.25` | `Ranking`: largest allowed error of a design-to-design difference, relative to the largest difference between the probe designs (`0.25` = 25 %). |
@@ -135,7 +135,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 |---|---|---|---|
 | `Mode` | `string` | `"FinalTopN"` | `"Off"`, `"Final"`, `"FinalTopN"`, or `"EachIteration"`. |
 | `TopN` | `int` | `3` | Number of top candidates verified when `Mode = "FinalTopN"`. |
-| `Reference` | `string` | `"Auto"` | `"Auto"`: verify the best designs with `<Domain>:VerificationFine`. `"Off"` (or no curated preset): refine the optimization mesh by `RefinementSteps`. |
+| `Reference` | `string` | `"Auto"` | `"Auto"`: verify the best designs with `<Domain>:<Flow>:VerificationFine`. `"Off"` (or no curated preset): refine the optimization mesh by `RefinementSteps`. |
 | `RefinementSteps` | `int` | `1` | Number of $\div \sqrt{2}$ mesh refinement steps relative to the effective factor. |
 | `Tolerance` | `float` | `0.05` | Relative deviation threshold above which a mesh-dependency warning is logged. |
 
@@ -187,10 +187,10 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `DriftWindowIterations` | `int` | `1000` | Long window (iterations) for the linear-slope drift check on `history.csv`; slow smooth drift that passes the short Cauchy-sized window is judged as not converged (`0` disables; shorter histories use the short-window check only). |
 | `DriftSlopeRtolPer1000` | `float` | `2e-4` | Allowed linear drift per 1000 iterations relative to the long-window mean (`rtol * \|mean\| + atol`, `atol` from `MetricTolerance`). Only statistically significant slopes count, so limit cycles are not flagged. |
 | `PlateauConsecutiveWindows` | `int` | `3` | Consecutive half-overlapping `DriftWindowIterations` windows that must be stationary for `Su2PlateauDetector.ShouldStopOnPlateau` (plateau stop and the "already on a plateau" log line for runs that reached `ITER`). |
-| `PlateauChunkIterations` | `int` | `0` | Plateau stop for steady runs: `0` = off (one SU2 block up to `Su2MaxIterations`). A positive value runs SU2 in blocks of this many iterations (continued via `RESTART_SOL`, never shorter than `CauchyElements + 100`), judges the stitched history after each full block, and ends the run once all `ResultMetrics` are stationary; a Cauchy stop inside a block still ends the run as usual. Plateau-stop blocks do not count against `MaxConvergenceRestarts`. Ignored for time-accurate and control runs. Enabled (`1000`) by the `External2D:VerificationFine` and `External3D:VerificationFine` presets. |
+| `PlateauChunkIterations` | `int` | `0` | Plateau stop for steady runs: `0` = off (one SU2 block up to `Su2MaxIterations`). A positive value runs SU2 in blocks of this many iterations (continued via `RESTART_SOL`, never shorter than `CauchyElements + 100`), judges the stitched history after each full block, and ends the run once all `ResultMetrics` are stationary; a Cauchy stop inside a block still ends the run as usual. Plateau-stop blocks do not count against `MaxConvergenceRestarts`. Ignored for time-accurate and control runs. Enabled (`1000`) by the `External2D:Turbulent:VerificationFine` and `External3D:Turbulent:VerificationFine` presets. |
 | `ResultAveraging` | `string` | `"TailMean"` | Metric aggregation over `history.csv`: `"TailMean"`, `"Last"`, or `"CauchyWindowMean"`. |
 | `SlopeLimiterFlow` | `string` | `"VENKATAKRISHNAN"` | Convective flow slope limiter (`SLOPE_LIMITER_FLOW`): `"VENKATAKRISHNAN"`, `"NONE"`, `"VENKATAKRISHNAN_WANG"`, `"BARTH_JESPERSEN"`, or `"VAN_ALBADA_EDGE"`. `VENKAT_LIMITER_COEFF` is emitted only for Venkatakrishnan limiters. |
-| `VenkatLimiterCoeff` | `float` | `0.05` | Venkatakrishnan limiter coefficient (`VENKAT_LIMITER_COEFF`) emitted when `SlopeLimiterFlow` starts with `"VENKATAKRISHNAN"` (must be finite and $> 0$). Lower values (`0.05`, SU2 default) maximize stability on coarse/unstructured meshes but can over-damp subsonic pressure drag $C_{D,p}$ on slender bodies (e.g. $-15\%$ $C_D$ on NACA 0012 $\alpha=0^\circ$, reduced to $+0.45\%$ at `0.5`); `External2D:VerificationFine` and `External3D:VerificationFine` use `VAN_ALBADA_EDGE`, so the coefficient (`0.5` in the 2D preset) only matters if a project switches back to Venkatakrishnan. |
+| `VenkatLimiterCoeff` | `float` | `0.05` | Venkatakrishnan limiter coefficient (`VENKAT_LIMITER_COEFF`) emitted when `SlopeLimiterFlow` starts with `"VENKATAKRISHNAN"` (must be finite and $> 0$). Lower values (`0.05`, SU2 default) maximize stability on coarse/unstructured meshes but can over-damp subsonic pressure drag $C_{D,p}$ on slender bodies (e.g. $-15\%$ $C_D$ on NACA 0012 $\alpha=0^\circ$, reduced to $+0.45\%$ at `0.5`); `External2D:Turbulent:VerificationFine` and `External3D:Turbulent:VerificationFine` use `VAN_ALBADA_EDGE`, so the coefficient (`0.5` in the 2D preset) only matters if a project switches back to Venkatakrishnan. |
 | `CflNumber` | `float` | `5.0` | Initial SU2 CFL number. |
 | `CflAdapt` | `bool` | `true` | Enables adaptive CFL control (`CFL_ADAPT= YES`). |
 | `CflAdaptFactorDown` | `float` | `0.5` | CFL reduction factor. |

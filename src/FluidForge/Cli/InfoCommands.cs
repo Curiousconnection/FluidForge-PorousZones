@@ -96,16 +96,16 @@ namespace FluidForge.Cli
             if (string.IsNullOrWhiteSpace(presetName)
                 || presetName.Trim().Equals("list", StringComparison.OrdinalIgnoreCase))
             {
-                Console.WriteLine("Available presets (Domain:Accuracy):");
-                Console.WriteLine($"  {"Name",-28} {"Domain",-12} {"Accuracy",-18} {"Status",-20} Description");
-                Console.WriteLine($"  {new string('-', 28)} {new string('-', 12)} {new string('-', 18)} {new string('-', 20)} {new string('-', 40)}");
+                Console.WriteLine("Available presets (Domain:FlowRegime:Accuracy):");
+                Console.WriteLine($"  {"Name",-38} {"Domain",-12} {"Accuracy",-18} {"Status",-20} Description");
+                Console.WriteLine($"  {new string('-', 38)} {new string('-', 12)} {new string('-', 18)} {new string('-', 20)} {new string('-', 40)}");
                 foreach (PresetDefinition item in SimulationPresets.All)
                 {
                     string status = item.IsPlaceholder ? "Phase 3 placeholder" : "Ready";
-                    Console.WriteLine($"  {item.Name,-28} {item.Domain,-12} {item.Accuracy,-18} {status,-20} {item.Description}");
+                    Console.WriteLine($"  {item.Name,-38} {item.Domain,-12} {item.Accuracy,-18} {status,-20} {item.Description}");
                 }
                 Console.WriteLine();
-                Console.WriteLine("Shorthands: 'External2D', 'External3D', 'Internal3D' -> ':StandardRans'.");
+                Console.WriteLine("Shorthands: 'External2D', 'External3D', 'Internal3D' -> ':Turbulent:StandardRans'.");
                 Console.WriteLine("Dump full JSONs: --dump-preset <PresetName> [--out <Directory>]");
                 return;
             }

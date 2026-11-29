@@ -26,27 +26,49 @@ Use `"Preset": ""` or `"Preset": "Custom"` to disable Layer 1.5 completely.
 
 ---
 
-## 2. The 3 × 3 Preset Matrix
+## 2. The Preset Matrix
+
+Preset names are `Domain:FlowRegime:Accuracy`. All presets are currently `Turbulent`; laminar presets do not exist. The former two-part names (`Domain:Accuracy`) still work and print a notice once; both names give the same configuration.
+
+> **Experimental:** the presets are still experimental. Only the highest level (`VerificationFine`) was checked for plausibility against literature, see the [validity table](#21-validity). `FastConcept` and `StandardRans` were not.
 
 | Preset Name | Domain | Accuracy | Calibration & Mesh | SU2 Budget & $y^+$ | Verification |
 |---|---|---|---|---|---|
-| `External2D:FastConcept` | `External2D` | `FastConcept` | `Manual` (`1.5`), 200c farfield | 1500 iters, Cauchy `1e-4`, $y^+=1.5$, AutoStop On (12) | `Off` |
-| `External2D:StandardRans` | `External2D` | `StandardRans` | `Auto` (5% tol), 500c farfield | 3000 iters, Cauchy `5e-5`, $y^+=1.0$, AutoStop On (20) | `FinalTopN` (3, 1 step) |
-| `External2D:VerificationFine` | `External2D` | `VerificationFine` | `Manual` (`0.5`), 500c farfield, BL growth `1.15` | 10000 iters, Cauchy `5e-6` (floor `2e-6`), $y^+=0.8$, `SlopeLimiterFlow: VAN_ALBADA_EDGE` *(parameter-free; `VenkatLimiterCoeff: 0.5` only matters if a Venkatakrishnan limiter is configured)*, `FreestreamNuFactor: 3.0`, AutoStop Off | `Off` |
-| `External3D:FastConcept` | `External3D` | `FastConcept` | `Manual` (`1.5`), Prism, `DetailBox: false` *(OF: 60 cells/$L$, auto layers)* | 2000 iters, Cauchy `1e-4`, $y^+=2.0$ *(OF: $50$)*, AutoStop On (12) | `Off` |
-| `External3D:StandardRans` | `External3D` | `StandardRans` | `Auto` (5% tol), Prism, `DetailBox: false` *(OF: 120 cells/$L$, auto layers)* | 3000 iters, Cauchy `5e-5`, $y^+=1.5$ *(OF: $50$)*, AutoStop On (20) | `FinalTopN` (3, 1 step) |
-| `External3D:VerificationFine` | `External3D` | `VerificationFine` | `Manual` (`0.8`), Prism, `DetailBox: true`, `VolumeGrowthRate: 0.15`, BL growth `1.2`, coverage `1.5` *(OF: 200 cells/$L$, auto layers)* | 8000 iters, Cauchy `1e-5` (floor `1e-6`), $y^+=1.0$, `VAN_ALBADA_EDGE` *(OF: $30$, 2nd-order turb.)*, AutoStop Off | `Off` |
-| `Internal3D:FastConcept` | `Internal3D` | `FastConcept` | `Manual` (`1.5`), `BaseCellSizeMm: 0` (10 cells/$D_h$), auto layers | `EndTime` 500, `ResidualTarget` `5e-4`, $y^+ \approx 50$, `PressureDrop`, AutoStop On (12) | `Off` |
-| `Internal3D:StandardRans` | `Internal3D` | `StandardRans` | `Auto` (5% tol), `BaseCellSizeMm: 0` (20 cells/$D_h$), auto layers | `EndTime` 1000, `ResidualTarget` `1e-4`, $y^+ \approx 50$, `PressureDrop`, AutoStop On (20) | `FinalTopN` (3, 1 step) |
-| `Internal3D:VerificationFine` | `Internal3D` | `VerificationFine` | `Manual` (`1.0`), `BaseCellSizeMm: 0` (32 cells/$D_h$), auto layers | `EndTime` 2000, `ResidualTarget` `5e-5`, surface fully at 32 cells/$D_h$, $y^+ \approx 30$, 2nd-order turb., `PressureDrop`, AutoStop Off | `Off` |
+| `External2D:Turbulent:FastConcept` | `External2D` | `FastConcept` | `Manual` (`1.5`), 200c farfield | 1500 iters, Cauchy `1e-4`, $y^+=1.5$, AutoStop On (12) | `Off` |
+| `External2D:Turbulent:StandardRans` | `External2D` | `StandardRans` | `Auto` (5% tol), 500c farfield | 3000 iters, Cauchy `5e-5`, $y^+=1.0$, AutoStop On (20) | `FinalTopN` (3, 1 step) |
+| `External2D:Turbulent:VerificationFine` | `External2D` | `VerificationFine` | `Manual` (`0.5`), 500c farfield, BL growth `1.15` | 10000 iters, Cauchy `5e-6` (floor `2e-6`), $y^+=0.8$, `SlopeLimiterFlow: VAN_ALBADA_EDGE` *(parameter-free; `VenkatLimiterCoeff: 0.5` only matters if a Venkatakrishnan limiter is configured)*, `FreestreamNuFactor: 3.0`, AutoStop Off | `Off` |
+| `External3D:Turbulent:FastConcept` | `External3D` | `FastConcept` | `Manual` (`1.5`), Prism, `DetailBox: false` *(OF: 60 cells/$L$, auto layers)* | 2000 iters, Cauchy `1e-4`, $y^+=2.0$ *(OF: $50$)*, AutoStop On (12) | `Off` |
+| `External3D:Turbulent:StandardRans` | `External3D` | `StandardRans` | `Auto` (5% tol), Prism, `DetailBox: false` *(OF: 120 cells/$L$, auto layers)* | 3000 iters, Cauchy `5e-5`, $y^+=1.5$ *(OF: $50$)*, AutoStop On (20) | `FinalTopN` (3, 1 step) |
+| `External3D:Turbulent:VerificationFine` | `External3D` | `VerificationFine` | `Manual` (`0.8`), Prism, `DetailBox: true`, `VolumeGrowthRate: 0.15`, BL growth `1.2`, coverage `1.5` *(OF: 200 cells/$L$, auto layers)* | 8000 iters, Cauchy `1e-5` (floor `1e-6`), $y^+=1.0$, `VAN_ALBADA_EDGE` *(OF: $30$, 2nd-order turb.)*, AutoStop Off | `Off` |
+| `Internal3D:Turbulent:FastConcept` | `Internal3D` | `FastConcept` | `Manual` (`1.5`), `BaseCellSizeMm: 0` (10 cells/$D_h$), auto layers | `EndTime` 500, `ResidualTarget` `5e-4`, $y^+ \approx 50$, `PressureDrop`, AutoStop On (12) | `Off` |
+| `Internal3D:Turbulent:StandardRans` | `Internal3D` | `StandardRans` | `Auto` (5% tol), `BaseCellSizeMm: 0` (20 cells/$D_h$), auto layers | `EndTime` 1000, `ResidualTarget` `1e-4`, $y^+ \approx 50$, `PressureDrop`, AutoStop On (20) | `FinalTopN` (3, 1 step) |
+| `Internal3D:Turbulent:VerificationFine` | `Internal3D` | `VerificationFine` | `Manual` (`1.0`), `BaseCellSizeMm: 0` (32 cells/$D_h$), auto layers | `EndTime` 2000, `ResidualTarget` `5e-5`, surface fully at 32 cells/$D_h$, $y^+ \approx 30$, 2nd-order turb., `PressureDrop`, AutoStop Off | `Off` |
 
-**Shorthands:** `"External2D"` → `"External2D:StandardRans"`, `"External3D"` → `"External3D:StandardRans"`, `"Internal3D"` → `"Internal3D:StandardRans"`.
+**Shorthands:** `"External2D"` → `"External2D:Turbulent:StandardRans"`, `"External3D"` → `"External3D:Turbulent:StandardRans"`, `"Internal3D"` → `"Internal3D:Turbulent:StandardRans"`.
 
 > **External3D OpenFOAM Overlay:** All `External3D:*` presets also carry a `solvers/openfoam.json` overlay (`DomainMode: "External3D"`, `Drag`/`Lift` metrics, scale-invariant auto-meshing with `CellsPerCharacteristicLength` = 60 / 120 / 200 and automatic `NearfieldBox`/`WakeBox` `refinementRegions`, `TargetYPlus` = 50 / 50 / 30, `SecondOrderTurbulence: true` in `VerificationFine`) so projects using `OpenFoamProjectDefinition` in external mode inherit calibrated defaults automatically.
 >
 > **Single-Fidelity Calibration Remains the Default:** None of the curated presets enables `MultiFidelity`. All `StandardRans` presets remain the automatic calibration default for optimizations (`MeshCalibration.Mode = "Auto"`, `ChampionVerification.Mode = "FinalTopN"`), evaluating every variant at full calibrated fidelity. By contrast, `VerificationFine` represents the manual high-detail reference tier without automatic mesh calibration or post-run verification (`MeshCalibration.Mode = "Manual"`, `ChampionVerification.Mode = "Off"`). See **Section 6** below before enabling `TwoStageFilter`.
 
-### 2.1 Scale-Invariant OpenFOAM Auto-Meshing & 3D Cell Limits
+### 2.1 Validity
+
+All nine presets are **steady, incompressible (constant density) and isothermal** (no energy equation) and treat the flow as **fully turbulent**. They make no statement about heat transfer, compressibility, laminar-turbulent transition or unsteady flow.
+
+| Presets | Solver / turbulence model | Validated range | Validated with (`VerificationFine`, November 2026) | Not validated |
+|---|---|---|---|---|
+| `External2D:Turbulent:VerificationFine` | SU2, SA | Re = 6 · 10⁶ | NACA 0012: $C_D$ +1.0 % (0°) / +2.1 % (10°) vs. NASA TMR; $C_L$ −1.0 % at 10° vs. TMR corrected to incompressible (Prandtl-Glauert) | other Re, stall, second independent 2D case |
+| `External3D:Turbulent:VerificationFine` | SU2, model set by the project (benchmark: SST) | Re = 1.2 · 10⁷ | DARPA SUBOFF bare hull: $C_T$ −1.5 % (one mesh) | other Re, SA, massively separated flow |
+| `External3D:Turbulent:VerificationFine` | OpenFOAM, k-omega SST | Re = 1.2 · 10⁷ | DARPA SUBOFF bare hull: $C_T$ +1.3 % (+1.2 / +1.6 % with mesh factor ± 5 %) | other Re, massively separated flow |
+| `Internal3D:Turbulent:VerificationFine` | OpenFOAM, k-omega SST | Re = 10⁵ (straight pipe only) | smooth pipe: friction +1.5 % (+1.9 / +3.3 % with mesh factor ± 5 %) | **mesh convergence of branched parts**, bends and separation, Re ≠ 10⁵; below Re ≈ 10,000 the wall functions are doubtful, below Re ≈ 4,000 the flow may not be turbulent |
+| all `*:Turbulent:StandardRans` and `*:Turbulent:FastConcept` | as above | none | not compared with literature | everything; meant for ranking and screening |
+
+Notes:
+
+- The 2D limiter was chosen among eleven schemes on the same NACA 0012 case; the straight pipe partly benefits from errors that cancel.
+- The model error of the wall functions grows with Re (−3.6 % at Re = 10⁶ in a 1D pipe calculation).
+- A part can contain several regimes. For vascular projects the **Reynolds number of every channel** is calculated from the 1D network: smallest and largest value appear in the log and in `results.csv` (`ChannelReynoldsMin`, `ChannelReynoldsMax`). Both are length averages per channel, converted to the fluid and flow rate of `solvers/openfoam.json`. A warning appears for a turbulence model below Re 4,000, for wall functions (`TargetYPlus` ≥ 15) below Re 10,000, and when the 1D calculation uses another fluid or flow rate than the CFD case. Warnings never stop a run. Projects without a 1D network are not checked.
+
+### 2.2 Scale-Invariant OpenFOAM Auto-Meshing & 3D Cell Limits
 
 - **Scale-invariant cell sizing (`BaseCellSizeMm = 0`):** All `Internal3D:*` and `External3D:*` OpenFOAM presets set `BaseCellSizeMm = 0` (Auto mode). Instead of a fixed millimeter background grid, cell sizes scale automatically from the characteristic geometry length:
   - **`Internal3D`:** Scales from hydraulic diameter $D_h$ using `CellsPerCharacteristicLength` (`FastConcept = 10`, `StandardRans = 20`, `VerificationFine = 32`).
@@ -62,7 +84,7 @@ Use `"Preset": ""` or `"Preset": "Custom"` to disable Layer 1.5 completely.
 
 ---
 
-### 2.2 Wall-Resolved OpenFOAM Layers (expert option, not a preset)
+### 2.3 Wall-Resolved OpenFOAM Layers (expert option, not a preset)
 
 The presets use wall functions ($y^+ \approx 30$ / $50$) because they mesh reliably on branched geometry and agree with the literature benchmarks within about 1.5 %. Findings from November 2026 for k-omega SST (details in `.plans/phase4_2c_recherche_presets_openfoam_su2.md`):
 
@@ -70,11 +92,11 @@ The presets use wall functions ($y^+ \approx 30$ / $50$) because they mesh relia
 - **Wall-resolved runs** ($y^+ \approx 0.04$ to $0.1$, about 40 layers, growth 1.2) gave +0.3 % for the straight pipe and +0.1 % for SUBOFF (test cases outside the pipeline). This works on smooth bodies only: on branched channels snappyHexMesh builds less than 60 % of the layers.
 - **What it would take:** `TargetYPlus: 0.1` and `MinFirstLayerToSurfaceCellRatio: 0` in `solvers/openfoam.json`, plus three changes that are **not implemented**: more than 28 layers, relaxed layer quality limits in snappyHexMesh, and an aspect-ratio limit above OpenFOAM's 1000 in the mesh gate (3000 to 7000 occur at the wall). The gate rejects such meshes today.
 
-### 2.3 Mesh Calibration for Optimizations
+### 2.4 Mesh Calibration for Optimizations
 
 `MeshCalibration.Mode = "Auto"` (default of all `StandardRans` presets) looks for the **cheapest mesh that still ranks designs like the finest preset**. Optimization needs comparable variants, not absolute accuracy.
 
-1. **Reference:** base design and two designs inside `ParameterBounds`, run with `<Domain>:VerificationFine` (project overrides still apply). One extra run per design on a 5 % different mesh measures how much the reference itself scatters (`MeshNoiseRuns`). Results are cached in `calibration/reference_cache.json` until settings, geometry or code change.
+1. **Reference:** base design and two designs inside `ParameterBounds`, run with `<Domain>:<Flow>:VerificationFine` (project overrides still apply). One extra run per design on a 5 % different mesh measures how much the reference itself scatters (`MeshNoiseRuns`). Results are cached in `calibration/reference_cache.json` until settings, geometry or code change.
 2. **Candidates:** the optimization preset with mesh factor 1.0, then coarser while accepted, finer if rejected.
 3. **Accepted** when every design converges in the same wall regime, differences between designs are reproduced within `MaxRankingDeviation` (default 25 %) and no metric deviates more than `MaxAbsoluteDeviation` (default 10 %) from the reference. A constant offset is fine.
 4. **Selected:** the cheapest accepted mesh. The log states the speed-up and which design differences the mesh cannot resolve.
@@ -90,8 +112,8 @@ Both limits, the probe designs (`Probes: "ThreeVariants"` or `"BaseOnly"`) and t
   ```
 - **Materialize a preset's complete effective JSONs (to stdout or a folder):**
   ```powershell
-  dotnet run --project src\FluidForge -- --dump-preset External3D:StandardRans
-  dotnet run --project src\FluidForge -- --dump-preset External2D:StandardRans --out .\inspected-preset
+  dotnet run --project src\FluidForge -- --dump-preset External3D:Turbulent:StandardRans
+  dotnet run --project src\FluidForge -- --dump-preset External2D:Turbulent:StandardRans --out .\inspected-preset
   ```
 - **Inspect effective configuration + provenance for any project:**
   ```powershell

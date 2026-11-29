@@ -25,7 +25,7 @@ public sealed record VascularFluidProperties(
 public static class VascularHydraulics1D
 {
     private const double MmToM = 1e-3, UnderRelaxation = 0.5, ConvergenceTol = 1e-4;
-    private const int MaxPicardIterations = 15;
+    private const int MaxPicardIterations = 80;
 
     /// <summary>Evaluates 1D pressure drops and flow distribution on <paramref name="graph"/> (read-only).</summary>
     public static VascularHydraulicResult Evaluate(
@@ -204,7 +204,12 @@ public static class VascularHydraulics1D
             iterations = iter; Array.Clear(rJunc);
             if (iter > 1 && jScale > 0.0) AccumulateJunctionResistances(graph.Nodes, edgeData, incident, qEdge, rho, jScale, rJunc);
             for (int e = 0; e < edgeCount; e++)
-                gEdge[e] = 1.0 / Math.Max(1e-18, EvaluateEdgeResistance(edgeData[e], iter == 1 ? 0.0 : qEdge[e], rho, mu) + rJunc[e]);
+            {
+                // The outlets discharge at zero static pressure, so the dynamic pressure at the outlet plane is a loss of the driving total pressure.
+                double rExit = iter > 1 && graph.Nodes[edgeData[e].V].Kind == VascularNodeKind.Outlet
+                    ? 0.5 * rho * Math.Abs(qEdge[e]) / (edgeData[e].EndArea * edgeData[e].EndArea) : 0.0;
+                gEdge[e] = 1.0 / Math.Max(1e-18, EvaluateEdgeResistance(edgeData[e], iter == 1 ? 0.0 : qEdge[e], rho, mu) + rJunc[e] + rExit);
+            }
 
             double[] pUnk = SolveNodalSystem(numUnknowns, unknownIdx, edgeData, gEdge, rhs);
             for (int i = 0; i < nodeCount; i++) pNode[i] = unknownIdx[i] >= 0 ? pUnk[unknownIdx[i]] : 0.0;
@@ -319,6 +324,10 @@ public static class VascularHydraulics1D
         return Math.Max(e.TotalRLam, rFric + rBend);
     }
 
+    /// <summary>
+    /// Junction loss of Idelchik: <c>dp = 0.5 rho |v_in - v_out|^2</c> with the velocity vectors of the incoming flow and of the branch
+    /// (times <see cref="VascularFluidProperties.JunctionLossScale"/>). A slow branch that leaves sideways thus loses the dynamic pressure of the trunk.
+    /// </summary>
     private static void AccumulateJunctionResistances(
         IReadOnlyList<VascularGraphNode> nodes, EdgeData[] edges, List<int>[] incident,
         double[] qEdge, double rho, double jScale, double[] rJunc)
@@ -326,23 +335,21 @@ public static class VascularHydraulics1D
         for (int n = 0; n < nodes.Count; n++)
         {
             if (nodes[n].Kind != VascularNodeKind.Junction || incident[n].Count < 3) continue;
-            double qInTotal = 0.0; Vector3 dirInSum = Vector3.Zero;
+            double qInTotal = 0.0; Vector3 momentum = Vector3.Zero;
             foreach (int eIdx in incident[n])
             {
                 EdgeData e = edges[eIdx]; double qInto = e.V == n ? qEdge[eIdx] : -qEdge[eIdx];
-                if (qInto > 1e-15) { dirInSum += (e.V == n ? e.TanEnd : -e.TanStart) * (float)qInto; qInTotal += qInto; }
+                if (qInto <= 1e-15) continue;
+                momentum += (e.V == n ? e.TanEnd : -e.TanStart) * (float)(qInto * qInto / (e.V == n ? e.EndArea : e.StartArea)); qInTotal += qInto;
             }
-            if (qInTotal <= 1e-15 || dirInSum.LengthSquared() <= 1e-12f) continue;
-            Vector3 dirIn = Vector3.Normalize(dirInSum);
+            if (qInTotal <= 1e-15) continue;
+            Vector3 vIn = momentum / (float)qInTotal;
             foreach (int eIdx in incident[n])
             {
                 EdgeData e = edges[eIdx]; double qOut = e.U == n ? qEdge[eIdx] : -qEdge[eIdx];
                 if (qOut <= 1e-15) continue;
-                double fTheta = 1.0 - Math.Clamp((double)Vector3.Dot(dirIn, e.U == n ? e.TanStart : -e.TanEnd), -1.0, 1.0);
-                double qRatio = Math.Clamp(qOut / qInTotal, 0.0, 1.0);
-                double zeta = jScale * (0.10 + 0.65 * fTheta + 0.80 * qRatio * fTheta + 0.35 * qRatio * qRatio);
-                double area = e.U == n ? e.StartArea : e.EndArea;
-                rJunc[eIdx] += zeta * 0.5 * rho * qOut / Math.Max(1e-24, area * area);
+                Vector3 vOut = (e.U == n ? e.TanStart : -e.TanEnd) * (float)(qOut / (e.U == n ? e.StartArea : e.EndArea));
+                rJunc[eIdx] += jScale * 0.5 * rho * (vIn - vOut).LengthSquared() / Math.Max(qOut, 1e-3 * qInTotal);
             }
         }
     }

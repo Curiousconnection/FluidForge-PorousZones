@@ -36,7 +36,7 @@ namespace FluidForge.Tests
         }
 
         [Fact]
-        public void Layout_Has_Twenty_Outlets_Alternating_Up_And_Down_And_None_Above_The_Inlet()
+        public void Layout_Has_Twenty_Outlets_The_Upper_Ones_Horizontal_And_None_Above_The_Inlet()
         {
             VascularProblemSpec spec = TwoTierRingProblem.BuildSpec(null);
             Assert.Equal(20, spec.Outlets.Count);
@@ -44,7 +44,7 @@ namespace FluidForge.Tests
             for (int i = 0; i < upper.Count; i++)
             {
                 Vector3 outward = -Vector3.Normalize(upper[i].InwardTangent);
-                Assert.Equal(i % 2 == 0 ? 0.7071f : -0.7071f, outward.Z, 3);
+                Assert.Equal(0f, outward.Z, 4);
                 float deg = MathF.Atan2(upper[i].Position.Y, upper[i].Position.X) * 180f / MathF.PI;
                 Assert.True(MathF.Abs(deg) < 155f, $"upper outlet at {deg} deg is above the inlet");
             }

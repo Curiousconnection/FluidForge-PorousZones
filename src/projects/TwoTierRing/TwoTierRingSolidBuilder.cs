@@ -55,7 +55,7 @@ namespace FluidForge.Projects.TwoTierRing
                 CutFunctionalFaces(solid, layout, spec);
 
                 // Material that would start in mid-air (cut or unsupported spots) gets its own pillar.
-                for (int pass = 0; pass < 3; pass++)
+                for (int pass = 0; pass < 6; pass++)
                 {
                     List<Vector3> starts = FindFloatingStarts(solid);
                     if (starts.Count == 0) break;
@@ -159,7 +159,16 @@ namespace FluidForge.Projects.TwoTierRing
             foreach ((Vector3 pos, Vector3 outward) in UpperPorts(spec))
             {
                 var radial = Vector3.Normalize(new Vector3(pos.X, pos.Y, 0f));
-                if (outward.Z < 0f)
+                if (MathF.Abs(outward.Z) < 0.2f)
+                {
+                    // Horizontal nozzle: a 45 degree gusset from the tip back to a pillar that stands on the flange.
+                    Vector3 tip = pos + outward * (NozzleLength - NozzleRadius * 0.75f) - Vector3.UnitZ * 1.2f;
+                    float back = new Vector2(tip.X, tip.Y).Length() - 70.5f;
+                    Vector3 foot = tip - radial * back - Vector3.UnitZ * (back * 1.1f);
+                    l.AddBeam(tip, foot, 3.8f, 2.8f, true);
+                    AddPillar(l, foot, layout);
+                }
+                else if (outward.Z < 0f)
                 {
                     // Lowest rim point of a nozzle that points down: a straight pillar stands right under it.
                     Vector3 rim = pos + outward * (NozzleLength - 0.5f) - Vector3.Normalize(radial + Vector3.UnitZ) * (NozzleRadius - 0.8f);

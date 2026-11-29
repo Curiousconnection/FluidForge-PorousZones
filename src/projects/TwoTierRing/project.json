@@ -2,24 +2,24 @@
   // TwoTierRing -- Project Settings (Single Source of Truth). See docs/vascular-routing.md and docs/creating-a-project.md
   "$schema": "../../../schemas/project.schema.json",
   // Vascular DNA (all continuous, read by TwoTierRingProblem.ToOptions). Narrow a bound only where the build space
-  // cannot route it (here: thick trunks in the 38 mm wide ring, MurrayExponent >= 2.5 and BaseChannelScale <= 1.08; 285 of 300 valid).
+  // cannot route it (here: thick trunks in the 38 mm wide ring, BaseChannelScale <= 1.08; 272 of 300 valid).
   "BaseParameters": {
-    "BranchingAlpha": 0.7333,
-    "TargetBranchAngleDeg": 27.78,
-    "MinBendRadiusRatio": 1.56,
-    "PathBalanceWeight": 0.551,
-    "MurrayExponent": 2.5868,
-    "BaseChannelScale": 0.9602,
-    "ObstacleOverpassBias": 0.5156,
-    "HydraulicBalanceGain": 0.374,
-    "ResidualThroatTilt": 0.275
+    "BranchingAlpha": 0.8730,
+    "TargetBranchAngleDeg": 90.7407,
+    "MinBendRadiusRatio": 2.0120,
+    "PathBalanceWeight": 0.9067,
+    "MurrayExponent": 1.9294,
+    "BaseChannelScale": 1.0793,
+    "ObstacleOverpassBias": 0.7965,
+    "HydraulicBalanceGain": 0.8116,
+    "ResidualThroatTilt": -0.1355
   },
   "ParameterBounds": {
     "BranchingAlpha":       { "Min": 0.22,  "Max": 0.95 },
     "TargetBranchAngleDeg": { "Min": 20.0,  "Max": 110.0 },
     "MinBendRadiusRatio":   { "Min": 1.35,  "Max": 2.60 },
     "PathBalanceWeight":    { "Min": 0.00,  "Max": 1.00 },
-    "MurrayExponent":       { "Min": 2.50,  "Max": 3.20 },
+    "MurrayExponent":       { "Min": 1.90,  "Max": 2.60 },
     "BaseChannelScale":     { "Min": 0.85,  "Max": 1.08 },
     "ObstacleOverpassBias": { "Min": -0.40, "Max": 1.00 },
     "HydraulicBalanceGain": { "Min": 0.00,  "Max": 1.00 },

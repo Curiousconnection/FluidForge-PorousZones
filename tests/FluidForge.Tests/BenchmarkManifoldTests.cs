@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using FluidForge.Core;
+using FluidForge.Projects.BenchmarkBackstep;
 using FluidForge.Projects.BenchmarkManifold;
 using Xunit;
 
@@ -32,6 +33,17 @@ namespace FluidForge.Tests
             float signed = MeshMetrics.Measure(all).SignedVolume;
             Assert.True(signed > 0f);
             Assert.InRange(signed / expected, 0.997, 1.001);
+        }
+
+        [Fact]
+        public void Backstep_Is_Closed_And_Has_The_Exact_Volume()
+        {
+            Dictionary<string, List<StlTriangle>> patches = BenchmarkBackstepGeometryGenerator.BuildPatches();
+            List<StlTriangle> all = patches.Values.SelectMany(t => t).ToList();
+            (int open, int nonManifold) = MeshMetrics.CountBoundaryAndNonManifoldEdges(all);
+            Assert.Equal(0, open);
+            Assert.Equal(0, nonManifold);
+            Assert.Equal((110 * 8 + 50 * 9) * 12.7 * 12.7 * 12.7 / MeshMetrics.Measure(all).SignedVolume, 1.0, 4);
         }
     }
 }

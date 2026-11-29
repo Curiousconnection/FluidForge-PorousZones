@@ -983,6 +983,9 @@ namespace FluidForge.Solvers.OpenFoam
             WriteDictionaryWithOverrides(caseDir, "0/p", sb.ToString(), options);
         }
 
+        /// <summary>Frictionless plane of an internal domain (patch name starts with <c>slip</c>): slip condition, no wall distance, no layers.</summary>
+        internal static bool IsSlipPatch(string patch) => patch.StartsWith("slip", StringComparison.OrdinalIgnoreCase);
+
         private static void WriteVelocityField(
             string caseDir,
             OpenFoamOptions options,
@@ -1043,6 +1046,10 @@ namespace FluidForge.Solvers.OpenFoam
                     sb.AppendLine("        inletValue      uniform (0 0 0);");
                     sb.AppendLine("        value           uniform (0 0 0);");
                 }
+                else if (IsSlipPatch(patch))
+                {
+                    sb.AppendLine("        type            slip;");
+                }
                 else
                 {
                     sb.AppendLine("        type            noSlip;");
@@ -1100,6 +1107,10 @@ namespace FluidForge.Solvers.OpenFoam
                     sb.AppendLine("        type            inletOutlet;");
                     sb.AppendLine($"        inletValue      uniform {valStr};");
                     sb.AppendLine($"        value           uniform {valStr};");
+                }
+                else if (IsSlipPatch(patch))
+                {
+                    sb.AppendLine("        type            slip;");
                 }
                 else
                 {
@@ -1160,6 +1171,10 @@ namespace FluidForge.Solvers.OpenFoam
                 {
                     sb.AppendLine("        type            calculated;");
                     sb.AppendLine("        value           uniform 0;");
+                }
+                else if (IsSlipPatch(patch))
+                {
+                    sb.AppendLine("        type            slip;");
                 }
                 else
                 {
@@ -1678,7 +1693,8 @@ namespace FluidForge.Solvers.OpenFoam
             {
                 string patchType = (!isExternal &&
                     (patch.Equals(inletName, StringComparison.OrdinalIgnoreCase) ||
-                     patch.StartsWith(outletPrefix, StringComparison.OrdinalIgnoreCase)))
+                     patch.StartsWith(outletPrefix, StringComparison.OrdinalIgnoreCase) ||
+                     IsSlipPatch(patch)))
                     ? "patch"
                     : "wall";
                 sb.AppendLine($"                {patch}");

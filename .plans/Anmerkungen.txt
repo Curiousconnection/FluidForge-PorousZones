@@ -2,13 +2,17 @@
 
 Meine Notizen:
 
-um die physik pesets kümmern und bechmarks erreichen
+arbeitsplan 4_8 ist aktuell das was geamcht wird
 
+ein lauf läuft, der müsste noch ausgewertet werden für A0
+
+dann A4: 
 dann showcase nochmal überdenken: 
-Ich will doch ein neues Showcase Projekt. der Kühlungsring ist cool, aber ich will noch Mehr Komplexität zeigen, also etwas wo die ausgänge wirklich im dreidimensionalen raum verteilt sind. 
-heißt shocase nochmal umwandeln in ein wirklich schön komplexes problem, das aber auch in der realität so besteht, also echte bauteile als vorbild nehmen oder zumindest echtes plausibles problem konstruieren.
-am besten sogar mit vergleichbauteil das einfach und simpel gebaut ist um am ende gewinner der optimierung damit zu vergleichen. 
+es soll doch kein in echt existierendes Bauteil mehr sein, sondern ein von mir konstruiertes aber plausibles problem. 
+also keine echt welt geschichte drum herum sondern einfach "wir haben hier diese geometrie und hier ein und auslass, diese hindernisse existieren und optimierungsziel ist das und das, man könnte z.B. sich vorstellen das kühlfüssigkeit oder treibstoff verteilt werden sollte."
+dazu kommt es soll für mich relativ gut und ohne unschöne stützen zwischendrinn oder große holräume 3d druckbar sein und im idealfall auch noch testbar
+der kühlungsring ist eigentlich schon wirklich ideal aber ein ganz bisschen zu wenig komplex, weil alle ausgänge auf einer ebene in eine richung liegen und zu wenig auseinander verteilt und ohne größere hindernisse, gleichzeitig soll das modell aber gerna auch relativ kompakt bleiben und da wir hydrostatik mit gravitaiton nicht beachten in der simulation weiß ich sowieso nicht was überhaupt sinvoll wäre an showcase
+es soll für mich testbar sein, also die ausgänge sollen alle so zugänglich sein, dass wenn ich einen schlauch an den eingang halte dass dann auch ich eine auffangstation an jedes ende halten kann und messen ob wirklich gleichmäßg viel wasser rauskommt (zur not kann diese testbarkeit auch verworfen werden, aber es wäre cool das in echt zu testen)
+es sikk auch echt cool aussehen undpräsentabel sein sodass man denkt wow, schöne interessante struktur. 
 
-und dann finally den report angehen.
- wenn alle ergebnisse und dinge zusammengetragen sind für den report können auch weitere tests und ordner gelöscht werden selbst wenn sie für den weg relevant waren aber nichts mehr mit dem aktuellen stand zu tun haben, die nicht mehr relevant sind, bzw die logs und tabellen können bleiben damit die geometrien nochmal erzeugt werden könnten und reproduziert, aber die 3d files können dann weg. 
 

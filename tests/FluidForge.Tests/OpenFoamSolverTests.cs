@@ -593,6 +593,33 @@ wall 3075     2        1.98     0.00111   97.3
             Assert.Contains(executedCommands, c => c.Contains("foamToVTK"));
         }
 
+        [Fact]
+        public void Mesher_Removes_Results_Of_An_Earlier_Run_In_The_Same_Case_Directory()
+        {
+            string workDir = Sub("stale_work");
+            Directory.CreateDirectory(workDir);
+            GeometryResult geo = WriteMultiPatchPipeGeometry(Sub("stale_geom"));
+            var runnerMock = new Mock<IOpenFoamCommandRunner>();
+            runnerMock.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<OpenFoamOptions>(), It.IsAny<int>()))
+                .Returns((string _, string cmd, OpenFoamOptions _, int _) => cmd.StartsWith("checkMesh", StringComparison.Ordinal)
+                    ? new OpenFoamCommandResult(0, "cells: 15000\nMesh OK.\n", "")
+                    : new OpenFoamCommandResult(0, "wall 1200 5.0 0.001 100.0\n", ""));
+            var mesher = new OpenFoamSnappyMesher(new OpenFoamOptions(), runnerMock.Object);
+            var request = new MeshRequest(geo.StlPath, 1, 1, new SimulationConfig { MpiCores = 1 }, 1.0f, workDir, Geometry: geo);
+            string caseDir = mesher.GenerateMesh(request);
+
+            foreach (string stale in new[] { "postProcessing/totalPressure_inlet/0", "1000", "VTK" })
+                Directory.CreateDirectory(Path.Combine(caseDir, stale));
+            File.WriteAllText(Path.Combine(caseDir, "postProcessing", "totalPressure_inlet", "0", "surfaceFieldValue.dat"), "1000 0.4 2.5\n");
+
+            mesher.GenerateMesh(request);
+
+            Assert.False(Directory.Exists(Path.Combine(caseDir, "postProcessing")));
+            Assert.False(Directory.Exists(Path.Combine(caseDir, "1000")));
+            Assert.False(Directory.Exists(Path.Combine(caseDir, "VTK")));
+            Assert.True(File.Exists(Path.Combine(caseDir, "0", "U")));
+        }
+
         [Theory]
         [InlineData(60f, 97f, true)]    // thin layers collapse, thicker ones pass the unchanged gate
         [InlineData(60f, 70f, false)]   // still below 85 % after all retries -> the variant fails as before

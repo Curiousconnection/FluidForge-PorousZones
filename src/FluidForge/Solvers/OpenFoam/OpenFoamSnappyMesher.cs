@@ -307,6 +307,24 @@ namespace FluidForge.Solvers.OpenFoam
         {
             CleanPolyMeshOnly(caseDir);
             DeleteProcessorDirectories(caseDir);
+            DeletePreviousSolverResults(caseDir);
+        }
+
+        /// <summary>
+        /// Removes results of an earlier run in the same case directory. OpenFOAM appends to existing function-object output
+        /// (<c>surfaceFieldValue_0.dat</c>), so the post-processor would read the old values without any error.
+        /// </summary>
+        private static void DeletePreviousSolverResults(string caseDir)
+        {
+            if (!Directory.Exists(caseDir)) return;
+
+            foreach (string dir in Directory.EnumerateDirectories(caseDir).ToList())
+            {
+                string name = Path.GetFileName(dir);
+                bool isTime = float.TryParse(name, NumberStyles.Float, CultureInfo.InvariantCulture, out float time) && time > 0f;
+                if (isTime || name is "postProcessing" or "VTK")
+                    Directory.Delete(dir, recursive: true);
+            }
         }
 
         private static void CleanPolyMeshOnly(string caseDir)

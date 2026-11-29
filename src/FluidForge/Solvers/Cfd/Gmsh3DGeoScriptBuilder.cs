@@ -103,6 +103,11 @@ namespace FluidForge.Solvers.Cfd
             float sizeMax = options.BoundaryLayerSizeMax * factor * safeScale;
             float distMin = options.BoundaryLayerDistMin * safeScale;
             float distMax = options.BoundaryLayerDistMax * safeScale;
+            if (options.VolumeGrowthRate > 0f)
+            {
+                float startSize = (options.SurfaceCellSize > 0f ? options.SurfaceCellSize : options.BoundaryLayerSizeMin) * factor * safeScale;
+                distMax = MathF.Max(distMin * 1.001f, distMin + (MathF.Max(sizeMax - startSize, 0f) / options.VolumeGrowthRate));
+            }
             float curvMinFactor = Math.Clamp(options.CurvatureMinSizeFactor, 0.1f, 1.0f);
             SymmetryAxis symAxis = StlHalfClipper.ParseConfigValue(options.SymmetryPlane);
 

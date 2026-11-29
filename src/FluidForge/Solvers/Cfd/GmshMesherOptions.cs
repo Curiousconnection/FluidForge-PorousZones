@@ -72,6 +72,14 @@ namespace FluidForge.Solvers.Cfd
         /// <summary>Distance beyond which <see cref="BoundaryLayerSizeMax"/> applies.</summary>
         public float BoundaryLayerDistMax { get; set; } = 40.0f;
 
+        /// <summary>
+        /// Growth of the volume cell size per unit wall distance outside the boundary layer (0 = legacy: grow to
+        /// <see cref="BoundaryLayerSizeMax"/> within <see cref="BoundaryLayerDistMax"/>). A value &gt; 0 makes the growth distance
+        /// follow from the size range, so the off-body pressure field stays resolved independent of model scale
+        /// (0.1-0.2 is typical; the fixed 40 mm default can imply growth rates above 2).
+        /// </summary>
+        public float VolumeGrowthRate { get; set; } = 0.0f;
+
         // --- Wake refinement (Wake Box) ---
         /// <summary>
         /// Enable/disable wake refinement (default true: wake resolution affects pressure drag).

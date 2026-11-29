@@ -134,6 +134,50 @@ namespace FluidForge.Tests
             Assert.Contains(geoLines, l => l.Trim() == $"Mesh.ScalingFactor = (1.0 / {expectedScaleString}) * 0.001;");
         }
 
+        [Fact]
+        public void WriteGeoScript_VolumeGrowthRate_Derives_Field2_DistMax_From_Size_Range()
+        {
+            const float scaleFactor = 0.5f;
+            const float refinementFactor = 1.0f;
+            string runDir = Path.Combine(_dir, "VolumeGrowthRate");
+            Directory.CreateDirectory(runDir);
+
+            string modelPath = Path.Combine(runDir, "model.stl");
+            IReadOnlyList<StlTriangle> realBody = TunnelGeometry.CreateBox(new Vector3(120f, 40f, 20f), Vector3.Zero);
+            StlWriter.WriteBinary(modelPath, ScaleTriangles(realBody, scaleFactor));
+
+            var flow = new FlowConditions(2.0f, 1025f, 0.001001f, "test");
+            var config = SimulationConfig.CreateDefault();
+
+            // Returns Field[2].DistMax in real mm (geo value / scaleFactor)
+            float DistMaxReal(float rate, string name)
+            {
+                var options = new GmshMesherOptions
+                {
+                    BoundaryLayerMode = "Threshold",
+                    BoundaryLayerSizeMin = 1.2f,
+                    BoundaryLayerSizeMax = 120.0f,
+                    BoundaryLayerDistMin = 3.0f,
+                    BoundaryLayerDistMax = 40.0f,
+                    SurfaceCellSize = 0f,
+                    VolumeGrowthRate = rate,
+                };
+                string geoPath = Path.Combine(runDir, name + ".geo");
+                var mesher = new GmshCfdMesher(options, flow);
+                mesher.WriteGeoScript(geoPath, modelPath, "tunnel.stl", config, scaleFactor, refinementFactor);
+                return ParseGeoValue(File.ReadAllLines(geoPath), "Field[2].DistMax") / scaleFactor;
+            }
+
+            float expectedGrowth = 3.0f + (120.0f - 1.2f) / 0.15f;
+            float actualGrowth = DistMaxReal(0.15f, "growth");
+            Assert.True(Math.Abs(actualGrowth - expectedGrowth) <= 0.005f * expectedGrowth,
+                $"Expected DistMax ~{expectedGrowth} mm with VolumeGrowthRate 0.15, got {actualGrowth}.");
+
+            float actualLegacy = DistMaxReal(0f, "legacy");
+            Assert.True(Math.Abs(actualLegacy - 40.0f) <= 0.005f * 40.0f,
+                $"Expected legacy DistMax 40 mm with VolumeGrowthRate 0, got {actualLegacy}.");
+        }
+
         [Theory]
         [InlineData("Prism")]
         [InlineData("Threshold")]

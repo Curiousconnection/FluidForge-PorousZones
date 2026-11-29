@@ -38,6 +38,8 @@ Nur Zusatzinfo, ändert kein Preset. C_T (Mittel der letzten 500 Iterationen), k
 
 Daten: `results/BenchmarkSuboffSu2/BIC_12_20261129_runE3` (ohne VTU/Netz; die liegen nur auf BIC_12).
 
+**Folgerung:** Preset bleibt. Lauf C trifft die y⁺-konvergenten 2D-SU2-Werte; E3 ist nur näher am Versuch, das ist nach Regel 1 kein Grund. Die y⁺-Empfindlichkeit (rund 2 %) gehört als Unsicherheit in den Bericht.
+
 ### [x] A1 — Presets nach Strömungsart benennen
 
 - Namen: `Domäne:Turbulent:Stufe`, z. B. `Internal3D:Turbulent:VerificationFine` (vom Nutzer bestätigt). Alle 9 heutigen Presets werden `Turbulent`. Werte **nicht** ändern.
@@ -62,7 +64,7 @@ Re je Kanal aus der 1D-Rechnung ausgeben (kleinster und größter Wert im Log un
 
 Die Netz-Overrides aus `_TemplateVascular3D` entfernen, damit das Preset wirkt. Bestehende Beispielprojekte nur anpassen, wenn Tests nicht inhaltlich davon abhängen. **Fertig:** `--print-config` zeigt die Preset-Werte.
 
-### [ ] A4 — Showcase festlegen → NUTZER FRAGEN
+### [~] A4 — Showcase festlegen → NUTZER FRAGEN
 
 Der Nutzer denkt sich Aussehen und Eckdaten selbst aus. Nicht vorwegnehmen. Mindestens fragen: Form und Bauraum (Druckergröße), Medium, Volumenstrom, Einlass, Anzahl/Lage/Durchmesser der Auslässe, Hindernisse, Ziele (Druckverlust, gleicher Druck an den Auslässen), Nebenbedingungen, Vergleichsbauteil, Druckverfahren.
 
@@ -81,6 +83,14 @@ Orientierung, keine Vorgabe: Auslässe im Raum verteilt, Auslass Re ≥ 10.000 (
 | **Baum** | 114 | **0,07 / 0,17** | **7.362** | **38 %** |
 
 Nur Vorprüfung: Formen und Hindernisse sind Skizzen, der alte Ring hat 12 statt 10 Auslässe, 1D ist ein Rangmodell. Re 10.000 im schwächsten Kanal erreicht im Median **keine** Idee; dafür weniger Auslässe, mehr Durchfluss oder wärmeres Wasser. **Schwerkraft:** nicht im Modell; alle Auslässe haben denselben festen `p` (= Druck ohne Hydrostatik). Exakt richtig, wenn alle Auslässe in denselben Flüssigkeitsspiegel münden; bei freiem Ausfluss fehlt ρ·g·Δz.
+
+**Nutzerentscheid 29.11. (ersetzt die Baum-Empfehlung):** Ring in zwei versetzten Etagen, eine nach unten, eine radial rundherum, **20 Auslässe**; komplettes Bauteil mit Dichtungsflansch, Sechskantanschluss und organisch verschmolzenen, selbsttragenden Rohren; Kernel-Engine plus Bauteil im Projekt; höchstens 18 cm; Durchfluss so, dass das turbulente Preset passt.
+
+**Vorschau (kein Projekt, kein CFD):** `results/Showcase_A4_Konzepte/ring_zwei_etagen` (Code, STL, Bilder; Aufruf mit `RIN=34 INR=6.5 MUR=2.4`, Entwurf 183). Je 10 Auslässe Ø 4 nach unten (R 53) und radial (z 43, um 18° versetzt, Steckaufnahme Ø 8,2), Einlass Ø 13 mit SW 27, Flansch mit zwei Dichtnuten, 4 Schraubdome, 3 Durchführungen Ø 9; 177 × 156 × 51 mm, 202 cm³, ein wasserdichter Körper. Verschmelzung `voxOverOffset(3.0, 0)` + `voxSmoothen(0.6)`, darunter 45°-Spitzbögen auf Säulen. Verschmelzen allein stützt keine Überhänge, deshalb die Bögen.
+
+**Befunde:** (1) Gültig 184 / 201 (92 %); mit R_innen 40, Einlass Ø 15 und Murray ab 2,2 nur 155 (77 %). Rest vor allem an der ersten Gabelung, vor CFD zu verbessern. (2) Entwurf 183 ohne frei schwebenden Ansatz; zwei andere Entwürfe (15, 102) je 2 bzw. 1. Verbleibende Überhänge unter 35°: 2.515 mm², davon 1.643 mm² Dichtnuten (3 mm Brücken). (3) 1D, 60 l/min: Re im schwächsten Kanal 8.909 (Entwurf 183), Cv 0,29, 74 kPa; Median-Entwurf Re etwa 3.200. Umgerechnet Re 10.000 für 183: rund 70 l/min bei 20 °C (etwa 1 bar) oder 46 l/min bei 40 °C (etwa 0,4 bar). **Nicht geprüft:** Wandstärke, Slicer, Druck, Dichtheit, CFD. Am Wasserhahn (15 l/min) läge der schwächste Kanal bei Re etwa 2.200, also außerhalb des Presets.
+
+**Offen:** Bestätigung der Form, Wassertemperatur/Durchfluss, Einlassgewinde, Gültigkeit nahe 100 %.
 
 ### [ ] A5 — Showcase-Projekt bauen (ohne CFD)
 

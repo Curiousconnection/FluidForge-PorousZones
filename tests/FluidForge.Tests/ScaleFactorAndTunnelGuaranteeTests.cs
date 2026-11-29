@@ -134,6 +134,26 @@ namespace FluidForge.Tests
             Assert.Contains(geoLines, l => l.Trim() == $"Mesh.ScalingFactor = (1.0 / {expectedScaleString}) * 0.001;");
         }
 
+        [Theory]
+        [InlineData(0.0010f, false)]  // y+ 1 at L = 436 mm, 9.2 m tunnel: default tolerance is fine
+        [InlineData(0.0002f, true)]   // y+ 0.2: default tolerance merged layers (30759 degenerate elements)
+        public void GeoScript_Tightens_Merge_Tolerance_Only_For_Very_Thin_First_Layers(float y1, bool tightened)
+        {
+            string tunnel = Path.Combine(_dir, $"tol_{y1}.stl");
+            StlWriter.WriteBinary(tunnel, TunnelGeometry.CreateBox(new Vector3(9147.8f, 410.8f, 821.7f), Vector3.Zero));
+
+            string line = Gmsh3DGeoScriptBuilder.BuildToleranceLine(y1, tunnel);
+
+            if (!tightened)
+            {
+                Assert.Equal(string.Empty, line);
+                return;
+            }
+
+            float tol = float.Parse(line.Split('=')[1].Split(';')[0].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange(tol * 9200f, 0.005f * y1, 0.02f * y1);
+        }
+
         [Fact]
         public void WriteGeoScript_VolumeGrowthRate_Derives_Field2_DistMax_From_Size_Range()
         {

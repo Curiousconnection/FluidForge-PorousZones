@@ -1,0 +1,8 @@
+{
+  // TwoTierRingReference -- ring main with constant branches, comparison part of TwoTierRing (single run)
+  "$schema": "../../../schemas/project.schema.json",
+  "BaseParameters": { "RingRadiusMm": 6.5 },
+  "ParameterBounds": { "RingRadiusMm": { "Min": 5.0, "Max": 6.6 } },
+  "OptimizationTargets": { "CrossSectionProfile": 1.0, "WallThicknessMm": 1.8 },
+  "DimensionalParameters": []
+}

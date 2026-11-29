@@ -97,10 +97,18 @@ namespace FluidForge.Projects.TwoTierRing
         /// <c>WallThicknessMm</c> (minimum wall), <c>CoverRib</c>.</summary>
         public static VascularProblemSpec BuildSpec(ProjectConfig? project) => BuildSpec(project, LayoutFor(project));
 
-        /// <summary>Layout of the project: <c>OptimizationTargets.CoverRib</c> = 0 drops the cover rib (default 1).</summary>
+        /// <summary>
+        /// Layout of the project: <c>OptimizationTargets.CoverRib</c> = 0 drops the cover rib (default 1),
+        /// <c>OutletDiameterMm</c> sets the bore of all outlets (default 4).
+        /// </summary>
         public static TwoTierRingLayout LayoutFor(ProjectConfig? project)
-            => project?.OptimizationTargets != null && project.OptimizationTargets.TryGetValue("CoverRib", out float rib) && rib < 0.5f
-                ? TwoTierRingLayout.Default with { HasRib = false } : TwoTierRingLayout.Default;
+        {
+            IReadOnlyDictionary<string, float> t = project?.OptimizationTargets ?? new Dictionary<string, float>();
+            TwoTierRingLayout layout = TwoTierRingLayout.Default;
+            if (t.TryGetValue("CoverRib", out float rib) && rib < 0.5f) layout = layout with { HasRib = false };
+            if (t.TryGetValue("OutletDiameterMm", out float d) && d > 0f) layout = layout with { OutletRadius = 0.5f * d };
+            return layout;
+        }
 
         internal static VascularProblemSpec BuildSpec(ProjectConfig? project, TwoTierRingLayout layout)
         {
@@ -168,7 +176,7 @@ namespace FluidForge.Projects.TwoTierRing
                 CostModifiers: Array.Empty<ISdfCostModifier>(),
                 CrossSection: CrossSectionSpec.Create(profile, Vector3.UnitZ, aspect),
                 WallThicknessEvaluator: r => Math.Clamp(wall + 0.25f * MathF.Max(0f, r - 1.8f), wall, wall + 1.4f),
-                Limits: VascularHardLimits.Default,
+                Limits: VascularHardLimits.Default with { MinChannelRadiusMm = MathF.Min(VascularHardLimits.Default.MinChannelRadiusMm, 0.8f * layout.OutletRadius) },
                 RoutingUpAxis: Vector3.UnitZ);
         }
 

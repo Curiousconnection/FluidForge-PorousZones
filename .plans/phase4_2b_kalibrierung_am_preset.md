@@ -1,26 +1,61 @@
-# Phase 4.2b — Kalibrierungsmodus am `VerificationFine`-Preset ausrichten (Plan, noch nicht umgesetzt)
+# Phase 4.2b — Kalibrierung neu ausrichten (Plan)
 
-> **Status (29.11.2026):** nur Analyse. **Erst umsetzen, wenn die `*:VerificationFine`-Presets stehen** (B2/B3 in [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md) §10.9 ff.).
-> **Ziel (Nutzer):** Die feinste Kalibrierungsstufe entspricht exakt dem höchstaufgelösten Preset; von dort wird der Kalibrierer immer gröber und sucht die gröbste Stufe, die noch innerhalb der Toleranz liegt.
+> **Stand 29.11.2026:** Presets stehen (§10.11 in [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md), Recherche in [`phase4_2c_recherche_presets_openfoam_su2.md`](phase4_2c_recherche_presets_openfoam_su2.md)). Umgesetzt ist C0; C1–C7 sind geplant.
 
-## 1. Ist-Stand (Code gelesen: `MeshCalibration.cs`, `CalibrationEvaluator.cs`)
+## 1. Ziel (Nutzer, 29.11.2026)
 
-1. Die Leiter ist fest codiert: Stufe 1 = Faktor 2,00 (grob), Stufe 5 = 0,50 (Referenz), Zwischenstufen, danach adaptiv feiner ÷√2 (0,35 … 0,13).
-2. Der Entscheider sucht bereits „von fein nach grob" die gröbste zusammenhängende Stufe, deren **gesamter feinerer Anteil** die Toleranz gegenüber der Referenz (feinste gültige Stufe) hält. Diese Logik passt schon zum Ziel und bleibt unverändert.
-3. Was fehlt: (a) die Referenzstufe ist nicht der Faktor von `VerificationFine` (External2D 0,5 / External3D 0,8 / Internal3D 1,0); (b) alle Stufen rechnen mit der **Numerik und Wandbehandlung des gewählten Presets** (z. B. StandardRans: Turbulenz 1. Ordnung, y⁺ 1,5, weniger Iterationen), nicht mit der des feinsten Presets — der Vergleich „grob gegen fein" mischt daher Netz- und Schemafehler; (c) nur der Netzfaktor variiert, die Prismen-/Layerparameter skalieren nicht mit.
+Die Kalibrierung soll für lange Optimierungen **Rechenzeit sparen**. Die Werte müssen nicht absolut genau sein, sondern **unter den Varianten vergleichbar** und **physikalisch plausibel**. Die feinste Stufe entspricht dem Preset `VerificationFine`, von dort wird der Kalibrierer gröber.
 
-## 2. Umbau (klein, additiv)
+Daraus folgt: entscheidend ist nicht „Abweichung zur Referenz ≤ Toleranz", sondern **„das grobe Netz trifft dieselbe Auswahl wie das feine"**. Ein konstanter Fehler von einigen Prozent stört die Rangfolge nicht, ein von Variante zu Variante wechselnder Fehler schon.
 
-| Schritt | Inhalt | Ort | Aufwand |
-| :--- | :--- | :--- | :--- |
-| K1 | Referenzfaktor `f_ref` aus `SimulationPresets` (`<Domain>:VerificationFine`, `MeshRefinementFactor`) statt Konstante 0,50; Leiter = `f_ref · {1; √2; 2; 2√2; 4}` (feinste zuerst) | `MeshCalibration.Run`, `RunIntermediateStages`, `EstimateCells` | klein |
-| K2 | Referenzstufe rechnet mit den **vollen** Preset-Solver-/Meshereinstellungen von `VerificationFine`; die gröberen Stufen mit denselben Solver-Einstellungen, damit nur das Netz variiert | `CalibrationCommand`, Overlay des Presets für den Kalibrier-Kontext | mittel |
-| K3 | `RefineAdaptively` (feiner als Referenz) entfällt als Standardweg: wer feiner als das Preset braucht, hat ein Preset-Problem (Meldung statt stiller Verfeinerung); Schalter zum Beibehalten | `RefineAdaptively` | klein |
-| K4 | Gewählte Stufe in `calibration.json` mit Differenz **zum Preset** und eindeutigem Vermerk „Referenz = VerificationFine" | `MeshCalibrationReporter` | klein |
-| K5 | Fingerprint (`MesherSchemeVersion`) hochzählen, alte `latest_calibration.json` als veraltet melden; Tests (`AdaptiveCalibrationTests`, `CalibrationAndVerificationTests`) anpassen; Doku `docs/` | Tests/Doku | klein |
-| K6 | Validierung: einen Benchmark (B2, Sekunden–Minuten) mit Leiter durchrechnen; feinste Stufe muss bit-gleich zum Preset-Lauf sein | Server | klein |
+## 2. Ist-Stand und Befunde (Code gelesen)
 
-## 3. Offene Entscheidungen (Nutzer)
+| # | Befund | Folge |
+| :--- | :--- | :--- |
+| B1 | `ExecuteCalibration` lud für OpenFOAM `su2.json` nach; damit galt die SU2-y⁺-Grenze **4,5** statt 150 (TargetYPlus 50 × 3) | jede OpenFOAM-Stufe mit Wandfunktion wurde verworfen → **behoben** (C0) |
+| B2 | Konvergenzflag nur aus `Su2_Converged`; `OpenFoam_Converged` unberücksichtigt (wirksam nur bei `TreatUnconvergedAsFailed = false`) | **behoben** (C0) |
+| B3 | Leiter fest 2,00 … 0,50, Referenz 0,50 relativ zum **gewählten** Preset. SU2 External3D: 0,5 ist feiner als `VerificationFine` (0,8) | teure Referenz, die nicht dem geprüften Preset entspricht |
+| B4 | Alle Stufen rechnen mit der Numerik des gewählten Presets; SU2-Stufen (Tag `Cal*`) zusätzlich mit dem strengen `ControlRuns`-Profil (bis 20.000 It.) | die Kalibrierung prüft **nicht** das, was die Optimierung später rechnet |
+| B5 | Nur eine Geometrie (Basisvariante), Entscheidung über absolute Abweichung | Rangfolge der Varianten wird nie geprüft |
+| B6 | y⁺ wird nur nach oben begrenzt, nicht auf die Fehlerzone (OpenFOAM: etwa 0,5–15) geprüft; der automatische Rückfall auf dickere Layer kann je Stufe/Variante verschiedenes y⁺ ergeben | Stufen oder Varianten in verschiedenen Wandregimen wären nicht vergleichbar |
+| B7 | `ChampionVerification` verfeinert nur um ÷√2 | die Endkontrolle nutzt nicht das geprüfte feinste Preset |
 
-- Soll die Kalibrierung bei External3D das feinste Preset (Stunden) jedes Mal voll rechnen, oder gilt ein vorhandenes `VerificationFine`-Ergebnis gleicher Geometrie als Referenz (Cache über Fingerprint)?
-- Maximalabstand der Leiter (4× zu grob) ist für SUBOFF-artige Fälle vermutlich sinnlos, Grenze je Domäne?
+## 3. Neuer Entwurf
+
+**Referenz** = `<Domain>:VerificationFine` vollständig (Netzfaktor, Numerik, Wandbehandlung), dieselbe Geometrie und Randbedingungen.
+**Kandidaten** = das tatsächliche Optimierungs-Preset (`StandardRans`/`FastConcept`) mit gröber werdenden Netzfaktoren (1, √2, 2, …), **ohne** `ControlRuns`-Verschärfung.
+**Sonden:** Basisvariante plus zwei weitere Varianten aus den Parametergrenzen (z. B. 25 %/75 %-Punkte, deterministisch), damit Unterschiede zwischen Varianten messbar sind.
+
+Ein Kandidat ist zulässig, wenn **alle** Punkte gelten:
+1. **Konvergiert**, Mesh-Gates bestanden (unverändert).
+2. **Gleiches Wandregime** in allen Sonden: OpenFOAM-y⁺ (Median) zwischen 20 und 150 und `EffectiveTargetYPlus` innerhalb ±30 % zueinander; keine Zelle im Bereich 0,5–15. SU2 bleibt y⁺ ≤ Grenze wie bisher.
+3. **Rangfolge:** Für jedes Sondenpaar stimmt das Vorzeichen des Unterschieds mit der Referenz überein, sofern |Δ_Ref| größer ist als die gemessene Unsicherheit; und |Δ_grob − Δ_Ref| ≤ 25 % · max |Δ_Ref| (Wert einstellbar).
+4. **Plausibilität:** Absolutwert der Basisvariante ≤ 10 % von der Referenz entfernt (Wert einstellbar). Ein konstanter Versatz ist erlaubt.
+
+**Auswahl:** der **billigste** (gemessene Laufzeit) zulässige Kandidat; bei keinem zulässigen Kandidaten der feinste mit deutlicher Warnung. Die Meldung nennt den geschätzten Zeitgewinn gegenüber der Referenz.
+**Endkontrolle:** Die besten N Varianten der Optimierung werden einmal mit `VerificationFine` nachgerechnet (ersetzt ÷√2).
+
+## 4. Arbeitsschritte
+
+| Schritt | Inhalt | Aufwand |
+| :--- | :--- | :--- |
+| **C0** (erledigt) | B1, B2 behoben, 4 neue Testfälle (`AdaptiveCalibrationTests`) | – |
+| **C1** | Referenz aus `VerificationFine`: Preset-Overlay für den Referenzlauf, Leiter relativ zum gewählten Preset; `ControlRuns` nur noch für die Referenz | mittel |
+| **C2** | Sondenvarianten (3) aus den Parametergrenzen; Referenz und Kandidaten je Sonde | mittel |
+| **C3** | Entscheider: Regeln 1–4, Auswahl nach Laufzeit; alter Toleranzpfad bleibt als Schalter `Criterion: "Absolute"` für Rückwärtskompatibilität | mittel |
+| **C4** | Regimeprüfung OpenFOAM (untere y⁺-Grenze, `EffectiveTargetYPlus` je Stufe und Variante) | klein |
+| **C5** | Cache: Referenzergebnis gleicher Geometrie/Fingerprint wird wiederverwendet (teure SU2-3D-Fälle) | klein |
+| **C6** | `ChampionVerification` mit `VerificationFine` statt ÷√2 | klein |
+| **C7** | Berichte/CSV, Fingerprint hochzählen (`MesherSchemeVersion`), Doku, Tests; Validierung auf zwei Fällen: Rohr (`BenchmarkPipeFriction`, Minuten) und ein optimierbares Projekt (PlateSpreader/PipeBend90) | mittel |
+
+## 5. Kosten und Risiken
+
+- Referenz dreimal statt einmal: bei OpenFOAM Minuten bis Stunden (Rohr ≈ 6–9 min, SUBOFF ≈ 15 min je Lauf), bei SU2-3D mehrere Stunden je Lauf. Deshalb Cache (C5) und für SU2-3D eine Einstellung „nur Basisvariante" (Regel 3 entfällt dann, wird im Bericht ausgewiesen).
+- Regel 3 hat bei sehr kleinen Unterschieden wenig Aussagekraft (Rauschen); Grenze ist die gemessene Unsicherheit je Metrik.
+- Die Schwellen (25 %, 10 %, y⁺ 20–150) sind begründete Startwerte, nicht kalibriert; in C7 an zwei Projekten prüfen.
+
+## 6. Offene Entscheidungen (Nutzer)
+
+1. Kriterium „Rangfolge + Plausibilität" statt „Abweichung ≤ Toleranz"?
+2. Drei Sonden (genauer) oder nur die Basisvariante (billiger, keine Rangfolgeprüfung) als Voreinstellung?
+3. Endkontrolle mit `VerificationFine`: alle Top 3 oder nur der Sieger?

@@ -204,7 +204,7 @@ namespace FluidForge.Tests
             ProjectContext ctx = OptimizeCommand.LoadConfiguration(projectDef, null);
 
             OpenFoamOptions openFoamOptions = ctx.LoadSolverOptions<OpenFoamOptions>("openfoam");
-            Assert.Equal(5.0f, openFoamOptions.TargetYPlus, 3);
+            Assert.Equal(30.0f, openFoamOptions.TargetYPlus, 3);
             Assert.Equal(0.0f, openFoamOptions.BaseCellSizeMm, 3);
             Assert.Equal(0, openFoamOptions.BoundaryLayerLayers);
             Assert.True(openFoamOptions.SecondOrderTurbulence);
@@ -241,7 +241,7 @@ namespace FluidForge.Tests
             Assert.Contains("nutUSpaldingWallFunction", nutField);
 
             string kField = File.ReadAllText(Path.Combine(caseDir, "0", "k"));
-            Assert.Contains("kLowReWallFunction", kField);
+            Assert.Contains("kqRWallFunction", kField);
 
             string fvSchemes = File.ReadAllText(Path.Combine(caseDir, "system", "fvSchemes"));
             Assert.Contains("bounded Gauss linearUpwind grad(k);", fvSchemes);

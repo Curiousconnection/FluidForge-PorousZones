@@ -373,7 +373,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `RelativeDriftTolerance` | `float` | `0.005` | Maximum allowed relative drift across the trailing window. |
 | `AbsoluteTolerances` | `Dictionary<string, float>` | `{}` | Per-metric minimum absolute tolerance overrides used with `MetricTolerance` (`|Δ| <= RelativeDriftTolerance * |mean| + Absolute`). |
 | `TreatUnconvergedAsFailed` | `bool` | `true` | Marks unconverged runs as failed (`SimulationFailed = true`). |
-| `TargetYPlus` | `float` | `5.0` | Target wall $y^+$ (`FastConcept = 30.0`, `StandardRans = 5.0`, `VerificationFine = 5.0`; uses All-$y^+$ `nutUSpaldingWallFunction` + `kLowReWallFunction`). |
+| `TargetYPlus` | `float` | `5.0` | Target wall $y^+$ (`FastConcept = 50.0`, `StandardRans = 50.0`, `VerificationFine = 30.0`; `nutUSpaldingWallFunction` + `omegaWallFunction` `binomial`). |
 | `YPlusWarnFactor` | `float` | `3.0` | Warning multiplier on the **effective** `TargetYPlus` (the y+ the layer planning aimed for, `EffectiveTargetYPlus`); `YPlus_P95` above it logs `[YPlusP95]` and sets `YPlusP95Warning = 1` (no failure). |
 | `ExportVtk` | `bool` | `false` | Runs `foamToVTK` after solving to export VTK post-processing files. |
 | `OpenFoamBashrcPath` | `string` | `""` | Explicit path to OpenFOAM's `etc/bashrc` (`""` auto-detects `/usr/lib/openfoam/openfoam2506/etc/bashrc` or fallback paths). |

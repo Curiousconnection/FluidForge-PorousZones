@@ -530,12 +530,12 @@ namespace FluidForge.Tests
         }
 
         [Theory]
-        [InlineData("Internal3D:FastConcept", 10f, 30f, false)]
-        [InlineData("Internal3D:StandardRans", 20f, 5f, false)]
-        [InlineData("Internal3D:VerificationFine", 32f, 5f, true)]
-        [InlineData("External3D:FastConcept", 60f, 30f, false)]
-        [InlineData("External3D:StandardRans", 120f, 5f, false)]
-        [InlineData("External3D:VerificationFine", 200f, 5f, true)]
+        [InlineData("Internal3D:FastConcept", 10f, 50f, false)]
+        [InlineData("Internal3D:StandardRans", 20f, 50f, false)]
+        [InlineData("Internal3D:VerificationFine", 32f, 30f, true)]
+        [InlineData("External3D:FastConcept", 60f, 50f, false)]
+        [InlineData("External3D:StandardRans", 120f, 50f, false)]
+        [InlineData("External3D:VerificationFine", 200f, 30f, true)]
         public void All_OpenFoam_Presets_Enforce_ScaleInvariant_AutoSizing_And_YPlus_Defaults(
             string presetName,
             float expectedCellsPerCharLen,

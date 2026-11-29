@@ -62,6 +62,14 @@ Use `"Preset": ""` or `"Preset": "Custom"` to disable Layer 1.5 completely.
 
 ---
 
+### 2.2 Wall-Resolved OpenFOAM Layers (expert option, not a preset)
+
+The presets use wall functions ($y^+ \approx 30$ / $50$) because they mesh reliably on branched geometry and agree with the literature benchmarks within about 1.5 %. Findings from November 2026 for k-omega SST (details in `.plans/phase4_2c_recherche_presets_openfoam_su2.md`):
+
+- **$y^+ \approx 0.5$ to $2$ is the least accurate choice**: the official `turbulentFlatPlate` case is 4 to 8 % low in skin friction there; $y^+ \approx 5$ to $10$ is 1 to 6 % high (plate and pipe). Only $y^+ \lesssim 0.1$ reaches about 1 %; wall functions at $y^+$ 30 to 100 are within 1 to 3 % on the plate.
+- **Wall-resolved runs** ($y^+ \approx 0.04$ to $0.1$, about 40 layers, growth 1.2) gave +0.3 % for the straight pipe and +0.1 % for SUBOFF (test cases outside the pipeline). This works on smooth bodies only: on branched channels snappyHexMesh builds less than 60 % of the layers.
+- **What it would take:** `TargetYPlus: 0.1` and `MinFirstLayerToSurfaceCellRatio: 0` in `solvers/openfoam.json`, plus three changes that are **not implemented**: more than 28 layers, relaxed layer quality limits in snappyHexMesh, and an aspect-ratio limit above OpenFOAM's 1000 in the mesh gate (3000 to 7000 occur at the wall). The gate rejects such meshes today.
+
 ## 3. CLI Transparency (`--print-config` & `--dump-preset`)
 
 - **Inspect the full preset catalog:**

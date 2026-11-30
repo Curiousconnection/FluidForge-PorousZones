@@ -184,9 +184,12 @@ Tomor & Kristóf 2016, DOI 10.3311/PPme.8518 (frei zugänglich): Kopfrohr Ø 20 
 
 **Hauptfall bestanden (15 von 15), Nebenfall 14 von 15.** Größte Abweichung im Hauptfall 0,74 Prozentpunkte (Re 13.200, Auslass 4, −3,3 %). Die Re-Abhängigkeit der Rechnung (Auslass 1: 16,2 → 15,6) ist etwas größer als die gemessene. Einschränkung: y⁺ im Median 4 bis 14 (Puffer- und Wandfunktionsbereich gemischt); Auslässe enden am Port, ohne die Kästen des Papers.
 
-### [ ] A8 — Zurückgehaltener Fall: rückspringende Stufe
+### [x] A8 — Zurückgehaltener Fall: rückspringende Stufe
 
 NASA TMR / Driver & Seegmiller, Re_H = 36.000, Wiederanlegelänge 6,26 ± 0,10 Stufenhöhen (https://tmbwg.github.io/turbmodels/backstep_val.html). **Grenze, vorab festgelegt:** ±10 %. Einmal rechnen, Ergebnis in jedem Fall berichten, danach keine Preset-Änderung. Erst nach A7 starten.
+
+**Ergebnis 30.11. (ein Lauf, `work_a8_backstep` auf BIC_10, Preset unverändert): bestanden.** Wiederanlegen bei x_r = 5,78 H (Auswertung nach E-Auto-21), gegen 6,26 H also **−7,7 %** (Grenze ±10 %). 1.001.600 Zellen, 950 Iterationen, `SimulationFailed=0`, `Feasible=1`, `Converged=1`, `Unsteady=0`, Schichtdeckung 99,7 %, y⁺ Median 24,7. Weitere Vorzeichenwechsel bei 0,35 bis 0,42 H (Eckenwirbel).
+Anströmung: Kern U = 44,6 m/s bei x = −4 H (Re_H = 36.300, Soll 36.000); θ/H ≈ 0,16 (Versuch etwa 0,14 bei Re_θ = 5.000), Grenzschicht also etwas dicker. Nicht geprüft: Netzunabhängigkeit des Ergebnisses und der Verlauf von C_f und C_p. Nur ein Lauf, die Richtung (zu kurz) ist für kOmegaSST ungewöhnlich (üblich etwa 6,4 bis 6,6 H); deshalb ist die Wiederanlegelänge kein Beleg für eine bestimmte Genauigkeit. **Das Preset ist jetzt eingefroren.**
 
 ### [ ] A9 — Auflösungsgrenze am Showcase
 

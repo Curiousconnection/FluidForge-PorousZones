@@ -1,2 +1,3 @@
 nach bericht mal ordentlich aufräumen und löschen. 
 
+irgendwann müsste "cfd" unter solvers im core mal in su2 umgenannt werden. sonst denkt man hä warum gibts cfd und openfoam, ist das nicht cfd?

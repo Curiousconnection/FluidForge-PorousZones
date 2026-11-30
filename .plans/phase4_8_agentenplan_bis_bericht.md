@@ -53,6 +53,7 @@ Nutzerauftrag: Rest des Plans ohne Rückfragen abarbeiten, vernünftige Entschei
 | E-Auto-21 | A8-Auswertung, vor dem Lauf festgelegt: über die Scheibenbreite gemittelte Wandschubspannung in x am Boden (y = 0); Wiederanlegen = letzter Vorzeichenwechsel von rückwärts nach vorwärts bei x > 0; Wert vom Ende des Laufs, kein Glätten. Eckenwirbel zählt nicht | eindeutige, übliche Definition | – |
 | E-Auto-22 | A9 vor dem ersten Lauf festgelegt: Entwürfe #167 (Basis), #254 (1D-Rang 1 mit kleinem ΔP) und #178 (1D-Rang 75, Durchschnitt), Netzfaktoren 0,90 / 0,95 / 1,00 / 1,05 / 1,10. Streuung s je Ziel über die drei Entwürfe gepoolt (12 Freiheitsgrade; ΔP relativ zum Mittel je Entwurf, `FlowImbalance` und Cv absolut); kleinste sichere Differenz = 2,18 · √2 · s (95 %, zweiseitig). Ungültige Läufe werden genannt und nicht ersetzt (Freiheitsgrade dann kleiner) | Auswahl nach 1D, nicht nach CFD; Grenze vor den Zahlen. `n167_1.00` wird als Faktor 1,00 wiederverwendet (gleiches Netz wie Preset) | – |
 | E-Auto-23 | A10 vor dem ersten Lauf festgelegt: je Seed 36 Varianten (6 Iterationen zu 6, davon 18 Sobol-Anfang, danach qNEHVI), Seed 1 auf BIC_10, Seed 2 auf BIC_12, 18 Kerne, Preset unverändert, `MeshCalibration` Manual, `ExportVtk` aus (nur Platz, BIC_12 hat 74 GB frei). Vergleich: Ringleitung Ø 8 / 9 / 10 / 11 / 12 / 13 / 13,6 **mit** Rippe (gleiche Aufgabe) und **ohne** Rippe (geschlossener Ring, leichtere Aufgabe), je ein Lauf, gleiches Preset (Ø 13 und Ø 9 mit Rippe: `nref13_1.00`, `nref9_1.00`). Verglichen wird gegen die Ringe mit Rippe: Erfolg, wenn für beide Seeds ein gültiger Entwurf den besten Ring in mindestens einem Ziel um mehr als die A9-Grenze schlägt und im anderen nicht mehr als diese Grenze verliert (Ring mit dem kleinsten Wert dieses Ziels). Ring ohne Rippe wird zusätzlich berichtet | Plan verlangte Variantenzahl mit dem Nutzer; der hat autonom freigegeben | – |
+| E-Auto-24 | BIC_12 war knapp (63 GB frei): 10 abgeschlossene Ergebnisordner in geprüfte Archive gepackt (Dateizahl verglichen, dann Original entfernt); nichts weggeworfen. Außerdem: ein falsch aufgerufenes `killown.sh` hat auf BIC_10 nur den eigenen Warteschlangen-Prozess beendet; die restlichen A9-Läufe wurden neu eingereiht, kein Ergebnis verloren. A9 begann auf BIC_12 wenige Minuten vor dem Ende von A8; das Preset wurde danach nicht geändert | Platz für A10 | Archive entpacken |
 
 ## 2. Arbeitspakete
 
@@ -191,9 +192,29 @@ NASA TMR / Driver & Seegmiller, Re_H = 36.000, Wiederanlegelänge 6,26 ± 0,10 S
 **Ergebnis 30.11. (ein Lauf, `work_a8_backstep` auf BIC_10, Preset unverändert): bestanden.** Wiederanlegen bei x_r = 5,78 H (Auswertung nach E-Auto-21), gegen 6,26 H also **−7,7 %** (Grenze ±10 %). 1.001.600 Zellen, 950 Iterationen, `SimulationFailed=0`, `Feasible=1`, `Converged=1`, `Unsteady=0`, Schichtdeckung 99,7 %, y⁺ Median 24,7. Weitere Vorzeichenwechsel bei 0,35 bis 0,42 H (Eckenwirbel).
 Anströmung: Kern U = 44,6 m/s bei x = −4 H (Re_H = 36.300, Soll 36.000); θ/H ≈ 0,16 (Versuch etwa 0,14 bei Re_θ = 5.000), Grenzschicht also etwas dicker. Nicht geprüft: Netzunabhängigkeit des Ergebnisses und der Verlauf von C_f und C_p. Nur ein Lauf, die Richtung (zu kurz) ist für kOmegaSST ungewöhnlich (üblich etwa 6,4 bis 6,6 H); deshalb ist die Wiederanlegelänge kein Beleg für eine bestimmte Genauigkeit. **Das Preset ist jetzt eingefroren.**
 
-### [ ] A9 — Auflösungsgrenze am Showcase
+### [x] A9 — Auflösungsgrenze am Showcase
 
 Drei Entwürfe mit fünf Netzfaktoren (0,90 / 0,95 / 1,00 / 1,05 / 1,10) im feinsten Preset. Daraus je Ziel die kleinste Differenz, die sicher über dem Netzrauschen liegt; Wert hier eintragen. Das ist keine Kalibrierung, es misst nur die Aussagekraft.
+
+**Ergebnis 30.11. (15 Läufe, Preset unverändert, 18 Kerne).** Werte: ΔP in Pa / `FlowImbalance` in % / Cv.
+
+| Netzfaktor | #167 | #254 | #178 |
+|---|---|---|---|
+| 0,90 | 28.536 / 70,84 / 0,167 | 43.836 / 84,40 / 0,203 | **ungültig** (68.025 / 121,62 / 0,253) |
+| 0,95 | 28.946 / 69,22 / 0,162 | 45.607 / 91,12 / 0,221 | 64.546 / 123,44 / 0,277 |
+| 1,00 | 29.096 / 71,33 / 0,162 | **ungültig** (45.243 / 90,79 / 0,216) | 67.694 / 119,38 / 0,262 |
+| 1,05 | 29.006 / 72,52 / 0,164 | 45.016 / 88,59 / 0,210 | 65.816 / 119,58 / 0,266 |
+| 1,10 | 28.744 / 63,60 / 0,156 | **ungültig** (44.301 / 84,91 / 0,207) | 66.373 / 118,23 / 0,259 |
+
+12 von 15 gültig. Die drei ungültigen Läufe liefen bis 2.000 Iterationen, ohne dass das Konvergenz-Gate sie als stationär oder als stabil gemittelt annahm (`FailedStage=Solver`, `SimulationFailed=1`). Sie zählen nicht, auch wenn die Werte in Klammern nahe liegen; nicht ersetzt (E-Auto-22). Damit 9 Freiheitsgrade, t = 2,26.
+
+| Ziel | s (gepoolt) | **kleinste sichere Differenz** |
+|---|---|---|
+| Druckverlust | 1,57 % | **5,0 %** |
+| `FlowImbalance` (Spannweite / Mittel) | 3,12 | **10,0 Prozentpunkte** |
+| Cv (nur Zusatz) | 0,0068 | **0,022** |
+
+Einordnung: `FlowImbalance` hängt an zwei einzelnen Auslässen und rauscht deshalb stark (#167: ein Ausreißer, 63,6 gegen 69 bis 73). Für #167 allein wäre das Druckverlust-Rauschen mit 0,8 % halb so groß; die gepoolte Grenze gilt trotzdem. Erwartung für A10: etwa jeder fünfte Lauf kann am Konvergenz-Gate scheitern; Gate und Iterationszahl bleiben.
 
 ### [ ] A10 — Showcase rechnen
 

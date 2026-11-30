@@ -275,6 +275,3 @@ All 980+ unit tests run in seconds on Windows and Linux without external solvers
 3. **The core knows no metric names** — even `RequiredMetrics` is passed to `WorkflowController` purely as `IReadOnlyCollection<string>`.
 4. **No silent project fallback in `Program.cs` or `sim-runner.sh`** — a typo in the project name aborts immediately rather than running the wrong component for hours.
 5. **The folder name is the sole source of the project name** — there is no `"ProjectName"` field in `project.json`.
-
-### Outlook & Next Milestones
-Historical refactoring notes and current development plans are documented in **[`.plans/README.md`](../../.plans/README.md)** and **[`.plans/ROADMAP.md`](../../.plans/ROADMAP.md)**.

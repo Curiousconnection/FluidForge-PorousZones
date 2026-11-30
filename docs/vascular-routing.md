@@ -104,7 +104,7 @@ warning when they do not fit the preset (`docs/physics-presets.md`, section 2.1)
 ## What the kernel guarantees, and its limits
 
 - Deterministic (bit-identical on the same machine), no exceptions or NaN on 5800+ random 3D problems, measured raw
-  feasibility 93–99 % on the reference parts (plan `phase4_3a_vascular_v5_general_3d_engine.md`, sections 9.9–9.10).
+  feasibility 93–99 % on the reference parts.
 - The printable shell always contains fluid + wall (also at junction blends); mesh dust below 1 mm³ is removed.
 - Tested limits: port tilt up to 45°, up to 24 outlets; many outlets (≥ 17) in small build spaces reach 88–93 %.
 - The 1D pressure drop is a ranking model, not an absolute prediction — use the CFD result for decisions. It includes the

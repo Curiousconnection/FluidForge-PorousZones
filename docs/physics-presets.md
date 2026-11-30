@@ -86,7 +86,7 @@ Notes:
 
 ### 2.3 Wall-Resolved OpenFOAM Layers (expert option, not a preset)
 
-The presets use wall functions ($y^+ \approx 30$ / $50$) because they mesh reliably on branched geometry and agree with the literature benchmarks within about 1.5 %. Findings from November 2026 for k-omega SST:
+The presets use wall functions ($y^+ \approx 30$ / $50$) because they mesh reliably on branched geometry and agree with the literature benchmarks within about 1.5 %. Findings from November 2026 for k-omega SST (details in `.plans/phase4_2c_recherche_presets_openfoam_su2.md`):
 
 - **$y^+ \approx 0.5$ to $2$ is the least accurate choice**: the official `turbulentFlatPlate` case is 4 to 8 % low in skin friction there; $y^+ \approx 5$ to $10$ is 1 to 6 % high (plate and pipe). Only $y^+ \lesssim 0.1$ reaches about 1 %; wall functions at $y^+$ 30 to 100 are within 1 to 3 % on the plate.
 - **Wall-resolved runs** ($y^+ \approx 0.04$ to $0.1$, about 40 layers, growth 1.2) gave +0.3 % for the straight pipe and +0.1 % for SUBOFF (test cases outside the pipeline). This works on smooth bodies only: on branched channels snappyHexMesh builds less than 60 % of the layers.

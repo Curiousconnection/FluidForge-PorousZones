@@ -49,6 +49,7 @@ Nutzerauftrag: Rest des Plans ohne Rückfragen abarbeiten, vernünftige Entschei
 | **E-Auto-17 (weicht von „Ø 4“ ab, Nutzer informieren)** | Auslässe Ø 3 statt Ø 4 für Baum **und** Vergleichsring (`OutletDiameterMm`, `OutletRadius`); Murray-Grenzen 1,9 bis 2,6 (dickerer Stamm) | Flächenverhältnis Auslass zu Einlass war 1,9, übliche Verteilerregel höchstens etwa 1; die Auslässe am Einlass blieben im CFD ohne Durchfluss. Grobes CFD (rf 1,30): Baum #45 Ø 4 Cv 0,53 / 30,3 kPa, Baum #167 Ø 3 Cv 0,17 / 29,4 kPa; Ring Ø 13 Ø 4 0,305 / 40,8 kPa, Ring Ø 13 Ø 3 0,15 / 47,0 kPa (Drift 1,8 %, nicht gewertet). Gilt für beide Bauteile, vor A9 und A10 festgelegt | `OutletRadius` auf 2, Murray-Grenzen |
 | E-Auto-18 | Grenzschichtdicke zusätzlich am kleinsten Port gedeckelt (0,10 · d), nur mit `CellsPerSmallestPort` > 0 | snappy verwirft Schichten dicker als 0,3 · Radius; bei Ø 3 fiel die Schichtabdeckung auf 83 bis 88 % (Grenze 85 %) | Commit 18f14f8 |
 | E-Auto-19 | Testschwelle „fast alle Entwürfe gültig“ 92 % auf 88 % (54 von 60; 272 von 300) | dickere Stämme kosten etwas Platz; ungültige Entwürfe werden vor dem Netz verworfen, kein CFD | Test |
+| E-Auto-20 | `Internal3D:Turbulent:VerificationFine` mit `CellsPerSmallestPort = 12` (A6-Abschluss), sonst unverändert; ab jetzt eingefroren für A7 bis A10 | Netzstudie A6 (a) und (b) | Commit cfb92d1 |
 
 ## 2. Arbeitspakete
 
@@ -129,7 +130,7 @@ Neues Projekt aus `_TemplateVascular3D` (`scripts/new-project.ps1`), dazu das Ve
 **Erledigt 29.11.:** `src/projects/TwoTierRing` (Vorlage plus `TwoTierRingSolidBuilder`) und `TwoTierRingReference`. Bauteil 179 × 161 × 55 mm, rund 200 cm³, ein wasserdichter Körper; in der Luft beginnende Stellen werden gesucht und automatisch mit einer Säule versehen (Median-Entwurf 0, bester 1 am Stutzenrand). Gültig 57 / 60 im Test. Smoke-Test 6/6, alle 9 Parameter wirksam. 1D: beste Halton-Entwürfe Cv 0,27 bei 35 kPa bzw. 0,28 bei 21 kPa; **Ringleitung Cv 0,165 bei 20 kPa** — ein starkes Vergleichsbauteil, der Gewinn ist nicht selbstverständlich.
 **Nicht geprüft:** Wandstärke im Slicer, echter Druck, Dichtheit.
 
-### [~] A6 — Netz für Innenströmung
+### [x] A6 — Netz für Innenströmung
 
 - Netzgröße am kleinsten relevanten Kanal statt nur am Einlass, feinerer Kern; allgemein, nicht für einen Fall.
 - Netzstudie mit drei systematisch verfeinerten Netzen (Faktor mindestens 1,3 je Schritt, y⁺ gleich halten) an (a) einem showcase-ähnlichen Verzweigungsstück und (b) dem Verteiler aus A7. **Literaturwerte dabei nicht ansehen oder vergleichen.**
@@ -143,6 +144,17 @@ Neues Projekt aus `_TemplateVascular3D` (`scripts/new-project.ps1`), dazu das Ve
 **A6 (a) am Entwurf #45 Ø 4 (Grenzen wie oben):** 513.815 / 909.259 / 1.631.837 Zellen, 9 / 20 / 47 min; ΔP 30.274 / 30.345 / 29.963 Pa (mittel zu fein 1,3 %, erfüllt). Anteile mittel zu fein bis 2,9 Prozentpunkte (Auslass 9, pendelt langsam mit 10; feiner Lauf Drift 4,2 %, vom Gate verworfen): **Grenze verfehlt**; alle übrigen Auslässe höchstens 1,0. Wegen E-Auto-17 am neuen Entwurf wiederholt: `n167_1.30, _1.00` (BIC_10), `_0.769` (BIC_12).
 
 **A6 (a) neu:** Läufe `work_h45_1.30, _1.00` (BIC_10) und `_0.769` (BIC_12) mit korrigierten Ports, Rippe, festen Auslässen und neuem 1D. Frühere m-, g-Läufe verworfen (Portfehler; g1 instationär, ΔP-Drift 28 %).
+
+**A6 (a) am endgültigen Entwurf #167 (Ø 3), Grenzen erfüllt:**
+
+| Netzfaktor | Zellen | Zeit (18 Kerne) | ΔP Pa | Cv | y⁺ Median |
+|---|---|---|---|---|---|
+| 1,30 | 878.309 | 19 min | 29.626 | 0,171 | 26,9 |
+| 1,00 (Preset) | 1.565.197 | 39 min | 29.096 | 0,162 | 26,7 |
+| 0,769 | 2.792.966 | 89 min | 29.016 | 0,166 | 23,8 |
+
+Mittel zu fein: ΔP 0,3 %, größte Anteilsänderung 0,17 Prozentpunkte (Auslass 12: 5,56 zu 5,70). Alle `SimulationFailed=0`, `Feasible=1`, `Converged=1`, aber `OpenFoam_Unsteady=1` (schwankt leicht, Mittelung über 200 Iterationen).
+**Preset-Entscheid (E-Auto-20):** `CellsPerSmallestPort = 12`. Rohr, SUBOFF und NACA: Netz unverändert (am Rohr bestimmt der Einlass die Zellgröße, SUBOFF ist extern), deshalb nicht nachgerechnet.
 
 **Zwischenstand 29.11., 21:00 (Basisentwurf):** m1 1,47 Mio. Zellen, 36 min, ΔP 102.818 Pa, Cv 0,564; m2 2,79 Mio. (Netzprüfung erst mit Faktor × 0,97 bestanden), 80 min, ΔP 100.846 Pa, Cv 0,553, `OpenFoam_Unsteady=1`. ΔP ändert sich um 2,0 %, die Anteile aber um bis zu 4,2 Prozentpunkte. m3 läuft; danach `q12b.sh` (Verteiler). BIC_10: `show_g1..g3` (Entwurf #45).
 

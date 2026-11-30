@@ -45,8 +45,8 @@ imgui.ini
 # renaming the pattern above does not accidentally commit it.
 .claude/settings.local.json
 
-# Personal assessment / strategy notes (not for the public repository)
-.plans/**/strategie_und_projektbewertung.md
+# Plans and personal notes (kept locally only)
+.plans/
 
 # Local IDE settings
 .vscode/

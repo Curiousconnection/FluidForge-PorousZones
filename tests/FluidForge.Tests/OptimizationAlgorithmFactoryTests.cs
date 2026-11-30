@@ -45,7 +45,7 @@ namespace FluidForge.Tests
         }
 
         /// <summary>
-        /// Default since 2026-11-08: Bayes (10 × 10 comparison on Naca2D, see .plans/vergleich_optimierer.md).
+        /// Default since 2026-11-08: Bayes (10 × 10 comparison on Naca2D).
         /// </summary>
         [Fact]
         public void Framework_Defaults_To_Bayes()

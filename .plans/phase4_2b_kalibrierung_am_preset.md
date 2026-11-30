@@ -60,7 +60,7 @@ Ein Kandidat ist zulässig, wenn **alle** Punkte gelten:
 2. Sonden umschaltbar: `Probes: "ThreeVariants"` (Standard) oder `"BaseOnly"`.
 3. Endkontrolle: die besten drei (`ChampionVerification.TopN = 3`) mit `VerificationFine` (`Reference: "Auto"`).
 
-## 7. Erprobung (BIC_10 `~/Documents/FluidForge_c1`, Daten `docs/report/data/kalibrierung/`)
+## 7. Erprobung (BIC_10 `~/Documents/FluidForge_c1`, Daten `docs/report/data/vorstudien_nicht_im_bericht/netzkalibrierung_erprobung/`)
 
 | Fall | Referenz | Streuung der Referenz | Ergebnis |
 | :--- | :--- | :--- | :--- |

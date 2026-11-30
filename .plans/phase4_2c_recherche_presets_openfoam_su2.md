@@ -1,7 +1,7 @@
 # Phase 4.2c — Recherche: Einstellungen für robuste und genaue Presets (OpenFOAM, SU2)
 
 > **Stand 29.11.2026.** Auftrag: einen Schritt zurück, Literatur und Dokumentation lesen, Nützliches auswählen, Presets damit neu testen. Ergänzt [`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md) §10.
-> **Kennzeichnung:** **[Q]** = in der Quelle gelesen · **[S]** = nur Suchtreffer/Zusammenfassung gelesen · **[M]** = selbst gemessen (Skripte `docs/report/scripts/b3_axi/`, Server `~/Documents/FluidForge_y1`).
+> **Kennzeichnung:** **[Q]** = in der Quelle gelesen · **[S]** = nur Suchtreffer/Zusammenfassung gelesen · **[M]** = selbst gemessen (Skripte `docs/report/scripts/vorstudie_wandbehandlung/`, Server `~/Documents/FluidForge_y1`).
 
 ## 1. Kurzfassung
 
@@ -127,7 +127,7 @@ Pipeline-Läufe (BIC_10 `~/Documents/FluidForge_f1`, Preset `VerificationFine` u
 | B3b SUBOFF, SU2 (Lauf C, y⁺ 1) | 5,47 Mio. | – | 1,04 | **C_T = 0,003102**, konvergiert, Gate bestanden | −1,5 % |
 | B3b SUBOFF, SU2 (Lauf E3, y⁺ 0,2; nur Zusatzinfo) | 6,13 Mio. | 50 | 0,21 | C_T = 0,003175, 4.002 It., konvergiert | +0,8 % (+2,3 % zu Lauf C) |
 
-**Netzstreuung (29.11., BIC_10 `FluidForge_s1`, Netzfaktor × 0,95 / 1,00 / 1,05, Daten `docs/report/data/netzstreuung`):** Rohr λ 0,01844 / 0,01838 / 0,01870 = +1,9 / +1,5 / **+3,3 %**; SUBOFF OpenFOAM C_T 0,003188 / 0,003190 / 0,003199 = +1,2 / +1,3 / +1,6 %. λ ist eine Differenz zweier Läufe (60 D − 40 D) und verstärkt Netzrauschen; zwei der vier neuen Rohrnetze (40 D × 0,95, 60 D × 1,05) hatten erhöhte Schiefe (2,5 / 2,9 statt 0,36) und y⁺-Spitzen um 73. **Die 3 % hält das Rohr also nicht auf jedem Netz.**
+**Netzstreuung (29.11., BIC_10 `FluidForge_s1`, Netzfaktor × 0,95 / 1,00 / 1,05, Daten `docs/report/data/im_bericht_verwendet/netzstreuung_rohr_und_suboff`):** Rohr λ 0,01844 / 0,01838 / 0,01870 = +1,9 / +1,5 / **+3,3 %**; SUBOFF OpenFOAM C_T 0,003188 / 0,003190 / 0,003199 = +1,2 / +1,3 / +1,6 %. λ ist eine Differenz zweier Läufe (60 D − 40 D) und verstärkt Netzrauschen; zwei der vier neuen Rohrnetze (40 D × 0,95, 60 D × 1,05) hatten erhöhte Schiefe (2,5 / 2,9 statt 0,36) und y⁺-Spitzen um 73. **Die 3 % hält das Rohr also nicht auf jedem Netz.**
 
 **Einschränkungen, ehrlich:** (1) Das Rohr liegt in 1D bei y⁺ 30 −1,4 %, in 3D +1,5 %. Die rund 3 Punkte Unterschied kommen vermutlich aus der eckigen Rohrkontur (nur Vermutung, nicht getrennt); das Ergebnis enthält also Fehlerausgleich. (2) Der Fehler der Wandfunktion wächst mit Re (−3,6 % bei 10⁶). (3) Das 3D-Rohr mit y⁺ ≈ 0,04 liegt bei +0,3 % (λ = 0,01816, Re 10⁵), SUBOFF-3D mit y⁺ 0,1 bei +0,1 % (C_T 0,003152); das gilt nur für glatte Körper und bräuchte die Gate-Änderung. (4) Auf verzweigten Geometrien wurde nur die Vernetzung, nicht die Strömungsgenauigkeit geprüft. (5) B3b Lauf E3 (y⁺ 0,2) liegt 2,3 % über Lauf C, aber auch 1,7–2,5 % über den 2D-SU2-Werten (y⁺ 0,02–0,1); Schichtdicke und Layerzahl änderten sich mit, Ursache ungeklärt (Details `phase4_8` A0).
 

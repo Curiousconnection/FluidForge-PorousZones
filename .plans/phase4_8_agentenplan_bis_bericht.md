@@ -51,6 +51,7 @@ Nutzerauftrag: Rest des Plans ohne Rückfragen abarbeiten, vernünftige Entschei
 | E-Auto-19 | Testschwelle „fast alle Entwürfe gültig“ 92 % auf 88 % (54 von 60; 272 von 300) | dickere Stämme kosten etwas Platz; ungültige Entwürfe werden vor dem Netz verworfen, kein CFD | Test |
 | E-Auto-20 | `Internal3D:Turbulent:VerificationFine` mit `CellsPerSmallestPort = 12` (A6-Abschluss), sonst unverändert; ab jetzt eingefroren für A7 bis A10 | Netzstudie A6 (a) und (b) | Commit cfb92d1 |
 | E-Auto-21 | A8-Auswertung, vor dem Lauf festgelegt: über die Scheibenbreite gemittelte Wandschubspannung in x am Boden (y = 0); Wiederanlegen = letzter Vorzeichenwechsel von rückwärts nach vorwärts bei x > 0; Wert vom Ende des Laufs, kein Glätten. Eckenwirbel zählt nicht | eindeutige, übliche Definition | – |
+| E-Auto-22 | A9 vor dem ersten Lauf festgelegt: Entwürfe #167 (Basis), #254 (1D-Rang 1 mit kleinem ΔP) und #178 (1D-Rang 75, Durchschnitt), Netzfaktoren 0,90 / 0,95 / 1,00 / 1,05 / 1,10. Streuung s je Ziel über die drei Entwürfe gepoolt (12 Freiheitsgrade; ΔP relativ zum Mittel je Entwurf, `FlowImbalance` und Cv absolut); kleinste sichere Differenz = 2,18 · √2 · s (95 %, zweiseitig). Ungültige Läufe werden genannt und nicht ersetzt (Freiheitsgrade dann kleiner) | Auswahl nach 1D, nicht nach CFD; Grenze vor den Zahlen. `n167_1.00` wird als Faktor 1,00 wiederverwendet (gleiches Netz wie Preset) | – |
 
 ## 2. Arbeitspakete
 

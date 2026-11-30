@@ -340,6 +340,12 @@ namespace FluidForge.Tests
             Gmsh2DMesherOptions gmsh2d = JsonConfigLoader.LoadWithPresetCore(
                 new Gmsh2DMesherOptions(), preset.Name, preset.GetSolverOverrides("solvers/gmsh.json"), printOrigins: false).Value;
             Assert.Equal(1.15f, gmsh2d.BoundaryLayerGrowthRate);
+            Assert.Equal(0.003f, gmsh2d.SurfaceCellSizeFactor);
+            Assert.Equal(0.015f, gmsh2d.NearfieldCellSizeFactor);
+            Assert.Equal(0.015f, gmsh2d.WakeCellSizeFactor);
+            Assert.Equal(5.0f, gmsh2d.WakeLengthFactor);
+            Assert.Equal(0.008f, gmsh2d.DetailBoxCellSizeFactor);
+            Assert.Equal(0.2f, gmsh2d.EdgeRefinementFactor);
         }
 
         [Fact]

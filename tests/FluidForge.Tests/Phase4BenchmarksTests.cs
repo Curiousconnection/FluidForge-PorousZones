@@ -351,6 +351,13 @@ namespace FluidForge.Tests
             {
                 var su2 = ctx.LoadSolverOptions<FluidForge.Solvers.Cfd.Su2SolverOptions>("su2");
                 Assert.Equal(0.5f, su2.VenkatLimiterCoeff, 3);
+
+                // The benchmark checks the preset mesh: the project must not override it.
+                var gmsh = ctx.LoadSolverOptions<FluidForge.Solvers.Cfd.Gmsh2DMesherOptions>("gmsh");
+                var preset = SimulationPresets.Resolve(expectedPreset)!;
+                var fromPreset = JsonConfigLoader.LoadWithPresetCore(
+                    new FluidForge.Solvers.Cfd.Gmsh2DMesherOptions(), preset.Name, preset.GetSolverOverrides("solvers/gmsh.json"), printOrigins: false).Value;
+                Assert.Equal(System.Text.Json.JsonSerializer.Serialize(fromPreset), System.Text.Json.JsonSerializer.Serialize(gmsh));
             }
         }
     }

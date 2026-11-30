@@ -58,12 +58,12 @@ Every project lives in its own folder under `src/projects/<Name>/` with clean JS
    dotnet run --project src\FluidForge --no-build -- MyComponent --smoke-test
    ```
 4. **Deploy and run on the Linux compute server:**
-   - **First-Time Server Setup:** Run [`src/FluidForge/setup_server.sh`](src/FluidForge/setup_server.sh) once on a fresh Ubuntu server (rootless, installs Miniforge3 into `~/miniconda`, `conda-forge` packages, SU2, MPICH, Gmsh, PicoGK, .NET 9, and `opt-py`). Configure an SSH host alias + key in `~/.ssh/config` and pass `-Server <Alias>` (e.g., `-Server BIC_09`, default `BIC_12`). See [`scripts/README.md`](scripts/README.md) for details.
+   - **First-Time Server Setup:** Run [`src/FluidForge/setup_server.sh`](src/FluidForge/setup_server.sh) once on a fresh Ubuntu server (rootless, installs Miniforge3 into `~/miniconda`, `conda-forge` packages, SU2, MPICH, Gmsh, PicoGK, .NET 9, and `opt-py`). Configure an SSH host alias + key in `~/.ssh/config` and enter the alias once as default of `$Server` in [`scripts/sim.ps1`](scripts/sim.ps1). See [`scripts/README.md`](scripts/README.md) for details.
    ```powershell
-   .\scripts\sim.ps1 doctor -Server BIC_09 -Project MyComponent
-   .\scripts\sim.ps1 run    -Server BIC_09 -Project MyComponent
-   .\scripts\sim.ps1 log    -Server BIC_09
-   .\scripts\sim.ps1 fetch  -Server BIC_09 -Project MyComponent
+   .\scripts\sim.ps1 doctor -Project MyComponent
+   .\scripts\sim.ps1 run    -Project MyComponent
+   .\scripts\sim.ps1 log
+   .\scripts\sim.ps1 fetch  -Project MyComponent
    ```
 
 ## Physics & Workflow Presets
@@ -79,12 +79,6 @@ Instead of tuning dozens of solver and meshing knobs manually, `simulation.json`
 | `Internal3D` | OpenFOAM auto-sized ($D_h$, 10 cells/$D_h$), auto layers, $y^+ \approx 50$, 500 iters | OpenFOAM auto-calibrated (5%, 20 cells/$D_h$), auto layers, $y^+ \approx 50$ | OpenFOAM 32 cells/$D_h$, auto layers, $y^+ \approx 30$, 2nd-order turb., 2k iters |
 
 > **Literature agreement of `VerificationFine` (2026-11):** NACA 0012 $C_D$ +1.0 % (0°) / +2.1 % (10°), straight pipe friction +1.5 %, DARPA SUBOFF drag +1.3 % (OpenFOAM) / -1.5 % (SU2). Higher accuracy on smooth bodies is possible with wall-resolved OpenFOAM layers, see [Wall-resolved option](docs/physics-presets.md#23-wall-resolved-openfoam-layers-expert-option-not-a-preset).
-
-> **3D Cell-Count Safeguards (`MaxCells3D` / `MaxGlobalCells` / `MaxLocalCells`):**
-> To protect against out-of-memory (RAM overflow) crashes and multi-hour miscalculations from accidentally over-refined 3D meshes, FluidForge enforces default cell caps of `MeshCalibration.MaxCells3D = 15_000_000`, `OpenFoam.MaxGlobalCells = 15_000_000`, and `OpenFoam.MaxLocalCells = 4_000_000` (in serial runs with `MpiCores == 1`, `maxLocalCells` automatically scales up to `MaxGlobalCells`).
-> - **Adjust per project:** Override `MeshCalibration.MaxCells3D` in `src/projects/<Name>/simulation.json` or `MaxGlobalCells` / `MaxLocalCells` in `solvers/openfoam.json`.
-> - **Adjust per machine:** Set `MeshCalibration.MaxCells3D` in `config/simulation.local.json` (e.g., workstation vs. HPC server — survives every `sim.ps1 deploy`).
-> - **Disable completely:** Set `"MaxCells3D": 0` to turn off the upper cell-count limit in both optimization and calibration when very large detail meshes are needed.
 
 Inspect presets and effective values anytime via CLI:
 ```powershell

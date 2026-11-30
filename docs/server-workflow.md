@@ -8,16 +8,16 @@ FluidForge runs computations on a Linux server via SSH, `tmux`, and `xvfb-run` u
 
 ## 0. First-Time Server Setup & Target Selection
 
-- **Select target server (`-Server <Alias>`):** All `sim.ps1` commands default to `-Server BIC_12` (from `~/.ssh/config`) and can be pointed to any server alias, e.g.:
+- **Select the target server:** Enter your SSH host alias (from `~/.ssh/config`) once as default of `$Server` in `scripts/sim.ps1`; all commands then use it (`-Server <Alias>` selects another one for a single call):
   ```powershell
-  .\scripts\sim.ps1 doctor -Server BIC_09 -Project PipeBend90
+  .\scripts\sim.ps1 doctor -Project PipeBend90
   ```
 - **One-time rootless Ubuntu setup:** On a fresh server, copy [`src/FluidForge/setup_server.sh`](../src/FluidForge/setup_server.sh) to the server and run it once (installs Miniforge3 into `~/miniconda`, `conda-forge` libraries, SU2, MPICH, Gmsh, PicoGK, .NET 9, `xvfb-run` fallback if needed, and `opt-py`):
   ```bash
-  scp src/FluidForge/setup_server.sh BIC_09:~/
-  ssh BIC_09 "chmod +x ~/setup_server.sh && ~/setup_server.sh"
+  scp src/FluidForge/setup_server.sh my-server:~/
+  ssh my-server "chmod +x ~/setup_server.sh && ~/setup_server.sh"
   ```
-  Ensure key-based SSH login works without prompts (`ssh -o BatchMode=yes BIC_09 "echo ok"` — see [`scripts/README.md`](../scripts/README.md)).
+  Ensure key-based SSH login works without prompts (`ssh -o BatchMode=yes my-server "echo ok"` — see [`scripts/README.md`](../scripts/README.md)).
 
 ---
 

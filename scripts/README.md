@@ -36,7 +36,8 @@ bash scripts/sim-runner.sh status
 - **On the server:** one-time `setup_server.sh` (Miniconda, SU2, Gmsh, PicoGK, .NET).
   The deployment scripts do not install these tools -- they assume the environment is ready.
 - **On Windows:** `ssh`, `scp`, and `tar` (included in Windows 11), an entry in
-  `~/.ssh/config`, and key-based SSH authentication. `BIC_12` is the default host alias.
+  `~/.ssh/config`, and key-based SSH authentication. Enter that host alias as default of
+  `$Server` in `sim.ps1`; the examples below call it `my-server`.
 
 ### SSH Key Setup
 
@@ -50,7 +51,7 @@ stderr so a password prompt would look like a hang.
 **Verify key-based login:**
 
 ```powershell
-ssh -o BatchMode=yes BIC_12 "echo ok"
+ssh -o BatchMode=yes my-server "echo ok"
 ```
 
 `BatchMode=yes` disables password prompts. `ok` means the key works; `Permission denied`
@@ -66,7 +67,7 @@ ssh-keygen -t ed25519
 
 ```powershell
 $key = (Get-Content "$env:USERPROFILE\.ssh\id_ed25519.pub" -Raw).Trim()
-ssh BIC_12 "mkdir -p ~/.ssh && chmod 700 ~/.ssh && grep -qxF '$key' ~/.ssh/authorized_keys 2>/dev/null || echo '$key' >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys"
+ssh my-server "mkdir -p ~/.ssh && chmod 700 ~/.ssh && grep -qxF '$key' ~/.ssh/authorized_keys 2>/dev/null || echo '$key' >> ~/.ssh/authorized_keys; chmod 600 ~/.ssh/authorized_keys"
 ```
 
 Do not use `type ...pub | ssh ...`: PowerShell emits CRLF line endings, and a `\r` in
@@ -152,19 +153,19 @@ single `.tar.gz`, downloads it in one `scp` call, and extracts it locally with `
 
 ```powershell
 # All files for a specific variant
-scp BIC_12:Documents/FluidForge/results/MantaAuv/*Gen1_Var2* .\server-results\
+scp my-server:Documents/FluidForge/results/MantaAuv/*Gen1_Var2* .\server-results\
 
 # Geometry STL only
-scp BIC_12:Documents/FluidForge/results/MantaAuv/Model_Gen1_Var2.stl .\server-results\
+scp my-server:Documents/FluidForge/results/MantaAuv/Model_Gen1_Var2.stl .\server-results\
 
 # ParaView surface and volume files for one variant
-scp BIC_12:Documents/FluidForge/results/MantaAuv/analysis/*Gen1_Var2* .\server-results\
+scp my-server:Documents/FluidForge/results/MantaAuv/analysis/*Gen1_Var2* .\server-results\
 
 # All surface VTUs without large volume files
-scp BIC_12:Documents/FluidForge/results/MantaAuv/analysis/Surface_* .\server-results\
+scp my-server:Documents/FluidForge/results/MantaAuv/analysis/Surface_* .\server-results\
 
 # Error logs for failed evaluations
-scp -r BIC_12:Documents/FluidForge/results/MantaAuv/error-logs .\server-results\
+scp -r my-server:Documents/FluidForge/results/MantaAuv/error-logs .\server-results\
 ```
 
 The best variant is listed in `results.csv` (highest `Fitness`) and at the end of
@@ -218,10 +219,10 @@ Use `-t` for interactive tools such as `top` or `htop`, and single quotes so `$U
 expanded on the server rather than locally in PowerShell:
 
 ```powershell
-ssh -t BIC_12 'top -u $USER'
-ssh -t BIC_12 'htop -u $USER'
-ssh BIC_12 'top -b -n 1 -u $USER | head -n 12'
-ssh BIC_12 'echo "Cores: $(nproc)"; uptime'
+ssh -t my-server 'top -u $USER'
+ssh -t my-server 'htop -u $USER'
+ssh my-server 'top -b -n 1 -u $USER | head -n 12'
+ssh my-server 'echo "Cores: $(nproc)"; uptime'
 ```
 
 ## How Deployment Works

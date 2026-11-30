@@ -32,6 +32,6 @@ The deployment scripts (`scripts/sim.ps1`) intentionally **do not** upload `*.lo
 Because `sim.ps1 deploy` never touches local override files on the server, inspect and remove them via SSH:
 
 ```powershell
-ssh BIC_12 "cat ~/Documents/FluidForge/config/simulation.local.json"   # inspect contents
-ssh BIC_12 "rm  ~/Documents/FluidForge/config/simulation.local.json"   # delete file
+ssh my-server "cat ~/Documents/FluidForge/config/simulation.local.json"   # inspect contents
+ssh my-server "rm  ~/Documents/FluidForge/config/simulation.local.json"   # delete file
 ```

@@ -19,12 +19,15 @@ This copies the template to `src/projects/MyManifold/` and renames classes, name
 
 ## Step 2 — Declare ports (`MyManifoldProblem.cs`)
 
-Each port is a `VascularPort(name, position, inwardTangent, radiusMm, FlowWeight, StraightLeadInMm)`:
+Each port is a `VascularPort(name, position, inwardTangent, radiusMm, FlowWeight, StraightLeadInMm, FixedBoreMm)`:
 
 - **position** lies on the keep-in surface, **inwardTangent** points into the part (it may be tilted up to 45° against
   the surface normal; the kernel bores the port straight until it has fully entered the build space).
 - **FlowWeight** is the flow share (outlets with weight 2 get twice the flow of weight 1; the inlet weight is the sum).
 - **StraightLeadInMm** is a straight stub at the port before the channel may bend.
+- **FixedBoreMm** > 0 (outlets only): the last millimetres of the channel have exactly the port radius, so every outlet has
+  the same opening; the pre-balancing then throttles the channel upstream of this bore. Keep the total outlet area at about the
+  inlet area or smaller: wide outlets leave the ports next to the inlet without flow.
 - One inlet is the default (`inlet`); several inlets are supported by the kernel (each outlet is fed by its nearest
   inlet), but the OpenFOAM case generator currently expects a single `inlet` patch.
 
@@ -104,4 +107,6 @@ warning when they do not fit the preset (`docs/physics-presets.md`, section 2.1)
   feasibility 93–99 % on the reference parts (plan `phase4_3a_vascular_v5_general_3d_engine.md`, sections 9.9–9.10).
 - The printable shell always contains fluid + wall (also at junction blends); mesh dust below 1 mm³ is removed.
 - Tested limits: port tilt up to 45°, up to 24 outlets; many outlets (≥ 17) in small build spaces reach 88–93 %.
-- The 1D pressure drop is a ranking model, not an absolute prediction — use the CFD result for decisions.
+- The 1D pressure drop is a ranking model, not an absolute prediction — use the CFD result for decisions. It includes the
+  exit loss of every outlet and a junction loss of ½ρ|v_in − v_out|² at each branch (`VascularHydraulics1D`); on the
+  two-tier ring its flow shares correlate with CFD at about 0.7 to 0.9, its pressure drop is about 2 times too high.

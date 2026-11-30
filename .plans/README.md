@@ -44,7 +44,7 @@ Zugang nur per PowerShell-`ssh`/`scp` (Git-Bash-ssh scheitert am BOM in `~/.ssh/
 
 ## 5. Archiv `.old/` (abgeschlossen oder abgelöst — für neue Sessions nicht nötig)
 
-- **Phasen 1–3.5 & Strategie:** `phase1_entschlackung_und_kern.md`, `phase2_bedienung_physik_und_ziele.md`, `phase3_plan_a_openfoam_shapekernel_hybrid.md`, `phase3_5_korrekturplan_defaults_und_multifidelity.md`, `strategie_und_projektbewertung.md`
+- **Phasen 1–3.5 & Strategie:** `phase1_entschlackung_und_kern.md`, `phase2_bedienung_physik_und_ziele.md`, `phase3_plan_a_openfoam_shapekernel_hybrid.md`, `phase3_5_korrekturplan_defaults_und_multifidelity.md`, `strategie_und_projektbewertung.md` (privat, nur lokal unter `.plans/`)
 - **Vascular-Vorgänger:** `phase4_3a_vascular_algorithm_v4_bot_tree_redesign.md` (v4), `phase4_3a_vascular_v4_1_verbesserungsplan.md`, `phase4_3a_vascular_v4_2_robustheit_und_abschluss.md` (Code-Snapshot Branch `archive/vascular-v4_2-snapshot`), **neu archiviert 28.11.:** `phase4_stator_cooling_ring_v3_emergent_vascular.md` (v3-Showcase-Spezifikation; Showcase wird neu geplant), `phase4_5_vascular_routing_core_engine.md` (AP 4.4 — in v5 und V.14 erledigt)
 - **Phase-4-Zwischenschritte:** `phase4_projektvorbereitung.md`, `phase4_ap41_und_b1_naca0012.md`, `phase4_stator_cooling_ring_v2.md`, `phase4_b1_2d_fix_und_naca2d_benchmark.md`, `phase4_presets_benchmarks_und_calibration_fix.md`
 - **Alte v1-Pläne (vor 21.11.2026):** `ROADMAP_v1_2026-11-08.md`, `fem_ausblick.md` u. a.

@@ -46,10 +46,13 @@ imgui.ini
 .claude/settings.local.json
 
 # Personal assessment / strategy notes (not for the public repository)
-.plans/strategie_und_projektbewertung.md
+.plans/**/strategie_und_projektbewertung.md
 
 # Local IDE settings
 .vscode/
 
 # Local LaTeX technical report drafts & build artifacts
 docs/report/
+
+# Old MantaAuv test run report (kept locally only)
+docs/archive/MantaAuv_TestlaufBericht_v1.pdf

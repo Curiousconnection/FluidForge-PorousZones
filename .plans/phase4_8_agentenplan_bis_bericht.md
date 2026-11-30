@@ -57,6 +57,7 @@ Nutzerauftrag: Rest des Plans ohne Rückfragen abarbeiten, vernünftige Entschei
 | E-Auto-25 | Viele Vergleichsringe scheitern am Gate: Ø 8 und Ø 10 mit Rippe an der Schichtdeckung (82,9 % / 84,9 % < 85 %), Ø 11 und Ø 12 mit Rippe am Drift (9,2 % / 11,8 %, Grenze 0,5 %). Gate und Preset bleiben. Damit der Baum nicht durch Ausfall der Ringe gewinnt (vor dem Start von A10 festgelegt, **verschärft** E-Auto-23): Das Kriterium muss gegen die gültigen Ringe **und** gegen die Werte der nur am Drift gescheiterten Ringe (als Vergleichswert, klar als ungültig markiert) gelten. Ungültige Baum-Entwürfe zählen nie. Ringe ohne Lösung (Schichtdeckung) sind nicht auswertbar; Aussage gilt deshalb nur für die auswertbaren Durchmesser, im Ergebnis so nennen | Ringwerte waren da schon bekannt, A10-Werte nicht; die Regel macht es nur schwerer | – |
 | E-Auto-26 (Nutzerentscheid 30.11.) | Ringserie auf BIC_12 nach 5 Minuten abgebrochen, damit A10 Seed 2 startet (`queue_refb.done` enthält `STOPPED_FOR_A10`). Nicht gerechnet: ohne Rippe Ø 11 (abgebrochen, `work_ref7_5.5_0` ist unvollständig), Ø 13, Ø 13,6 | Nutzer: Ringanalyse nicht so wichtig | `aref.sh` mit den Tags 5.5_0 6.5_0 6.8_0 |
 | E-Auto-27 (Nutzerentscheid 30.11.) | Server aufgeräumt: `AutomatisierungCleanVersion` (BIC_12) und `/oldHome/lpleissner/Documents/Automatisierung_v2` (BIC_12) gelöscht; alle `discard_*` gelöscht; in den älteren `FluidForge_*`-Ordnern nur 3D-, ParaView-, SU2- und Feld-/Netzdateien entfernt. Behalten: Logs, Tabellen, Parameter (`~/Documents/FluidForge_archiv/*.tar.zst`, Dateizahl geprüft; bei den beiden alten Versionen auch Quellcode). Vollständig geblieben: letzte Benchmarks (`FluidForge_f1`, `FluidForge_n1`, `FluidForge_b3run3/results/BenchmarkSuboffSu2`), alle `work_*` in `FluidForge_a6`. Netze und Felder der entfernten Läufe müssten neu gerechnet werden. `~/Archive/MantaAuv_2026-11-21_final` (20 GB, BIC_12) danach auf Freigabe des Nutzers vollständig gelöscht | – | nicht rückgängig |
+| E-Auto-28 (Nutzerentscheid 30.11.) | Erfolgskriterium gegen die Ringe entfällt, siehe A10. Auswertung: Pareto-Front je Seed, Werte der Ringe daneben, Unterschiede an den A9-Grenzen gemessen, ohne bestanden / nicht bestanden | Nutzer: Ringe nur loser Vergleich | – |
 
 ## 2. Arbeitspakete
 
@@ -225,13 +226,13 @@ Einordnung: `FlowImbalance` hängt an zwei einzelnen Auslässen und rauscht desh
 - Vorher → **NUTZER FRAGEN:** Laufzeit je Variante aus A6/A9 mal Variantenzahl, Summe je Server vorlegen. Variantenzahl und Serveraufteilung legt der Nutzer fest.
 - BoTorch, zwei Ziele (Druckverlust, Ungleichverteilung); mindestens zwei Startwerte (Seeds). Vergleichsbauteil mit **demselben** Preset.
 - Den besten Entwurf je Startwert zusätzlich mit zwei anderen Netzfaktoren rechnen.
-- **Erfolg:** Gewinn gegenüber dem Vergleichsbauteil größer als die Grenze aus A9, in beiden Startwerten. Andernfalls genau so berichten.
+- **Kein Erfolgskriterium gegen die Ringe (Nutzerentscheid 30.11., ersetzt das frühere Kriterium hier, in E-Auto-23 und E-Auto-25):** Die Ringe sind nur loser Vergleich und müssen nicht geschlagen werden. Die Optimierung ist auch erfolgreich, wenn die Baumstruktur sie nicht schlägt. Alle Werte werden ehrlich genannt; die A9-Grenzen sagen nur, welche Unterschiede über dem Netzrauschen liegen.
 
 **Stand 30.11. (Übergabe, Läufe hängen an keiner Sitzung):**
 - Seed 1: BIC_10 `~/Documents/FluidForge_a6/work_a10_s1`, fertig wenn `queue_a10s1.done` existiert. Seed 2: BIC_12 `work_a10_s2`, `queue_a10s2.done`. Dauer etwa 24 bis 28 h. Nichts in diesen Ordnern löschen, keine weiteren CFD-Jobs auf BIC_10 und BIC_12.
 - Vergleichsringe mit Rippe (ΔP Pa / `FlowImbalance`): Ø 13 48.219 / 62,55 und Ø 13,6 46.766 / 61,99 **gültig**; Ø 11 41.985 / 63,92 und Ø 12 44.279 / 59,83 am Drift gescheitert (9,2 / 11,8 %); Ø 8, 9, 10 Schichtdeckung < 85 %, kein Wert.
 - Ohne Rippe: Ø 10 40.676 / 54,28 und Ø 12 39.425 / 48,48 am Drift gescheitert; Ø 8 und Ø 9 Schichtdeckung; Ø 11, 13, 13,6 nicht gerechnet. Kein gültiger Ring ohne Rippe.
-- Danach: beste Entwürfe je Seed mit Netzfaktor 0,90 und 1,10, Auswertung nach E-Auto-23 und E-Auto-25, `SimulationFailed`/`Feasible`/`Converged` prüfen; druckbares STL nur für Gewinner. Danach stoppen (A12 schreibt der Nutzer).
+- Danach: beste Entwürfe je Seed mit Netzfaktor 0,90 und 1,10, Auswertung nach E-Auto-28, `SimulationFailed`/`Feasible`/`Converged` prüfen; druckbares STL nur für Gewinner. Danach stoppen (A12 schreibt der Nutzer).
 
 ### [x] A11 — Alten Ring entfernen
 

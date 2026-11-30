@@ -1,18 +1,2 @@
-
-
-Meine Notizen:
-
-arbeitsplan 4_8 ist aktuell das was geamcht wird
-
-ein lauf läuft, der müsste noch ausgewertet werden für A0
-
-dann A4: 
-dann showcase nochmal überdenken: 
-es soll doch kein in echt existierendes Bauteil mehr sein, sondern ein von mir konstruiertes aber plausibles problem. 
-also keine echt welt geschichte drum herum sondern einfach "wir haben hier diese geometrie und hier ein und auslass, diese hindernisse existieren und optimierungsziel ist das und das, man könnte z.B. sich vorstellen das kühlfüssigkeit oder treibstoff verteilt werden sollte."
-dazu kommt es soll für mich relativ gut und ohne unschöne stützen zwischendrinn oder große holräume 3d druckbar sein und im idealfall auch noch testbar
-der kühlungsring ist eigentlich schon wirklich ideal aber ein ganz bisschen zu wenig komplex, weil alle ausgänge auf einer ebene in eine richung liegen und zu wenig auseinander verteilt und ohne größere hindernisse, gleichzeitig soll das modell aber gerna auch relativ kompakt bleiben und da wir hydrostatik mit gravitaiton nicht beachten in der simulation weiß ich sowieso nicht was überhaupt sinvoll wäre an showcase
-es soll für mich testbar sein, also die ausgänge sollen alle so zugänglich sein, dass wenn ich einen schlauch an den eingang halte dass dann auch ich eine auffangstation an jedes ende halten kann und messen ob wirklich gleichmäßg viel wasser rauskommt (zur not kann diese testbarkeit auch verworfen werden, aber es wäre cool das in echt zu testen)
-es sikk auch echt cool aussehen undpräsentabel sein sodass man denkt wow, schöne interessante struktur. 
-
+nach bericht mal ordentlich aufräumen und löschen. 
 

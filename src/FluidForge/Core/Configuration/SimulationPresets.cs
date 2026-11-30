@@ -272,7 +272,7 @@ namespace FluidForge.Core
                 domain: "External2D",
                 flowRegime: "Turbulent",
                 accuracy: "VerificationFine",
-                description: "High-accuracy 2D RANS (NASA-TMR aligned) with manual fine 0.5x mesh, calibration & verification off, y+ ~ 0.8, BL growth 1.15, SlopeLimiterFlow VAN_ALBADA_EDGE (parameter-free; VenkatLimiterCoeff 0.5), SA nu_tilde/nu=3, 10k iters (Cauchy 5e-6 / floor 2e-6), AutoStop off.",
+                description: "High-accuracy 2D RANS (NASA-TMR aligned) with manual fine 0.5x mesh (surface cells 0.0015 chord), calibration & verification off, y+ ~ 0.8, BL growth 1.15, SlopeLimiterFlow VAN_ALBADA_EDGE (parameter-free; VenkatLimiterCoeff 0.5), SA nu_tilde/nu=3, 10k iters (Cauchy 5e-6 / floor 2e-6), AutoStop off.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -313,7 +313,17 @@ namespace FluidForge.Core
                     {
                         ["TargetYPlus"] = 0.8f,
                         ["FarfieldRadiusFactor"] = 500.0f,
-                        ["BoundaryLayerGrowthRate"] = 1.15f
+                        ["BoundaryLayerGrowthRate"] = 1.15f,
+                        ["SurfaceCellSizeFactor"] = 0.003f,
+                        ["NearfieldCellSizeFactor"] = 0.015f,
+                        ["WakeLengthFactor"] = 5.0f,
+                        ["WakeCellSizeFactor"] = 0.015f,
+                        ["DetailBox"] = true,
+                        ["DetailBoxLengthFactor"] = 1.5f,
+                        ["DetailBoxWidthFactor"] = 0.3f,
+                        ["DetailBoxCellSizeFactor"] = 0.008f,
+                        ["EdgeRefinementFactor"] = 0.2f,
+                        ["EdgeRefinementDistanceFactor"] = 0.08f
                     }
                 }),
 

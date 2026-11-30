@@ -61,6 +61,8 @@ Nutzerauftrag: Rest des Plans ohne Rückfragen abarbeiten, vernünftige Entschei
 | E-Auto-29 (Nutzerentscheid 30.11., 09:43) | **A10 gestoppt, nichts Neues gestartet.** Beide 6 × 6-Läufe beendet (Seed 1 nach 3 von 36 Varianten, Seed 2 in der ersten); Ordner `work_a10_s1` / `work_a10_s2` bleiben liegen, sind **kein** Ergebnis. Grund: BoTorch verlässt die Startphase erst nach 18 **gültigen** Punkten, 36 Varianten waren dafür zu wenig (E-Auto-23 beschrieb das falsch). Vorschlag 10 × 10 je Seed (das ist auch die Voreinstellung des Presets); wartet auf Nutzer. Vor einem Neustart `work_a10_s*` umbenennen, `a10.sh` auf 10 × 10 ändern | – | – |
 | E-Auto-30 (Nutzerentscheid 30.11.) | **A10 neu gestartet 30.11. vormittags: 10 × 10 je Seed, parallel, AutoStop aus**, sonst wie E-Auto-23 (Seed 1 BIC_10, Seed 2 BIC_12, 18 Kerne, Preset unverändert, `ExportVtk` aus). Ordner `work_a10_s1` / `work_a10_s2`, fertig bei `queue_a10s1.done` / `queue_a10s2.done`; Dauer höchstens etwa 67 h. Aufräumer: E-Auto-31. Frühestens danach: beste Entwürfe je Seed mit Netzfaktor 0,90 und 1,10 | Nutzer | – |
 | E-Auto-31 (Nutzerentscheid 30.11.) | A10 um 10:17 noch einmal frisch gestartet (gleiche Einstellung wie E-Auto-30); alle früheren A10-Ordner (6 × 6 und der kurze erste 10 × 10-Lauf) sowie der abgebrochene Ring `work_ref7_5.5_0` gelöscht. Neuer Aufräumer `janitor.sh` / `tidy.sh` / `compact.py` (ersetzt den aus E-Auto-30): schreibt je fertiger Variante das Endfeld verlustfrei komprimiert nach `results/<Projekt>/ParaView/<GenX_VarY>/internal.vtu` und `boundary.vtp` (Zellen, Punkte und alle Felder beim Zurücklesen verglichen), löscht erst danach Netz, Rohfelder, `processor*`, `VTK/` und Übergabe-STLs. Es bleiben Tabellen, Logs, Parameter, `system/`, `0/`, `postProcessing/` und `Model_*.stl`. **Reproduzierbarkeit geprüft:** STLs desselben Entwurfs aus zwei Starts byte-gleich (Entwürfe S1-1, S1-2, S2-1, je alle 24 Dateien); exakte Parameter nur in `resume/journal.jsonl` (`results.csv` rundet auf 3 Stellen). Netz nicht exakt gleich (1.383.517 / 1.383.590 Zellen), Felder also nur näherungsweise: deshalb bleiben sie | Plattenplatz | – |
+| E-Auto-32 (Nutzerentscheid 30.11.) | **Benchmarks im Bericht: NACA, Rohr, SUBOFF und Verteiler (A7).** Die Stufe (A8) kommt nicht hinein. Verteiler in `docs/report/01_physik_benchmarks` eingetragen, Tabellen nach `results/BenchmarkManifold` geholt. Dabei gefunden: `BenchmarkNaca0012` überschrieb das Netz des Presets; erledigt mit E-Auto-33 | Nutzer | Text |
+| E-Auto-33 (Nutzerentscheid 30.11.) | **(a)** NACA-Netzwerte nach `External2D:Turbulent:VerificationFine` verschoben, `solvers/gmsh.json` des Projekts ohne eigene Werte. `--print-config` vorher/nachher: alle wirksamen Werte gleich; die Netzwerte sind auch die des Laufs n1, deshalb nicht neu gerechnet. Ein Test verhindert neue Overrides. `Naca2D` unverändert (eigene Werte). **(b)** Physik-Benchmarks im Bericht **höchstens eine Seite**: was getestet wurde, Tabelle (Randbedingungen, Ergebnis, Literatur mit Quelle, Abweichung), kurze Anmerkungen, Preset-Einstellungen im Anhang, keine große Fehlerdiskussion. Verteiler ohne Netzstudie und ohne Nebenfall. **(c)** Tabelle 2 von Tomor & Kristóf am Original-PDF nachgelesen: Werte richtig, nur der Fehlerbalken Re 26.000 / Auslass 3 ist ± 0,7 statt ± 0,6 (Ergebnis unverändert). **(d)** Stufe an der NASA-Seite geprüft: Messwert 6,26 ± 0,10 und Re_H 36.000 stimmen; TMR-Rechnung mit SSTm etwa 6,50 | Nutzer | Commit, Text |
 
 ## 2. Arbeitspakete
 
@@ -183,7 +185,7 @@ Tomor & Kristóf 2016, DOI 10.3311/PPme.8518 (frei zugänglich): Kopfrohr Ø 20 
 | 13.200 | Messung | 15,9 ± 0,6 | 17,8 ± 0,6 | 19,9 ± 0,7 | 22,3 ± 0,8 | 24,1 ± 0,8 | |
 | | 4,5 D (Hauptfall) | 16,2 | 18,2 | 19,9 | 21,6 | 24,1 | keiner |
 | | 35 D (Nebenfall) | 15,9 | 17,9 | 19,8 | 22,0 | 24,4 | keiner |
-| 26.000 | Messung | 15,9 ± 0,5 | 18,1 ± 0,6 | 20,0 ± 0,6 | 22,1 ± 0,7 | 23,9 ± 0,8 | |
+| 26.000 | Messung | 15,9 ± 0,5 | 18,1 ± 0,6 | 20,0 ± 0,7 | 22,1 ± 0,7 | 23,9 ± 0,8 | |
 | | 4,5 D | 15,8 | 18,2 | 20,1 | 21,6 | 24,3 | keiner |
 | | 35 D | 15,6 | 17,8 | 19,8 | 22,1 | 24,7 | keiner (Auslass 5: +0,77 bei ± 0,8) |
 | 39.200 | Messung | 15,8 ± 0,5 | 18,0 ± 0,6 | 20,1 ± 0,6 | 22,1 ± 0,7 | 24,0 ± 0,7 | |
@@ -249,7 +251,7 @@ Einordnung: `FlowImbalance` hängt an zwei einzelnen Auslässen und rauscht desh
 
 ### [ ] A12 — Bericht (ab hier erstmal warten. Nutzer will Bericht erstmal selber schreiben.)
 
-Grundlage `docs/report/`. Grenzen aus §3 nennen. Vorher → **NUTZER FRAGEN:** Sprache, Umfang, Zielgruppe.
+Grundlage `docs/report/`. Physik-Benchmarks höchstens eine Seite (E-Auto-33). Grenzen aus §3 nur kurz nennen. Vorher → **NUTZER FRAGEN:** Sprache, Umfang, Zielgruppe.
 
 **Abhängigkeiten:** A0 unabhängig. A1 vor A2 und A3. A4 vor A5. A6 nach A1, A3 und A5. A7 nach A6, A8 nach A7, A9 nach A8, A10 nach A9, A11 nach A5, A12 zuletzt.
 

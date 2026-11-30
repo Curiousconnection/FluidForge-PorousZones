@@ -50,6 +50,7 @@ Nutzerauftrag: Rest des Plans ohne Rückfragen abarbeiten, vernünftige Entschei
 | E-Auto-18 | Grenzschichtdicke zusätzlich am kleinsten Port gedeckelt (0,10 · d), nur mit `CellsPerSmallestPort` > 0 | snappy verwirft Schichten dicker als 0,3 · Radius; bei Ø 3 fiel die Schichtabdeckung auf 83 bis 88 % (Grenze 85 %) | Commit 18f14f8 |
 | E-Auto-19 | Testschwelle „fast alle Entwürfe gültig“ 92 % auf 88 % (54 von 60; 272 von 300) | dickere Stämme kosten etwas Platz; ungültige Entwürfe werden vor dem Netz verworfen, kein CFD | Test |
 | E-Auto-20 | `Internal3D:Turbulent:VerificationFine` mit `CellsPerSmallestPort = 12` (A6-Abschluss), sonst unverändert; ab jetzt eingefroren für A7 bis A10 | Netzstudie A6 (a) und (b) | Commit cfb92d1 |
+| E-Auto-21 | A8-Auswertung, vor dem Lauf festgelegt: über die Scheibenbreite gemittelte Wandschubspannung in x am Boden (y = 0); Wiederanlegen = letzter Vorzeichenwechsel von rückwärts nach vorwärts bei x > 0; Wert vom Ende des Laufs, kein Glätten. Eckenwirbel zählt nicht | eindeutige, übliche Definition | – |
 
 ## 2. Arbeitspakete
 
@@ -158,12 +159,28 @@ Mittel zu fein: ΔP 0,3 %, größte Anteilsänderung 0,17 Prozentpunkte (Auslass
 
 **Zwischenstand 29.11., 21:00 (Basisentwurf):** m1 1,47 Mio. Zellen, 36 min, ΔP 102.818 Pa, Cv 0,564; m2 2,79 Mio. (Netzprüfung erst mit Faktor × 0,97 bestanden), 80 min, ΔP 100.846 Pa, Cv 0,553, `OpenFoam_Unsteady=1`. ΔP ändert sich um 2,0 %, die Anteile aber um bis zu 4,2 Prozentpunkte. m3 läuft; danach `q12b.sh` (Verteiler). BIC_10: `show_g1..g3` (Entwurf #45).
 
-### [ ] A7 — Benchmark B4: Verteiler
+### [x] A7 — Benchmark B4: Verteiler
 
 Tomor & Kristóf 2016, DOI 10.3311/PPme.8518 (frei zugänglich): Kopfrohr Ø 20 mm, fünf Abgänge Ø 10 mm, Abgangslänge 12,5 mm, Abstand 60 mm, Ende geschlossen, Luft 24 °C, erster Abgang 4,5 D nach dem Konfusor, Austritt ins Freie. Re 13.200 / 26.000 / 39.200; die Verteilung hängt kaum von Re ab. Gemessene Anteile und Fehlerbalken (Tabelle 2) **erst zur Auswertung am PDF ablesen**, damit A6 blind bleibt. Das Einlassprofil im Paper ist voll entwickelt, die Auslässe münden in kleine Kästen; Abweichungen davon dokumentieren.
 
 - **Grenze, vorab festgelegt:** jeder Auslass im Messfehler (etwa ±3–4 % des Werts). Preset aus A6 unverändert. Alle drei Re rechnen und berichten.
 - Der Fall prüft vor allem Impuls und Abzweigverluste.
+
+**Ergebnis 30.11. (Messwerte erst nach allen sechs Läufen und nach A6-Abschluss, Commit 32469fa, gelesen).** Preset unverändert, alle `SimulationFailed=0`, `Feasible=1`, `Converged=1`, `Unsteady=0`. Anteile in %, Messung mit Fehlerbalken aus Tabelle 2:
+
+| Re | Reihe | 1 | 2 | 3 | 4 | 5 | außerhalb |
+|---|---|---|---|---|---|---|---|
+| 13.200 | Messung | 15,9 ± 0,6 | 17,8 ± 0,6 | 19,9 ± 0,7 | 22,3 ± 0,8 | 24,1 ± 0,8 | |
+| | 4,5 D (Hauptfall) | 16,2 | 18,2 | 19,9 | 21,6 | 24,1 | keiner |
+| | 35 D (Nebenfall) | 15,9 | 17,9 | 19,8 | 22,0 | 24,4 | keiner |
+| 26.000 | Messung | 15,9 ± 0,5 | 18,1 ± 0,6 | 20,0 ± 0,6 | 22,1 ± 0,7 | 23,9 ± 0,8 | |
+| | 4,5 D | 15,8 | 18,2 | 20,1 | 21,6 | 24,3 | keiner |
+| | 35 D | 15,6 | 17,8 | 19,8 | 22,1 | 24,7 | keiner (Auslass 5: +0,77 bei ± 0,8) |
+| 39.200 | Messung | 15,8 ± 0,5 | 18,0 ± 0,6 | 20,1 ± 0,6 | 22,1 ± 0,7 | 24,0 ± 0,7 | |
+| | 4,5 D | 15,6 | 18,1 | 20,0 | 21,8 | 24,5 | keiner |
+| | 35 D | 15,6 | 17,9 | 19,8 | 22,0 | 24,8 | **Auslass 5: +0,79 bei ± 0,7** |
+
+**Hauptfall bestanden (15 von 15), Nebenfall 14 von 15.** Größte Abweichung im Hauptfall 0,74 Prozentpunkte (Re 13.200, Auslass 4, −3,3 %). Die Re-Abhängigkeit der Rechnung (Auslass 1: 16,2 → 15,6) ist etwas größer als die gemessene. Einschränkung: y⁺ im Median 4 bis 14 (Puffer- und Wandfunktionsbereich gemischt); Auslässe enden am Port, ohne die Kästen des Papers.
 
 ### [ ] A8 — Zurückgehaltener Fall: rückspringende Stufe
 

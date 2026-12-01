@@ -29,3 +29,10 @@ Herkunft: Läufe und Codeprüfung rund um A10 ([`phase4_8`](phase4_8_agentenplan
 - [ ] **1.15 `results.csv` rundet die Parameter auf 3 Stellen (geprüft).** Exakt stehen sie nur in `resume/journal.jsonl`; für bitgleiche STLs werden die exakten gebraucht. Vorschlag: volle Genauigkeit in `results.csv`.
 - [ ] **1.13 Projekt überschreibt die Voreinstellung des Presets (geprüft).** Preset 10 × 10, `TwoTierRing/simulation.json` 10 × 6 und 8 Kerne; das Startskript setzte noch einmal andere Werte. Vorschlag: beim Start anzeigen, welche Anzahl Varianten wirklich gilt und woher sie kommt, mit Laufzeitschätzung.
 - [ ] **1.14 Alte Server-Ordner:** nach dem Bericht ordentlich aufräumen (Nutzer-Notiz 30.11.); vorher abstimmen, was bleibt.
+
+## Eintrag 2 — Bouncer und Drift-Restart aus A10 Seed 2 (01.12.2026)
+
+Herkunft: Log- und Codeprüfung zu A10 Seed 2 auf BIC_12 nach 60 / 100 Varianten ([`phase4_8`](phase4_8_agentenplan_bis_bericht.md)).
+
+- [x] **2.1 Bouncer abschaltbar machen (geprüft, Pflicht — erledigt `2dceee9`).** `SimulationConfig.BouncerEnabled` (Standard `true`) ergänzt; `ChampionValidator.ShouldSkipValidation` skippt bei `!BouncerEnabled || BouncerJitter <= 0 || (1×1)` mit differenzierter Logmeldung.
+- [x] **2.2 `AutoRestartOnDrift` greift bei erschöpftem `EndTime` nie (geprüft, zu 1.6 — erledigt `db9dbec`).** Blockweises Weiterrechnen (`ConvergenceCheckInterval = 1000` bis `EndTime = 10000`) getrennt von `MaxConvergenceRestarts` implementiert sowie relatives Mittelungsfenster (`TrailingWindowFraction = 0.20`) in `Internal3D:Turbulent:VerificationFine` eingeführt.

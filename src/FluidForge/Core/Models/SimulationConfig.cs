@@ -129,6 +129,8 @@ namespace FluidForge.Core
         public ExternalOptimizerConfig ExternalOptimizer { get; set; } = new();
 
         // 5. Champion Validation (Bouncer)
+        /// <summary>Enables champion stability re-simulation (the bouncer) after each iteration (default: true).</summary>
+        public bool BouncerEnabled { get; set; } = true;
         /// <summary>Allowed relative fitness deviation during re-simulation (0.20 = 20%).</summary>
         public float BouncerTolerance { get; set; } = 0.20f;
         /// <summary>Relative perturbation applied to a randomly chosen parameter for re-simulation.</summary>

@@ -48,6 +48,10 @@
       },
       "additionalProperties": false
     },
+    "BouncerEnabled": {
+      "type": "boolean",
+      "default": true
+    },
     "BouncerJitter": {
       "type": "number",
       "default": 0.01

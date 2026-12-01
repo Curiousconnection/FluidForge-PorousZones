@@ -43,15 +43,17 @@ namespace FluidForge.Core
         }
 
         /// <summary>
-        /// True when the whole run evaluates exactly one variant (<c>MaxIterations == 1</c> and
-        /// <c>VariantsPerIteration == 1</c>), e.g. a single benchmark case. There is no competing
-        /// candidate to protect against, and the stability re-run would only repeat the same case
-        /// with a tiny jitter, so it costs a full solver run without adding any information.
+        /// True when champion stability re-simulation should be skipped:
+        /// either explicitly disabled (<see cref="SimulationConfig.BouncerEnabled"/> is <c>false</c>),
+        /// perturbation is disabled (<see cref="SimulationConfig.BouncerJitter"/> &lt;= 0), or the whole run
+        /// evaluates exactly one variant (<c>MaxIterations == 1</c> and <c>VariantsPerIteration == 1</c>).
         /// </summary>
         public static bool ShouldSkipValidation(SimulationConfig config)
         {
             ArgumentNullException.ThrowIfNull(config);
-            return config.MaxIterations == 1 && config.VariantsPerIteration == 1;
+            return !config.BouncerEnabled
+                || config.BouncerJitter <= 0f
+                || (config.MaxIterations == 1 && config.VariantsPerIteration == 1);
         }
 
         public ModelRecord ValidateChampion(
@@ -70,9 +72,20 @@ namespace FluidForge.Core
             if (ShouldSkipValidation(config))
             {
                 Console.WriteLine();
-                SimulationLog.Detail(
-                    "VALIDATION: Skipped - single-variant run (MaxIterations=1, VariantsPerIteration=1); "
-                    + "a stability re-run would only repeat the same case.");
+                if (!config.BouncerEnabled)
+                {
+                    SimulationLog.Detail("VALIDATION: Skipped - Bouncer disabled (BouncerEnabled=false).");
+                }
+                else if (config.BouncerJitter <= 0f)
+                {
+                    SimulationLog.Detail("VALIDATION: Skipped - BouncerJitter <= 0.");
+                }
+                else
+                {
+                    SimulationLog.Detail(
+                        "VALIDATION: Skipped - single-variant run (MaxIterations=1, VariantsPerIteration=1); "
+                        + "a stability re-run would only repeat the same case.");
+                }
                 return sortedCandidates[0];
             }
 

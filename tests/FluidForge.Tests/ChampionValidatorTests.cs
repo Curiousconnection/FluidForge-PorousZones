@@ -337,5 +337,73 @@ namespace FluidForge.Tests
 
             Assert.Equal(1, resimulations);
         }
+
+        [Theory]
+        [InlineData(false, 0.01f, 10, 10, true)]   // BouncerEnabled = false
+        [InlineData(true, 0.0f, 10, 10, true)]     // BouncerJitter == 0
+        [InlineData(true, -0.05f, 10, 10, true)]   // BouncerJitter < 0
+        [InlineData(true, 0.01f, 1, 1, true)]      // 1x1 single-variant run
+        [InlineData(true, 0.01f, 10, 10, false)]   // normal enabled run
+        public void ShouldSkipValidation_Handles_BouncerEnabled_Jitter_And_SingleVariant(
+            bool bouncerEnabled, float bouncerJitter, int iterations, int variants, bool expectedSkip)
+        {
+            var config = new SimulationConfig
+            {
+                BouncerEnabled = bouncerEnabled,
+                BouncerJitter = bouncerJitter,
+                MaxIterations = iterations,
+                VariantsPerIteration = variants
+            };
+
+            Assert.Equal(expectedSkip, ChampionValidator.ShouldSkipValidation(config));
+        }
+
+        [Fact]
+        public void BouncerEnabled_False_Skips_Resimulation_And_Returns_Top_Candidate()
+        {
+            var validator = new ChampionValidator(FitnessReturning(1f), new Random(1));
+            var candidate = Candidate(1, 12.5f);
+            var config = new SimulationConfig
+            {
+                BouncerEnabled = false,
+                MaxIterations = 10,
+                VariantsPerIteration = 10
+            };
+            int resimulations = 0;
+
+            var winner = validator.ValidateChampion(
+                new List<ModelRecord> { candidate },
+                config,
+                _ => { resimulations++; return new ModelRecord(); });
+
+            Assert.Equal(0, resimulations);
+            Assert.Same(candidate, winner);
+            Assert.False(candidate.Disqualified);
+            Assert.Equal(12.5f, candidate.Fitness);
+        }
+
+        [Fact]
+        public void BouncerJitter_Zero_Skips_Resimulation_And_Returns_Top_Candidate()
+        {
+            var validator = new ChampionValidator(FitnessReturning(1f), new Random(1));
+            var candidate = Candidate(1, 9.5f);
+            var config = new SimulationConfig
+            {
+                BouncerEnabled = true,
+                BouncerJitter = 0f,
+                MaxIterations = 5,
+                VariantsPerIteration = 5
+            };
+            int resimulations = 0;
+
+            var winner = validator.ValidateChampion(
+                new List<ModelRecord> { candidate },
+                config,
+                _ => { resimulations++; return new ModelRecord(); });
+
+            Assert.Equal(0, resimulations);
+            Assert.Same(candidate, winner);
+            Assert.False(candidate.Disqualified);
+        }
     }
 }

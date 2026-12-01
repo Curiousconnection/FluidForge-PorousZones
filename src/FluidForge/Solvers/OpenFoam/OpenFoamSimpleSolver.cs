@@ -71,7 +71,7 @@ namespace FluidForge.Solvers.OpenFoam
 
             int mpiCores = Math.Max(1, config.MpiCores);
             string solverName = string.IsNullOrWhiteSpace(_options.Solver) ? "simpleFoam" : _options.Solver.Trim();
-            int endTimeBudget = ReadEndTimeBudget(caseDir, _options.EndTime);
+            int maxEndTime = ReadEndTimeBudget(caseDir, _options.EndTime);
 
             if (mpiCores > 1)
             {
@@ -106,12 +106,25 @@ namespace FluidForge.Solvers.OpenFoam
             float currentResidualTarget = _options.ResidualTarget > 0f ? _options.ResidualTarget : 1e-4f;
             int restartsUsed = 0;
             float lastRestartTime = 0f;
+            float lastBlockTime = 0f;
+
+            int checkInterval = _options.ConvergenceCheckInterval;
+            bool chunkedMode = checkInterval > 0 && checkInterval < maxEndTime;
+            int currentEndTime = chunkedMode ? Math.Min(checkInterval, maxEndTime) : maxEndTime;
+
+            if (chunkedMode)
+            {
+                EnsureWriteIntervalCompatibleWithChunks(caseDir, currentEndTime, checkInterval);
+                PatchControlDictEndTime(caseDir, currentEndTime);
+            }
+
+            int maxIterationsLoop = (chunkedMode ? (maxEndTime / checkInterval) + 2 : 1) + maxRestarts;
 
             OpenFoamCommandResult solverResult = new(1, string.Empty, string.Empty);
             OpenFoamPostProcessResult? post = null;
             OpenFoamConvergenceVerdict? verdict = null;
 
-            for (int attempt = 0; attempt <= maxRestarts; attempt++)
+            for (int loopStep = 0; loopStep < maxIterationsLoop; loopStep++)
             {
                 solverResult = _runner.Run(caseDir, solverCmd, _options, mpiCores);
                 if (solverResult.ExitCode != 0)
@@ -123,34 +136,70 @@ namespace FluidForge.Solvers.OpenFoam
                 post = OpenFoamPostProcessor.Evaluate(caseDir, _options);
                 verdict = OpenFoamConvergenceJudge.Judge(solverResult.CombinedOutput, post, _options);
 
-                float latestTime = 0f;
-                bool canRestart = _options.AutoRestartOnDrift &&
-                                  attempt < maxRestarts &&
-                                  !verdict.DivergedOrNaN &&
-                                  verdict.MassBalanceOk &&
-                                  verdict.HasMonotonicDrift &&
-                                  !verdict.IsUnsteadyStationary &&
-                                  verdict.Iterations < endTimeBudget &&
-                                  currentResidualTarget > floor &&
-                                  TryGetLatestTimeDirectory(caseDir, mpiCores, out latestTime) &&
-                                  latestTime > lastRestartTime;
-
-                if (!canRestart)
+                if (verdict.Converged || verdict.DivergedOrNaN)
                     break;
 
-                currentResidualTarget = MathF.Max(currentResidualTarget * 0.1f, floor);
-                PatchControlDictStartFromLatestTime(caseDir);
-                PatchFvSolutionResidualControl(caseDir, currentResidualTarget);
-                restartsUsed++;
-                lastRestartTime = latestTime;
+                if (verdict.SolverStoppedEarly)
+                {
+                    float latestTime = 0f;
+                    bool canRestart = _options.AutoRestartOnDrift &&
+                                      restartsUsed < maxRestarts &&
+                                      currentResidualTarget > floor &&
+                                      !verdict.IsUnsteadyStationary &&
+                                      (verdict.HasMonotonicDrift || !verdict.MassBalanceOk) &&
+                                      TryGetLatestTimeDirectory(caseDir, mpiCores, out latestTime) &&
+                                      latestTime > lastRestartTime &&
+                                      latestTime < maxEndTime;
 
-                string driftList = verdict.DriftingMetrics is { Count: > 0 }
-                    ? string.Join(", ", verdict.DriftingMetrics)
-                    : "monitored metrics";
-                SimulationLog.Detail(
-                    $"OpenFOAM drift after {verdict.Iterations} iters ({driftList}) " +
-                    $"-> auto-restart #{restartsUsed}/{maxRestarts} from t={latestTime.ToString("G6", CultureInfo.InvariantCulture)}, " +
-                    $"residualControl={currentResidualTarget.ToString("G3", CultureInfo.InvariantCulture)}.");
+                    if (!canRestart)
+                        break;
+
+                    currentResidualTarget = MathF.Max(currentResidualTarget * 0.1f, floor);
+                    PatchControlDictStartFromLatestTime(caseDir);
+                    PatchFvSolutionResidualControl(caseDir, currentResidualTarget);
+                    if (chunkedMode && latestTime >= currentEndTime)
+                    {
+                        currentEndTime = Math.Min(currentEndTime + checkInterval, maxEndTime);
+                        PatchControlDictEndTime(caseDir, currentEndTime);
+                        lastBlockTime = latestTime;
+                    }
+                    restartsUsed++;
+                    lastRestartTime = latestTime;
+
+                    string driftList = verdict.DriftingMetrics is { Count: > 0 }
+                        ? string.Join(", ", verdict.DriftingMetrics)
+                        : !verdict.MassBalanceOk
+                            ? $"mass balance {verdict.MassBalanceErrorPercent.ToString("0.00", CultureInfo.InvariantCulture)}%"
+                            : "monitored metrics";
+                    SimulationLog.Detail(
+                        $"OpenFOAM drift after {verdict.Iterations} iters ({driftList}) " +
+                        $"-> auto-restart #{restartsUsed}/{maxRestarts} from t={latestTime.ToString("G6", CultureInfo.InvariantCulture)}, " +
+                        $"residualControl={currentResidualTarget.ToString("G3", CultureInfo.InvariantCulture)}.");
+                    continue;
+                }
+
+                if (chunkedMode &&
+                    currentEndTime < maxEndTime &&
+                    TryGetLatestTimeDirectory(caseDir, mpiCores, out float latestTime2) &&
+                    latestTime2 > lastBlockTime)
+                {
+                    currentEndTime = Math.Min(currentEndTime + checkInterval, maxEndTime);
+                    PatchControlDictStartFromLatestTime(caseDir);
+                    PatchControlDictEndTime(caseDir, currentEndTime);
+                    lastBlockTime = latestTime2;
+
+                    string reason = !verdict.MassBalanceOk
+                        ? $"mass balance {verdict.MassBalanceErrorPercent.ToString("0.00", CultureInfo.InvariantCulture)}%"
+                        : verdict.HasMonotonicDrift
+                            ? $"drift {(verdict.WorstRelativeDrift * 100f).ToString("0.00", CultureInfo.InvariantCulture)}%"
+                            : "unconverged";
+                    SimulationLog.Detail(
+                        $"OpenFOAM chunk check at t={latestTime2.ToString("G6", CultureInfo.InvariantCulture)} ({reason}) " +
+                        $"-> continuing to endTime={currentEndTime.ToString(CultureInfo.InvariantCulture)}.");
+                    continue;
+                }
+
+                break;
             }
 
             if (mpiCores > 1)
@@ -306,12 +355,70 @@ namespace FluidForge.Solvers.OpenFoam
             if (!File.Exists(controlDictPath)) return;
 
             string content = File.ReadAllText(controlDictPath);
-            string updated = Regex.Replace(
-                content,
+            string updated = new Regex(
                 @"(?m)^([ \t]*startFrom[ \t]+)[^;\r\n]*;",
-                "$1latestTime;",
-                RegexOptions.CultureInvariant);
+                RegexOptions.CultureInvariant).Replace(content, "$1latestTime;", count: 1);
             File.WriteAllText(controlDictPath, updated, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+
+        private static void PatchControlDictEndTime(string caseDir, int newEndTime)
+        {
+            string controlDictPath = Path.Combine(caseDir, "system", "controlDict");
+            if (!File.Exists(controlDictPath)) return;
+
+            string content = File.ReadAllText(controlDictPath);
+            string valueStr = newEndTime.ToString(CultureInfo.InvariantCulture);
+            string updated = new Regex(
+                @"(?m)^([ \t]*endTime[ \t]+)[^;\r\n]*;",
+                RegexOptions.CultureInvariant).Replace(content, m => m.Groups[1].Value + valueStr + ";", count: 1);
+            File.WriteAllText(controlDictPath, updated, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+
+        private static void EnsureWriteIntervalCompatibleWithChunks(string caseDir, int currentEndTime, int checkInterval)
+        {
+            string controlDictPath = Path.Combine(caseDir, "system", "controlDict");
+            if (!File.Exists(controlDictPath)) return;
+
+            string content = File.ReadAllText(controlDictPath);
+            var topLevelWriteIntervalRegex = new Regex(
+                @"(?m)^([ \t]*writeInterval[ \t]+)(\d+)[ \t]*;",
+                RegexOptions.CultureInvariant);
+            Match m = topLevelWriteIntervalRegex.Match(content);
+            if (!m.Success) return;
+
+            if (!int.TryParse(m.Groups[2].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int writeInterval))
+                return;
+
+            if (writeInterval > 0 && currentEndTime % writeInterval == 0 && checkInterval % writeInterval == 0)
+                return;
+
+            int adjusted = checkInterval;
+            if (writeInterval > 0 && writeInterval < checkInterval)
+            {
+                int gcd = Gcd(writeInterval, checkInterval);
+                if (gcd >= Math.Min(50, checkInterval))
+                    adjusted = gcd;
+            }
+
+            string adjustedStr = adjusted.ToString(CultureInfo.InvariantCulture);
+            string updated = topLevelWriteIntervalRegex.Replace(
+                content,
+                match => match.Groups[1].Value + adjustedStr + ";",
+                count: 1);
+            File.WriteAllText(controlDictPath, updated, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+
+        private static int Gcd(int a, int b)
+        {
+            a = Math.Abs(a);
+            b = Math.Abs(b);
+            while (b != 0)
+            {
+                int t = a % b;
+                a = b;
+                b = t;
+            }
+            return a == 0 ? 1 : a;
         }
 
         private static void PatchFvSolutionResidualControl(string caseDir, float newTarget)

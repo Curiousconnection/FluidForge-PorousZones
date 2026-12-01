@@ -313,6 +313,87 @@ namespace FluidForge.Tests
             Assert.Equal(8.0f, res.YPlusMax!.Value, 3);
         }
 
+        [Theory]
+        [InlineData(50, 100, 0f, 16)]       // disabled -> fixed window capped by final third (50/3 = 16)
+        [InlineData(1000, 100, 0f, 100)]    // disabled -> fixed window 100
+        [InlineData(50, 100, 0.20f, 16)]    // 0.20 -> desired 50, capped by maxTail=16
+        [InlineData(200, 100, 0.20f, 50)]   // 0.20 -> Round(40)=40 -> min 50, maxTail=66 -> 50
+        [InlineData(500, 100, 0.20f, 100)]  // 0.20 -> 100
+        [InlineData(1000, 100, 0.20f, 200)] // 0.20 -> 200
+        [InlineData(2000, 100, 0.20f, 400)] // 0.20 -> 400
+        [InlineData(10000, 100, 0.20f, 2000)] // 0.20 -> 2000
+        [InlineData(1000, 100, 0.50f, 330)] // clamped to 0.33 -> 330 (<= maxTail 333)
+        [InlineData(10000, 100, 0.001f, 100)] // clamped to 0.01 -> 100
+        public void ResolveEffectiveTailCount_Handles_TrailingWindowFraction_And_Clamps(
+            int sampleCount, int configuredWindow, float fraction, int expected)
+        {
+            int actual = OpenFoamPostProcessor.ResolveEffectiveTailCount(sampleCount, configuredWindow, fraction);
+            Assert.Equal(expected, actual);
+
+            var opts = new OpenFoamOptions
+            {
+                TrailingWindowIterations = configuredWindow,
+                TrailingWindowFraction = fraction
+            };
+            Assert.Equal(expected, OpenFoamPostProcessor.ResolveEffectiveTailCount(sampleCount, opts));
+        }
+
+        [Fact]
+        public void PostProcessor_Merges_Three_Internal_Chunk_Folders_And_Applies_TrailingWindowFraction()
+        {
+            string caseDir = Sub("post_internal_three_chunks");
+
+            // 3 chunks: 0/ (t=1..1000), 1000/ (t=1001..2000), 2000/ (t=2001..3000)
+            // Use 15 samples per chunk (total 45 samples; with fraction=0.20 -> desired=50, maxTail=15 -> tail is chunk 3!)
+            void WriteChunk(string timeFolder, int startT, float pIn, float pOut)
+            {
+                var pInLines = new List<string> { "# Time areaAverage(p) areaAverage(U)" };
+                var pOutLines = new List<string> { "# Time areaAverage(p) areaAverage(U)" };
+                var tpInLines = new List<string> { "# Time weightedAverage(p) weightedAverage(magSqrU)" };
+                var tpOutLines = new List<string> { "# Time weightedAverage(p) weightedAverage(magSqrU)" };
+                var fInLines = new List<string> { "# Time sum(phi)" };
+                var fOutLines = new List<string> { "# Time sum(phi)" };
+
+                for (int i = 1; i <= 15; i++)
+                {
+                    int t = startT + i * 50;
+                    pInLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} {pIn} (1 0 0)"));
+                    pOutLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} {pOut} (1 0 0)"));
+                    tpInLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} {pIn} 1.0"));
+                    tpOutLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} {pOut} 1.0"));
+                    fInLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} -0.01"));
+                    fOutLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} 0.01"));
+                }
+
+                WriteFile(Path.Combine(caseDir, "postProcessing", "pressure_inlet", timeFolder, "surfaceFieldValue.dat"), string.Join("\n", pInLines));
+                WriteFile(Path.Combine(caseDir, "postProcessing", "pressure_outlet", timeFolder, "surfaceFieldValue.dat"), string.Join("\n", pOutLines));
+                WriteFile(Path.Combine(caseDir, "postProcessing", "totalPressure_inlet", timeFolder, "surfaceFieldValue.dat"), string.Join("\n", tpInLines));
+                WriteFile(Path.Combine(caseDir, "postProcessing", "totalPressure_outlet", timeFolder, "surfaceFieldValue.dat"), string.Join("\n", tpOutLines));
+                WriteFile(Path.Combine(caseDir, "postProcessing", "flow_inlet", timeFolder, "surfaceFieldValue.dat"), string.Join("\n", fInLines));
+                WriteFile(Path.Combine(caseDir, "postProcessing", "flow_outlet", timeFolder, "surfaceFieldValue.dat"), string.Join("\n", fOutLines));
+            }
+
+            WriteChunk("0", 0, pIn: 5.0f, pOut: 0.0f);
+            WriteChunk("1000", 1000, pIn: 3.0f, pOut: 0.0f);
+            WriteChunk("2000", 2000, pIn: 2.0f, pOut: 0.0f);
+
+            var opts = new OpenFoamOptions
+            {
+                DomainMode = "Internal3D",
+                Density = 1000f,
+                TrailingWindowIterations = 5,
+                TrailingWindowFraction = 0.20f
+            };
+
+            OpenFoamPostProcessResult res = OpenFoamPostProcessor.Evaluate(caseDir, opts);
+
+            Assert.True(res.MonitoredSeries.TryGetValue("PressureDrop", out IReadOnlyList<float>? dpSeries));
+            Assert.Equal(45, dpSeries!.Count);
+            // Tail is the last 15 samples (all in chunk 2000/ where pIn=2.0, pOut=0.0, rho=1000 -> 2000 Pa)
+            Assert.Equal(2000f, res.Metrics["PressureDrop"], 1);
+            Assert.Equal(0f, res.MassBalanceErrorPercent!.Value, 3);
+        }
+
         private static void WriteFile(string path, string content)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

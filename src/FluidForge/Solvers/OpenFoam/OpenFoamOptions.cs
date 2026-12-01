@@ -211,6 +211,14 @@ namespace FluidForge.Solvers.OpenFoam
         /// <summary>Field write interval (<c>writeInterval</c> in <c>controlDict</c>).</summary>
         public int WriteInterval { get; set; } = 200;
 
+        /// <summary>
+        /// Optional iteration block size for periodic convergence checks before <see cref="EndTime"/>.
+        /// When &gt; 0 and &lt; <see cref="EndTime"/>, <c>simpleFoam</c> advances in blocks of this size,
+        /// stopping as soon as convergence is reached and continuing via <c>latestTime</c> otherwise up to <see cref="EndTime"/>.
+        /// Default 0 = disabled (single run up to <see cref="EndTime"/>).
+        /// </summary>
+        public int ConvergenceCheckInterval { get; set; } = 0;
+
         /// <summary>SIMPLE residual control target for pressure and velocity/turbulence fields.</summary>
         public float ResidualTarget { get; set; } = 1e-4f;
 
@@ -234,6 +242,12 @@ namespace FluidForge.Solvers.OpenFoam
 
         /// <summary>Trailing window length (iterations/samples) for drift and metric averaging.</summary>
         public int TrailingWindowIterations { get; set; } = 100;
+
+        /// <summary>
+        /// Optional relative trailing window length as a fraction of the total sample count (clamped to [0.01, 0.33],
+        /// minimum 50 samples when enabled, capped by the final third). Default 0.0 = disabled (uses fixed <see cref="TrailingWindowIterations"/>).
+        /// </summary>
+        public float TrailingWindowFraction { get; set; } = 0.0f;
 
         /// <summary>Maximum allowed relative drift across the trailing window.</summary>
         public float RelativeDriftTolerance { get; set; } = 0.005f;

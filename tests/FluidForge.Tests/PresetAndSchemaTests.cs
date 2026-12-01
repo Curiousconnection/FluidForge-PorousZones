@@ -640,6 +640,28 @@ namespace FluidForge.Tests
         }
 
         [Fact]
+        public void Internal3D_VerificationFine_Uses_Chunked_10k_Budget_And_Relative_Tail_Window_While_External3D_Is_Unchanged()
+        {
+            PresetDefinition internalFine = SimulationPresets.Resolve("Internal3D:Turbulent:VerificationFine")!;
+            OpenFoamOptions internalOpts = JsonConfigLoader.LoadWithPresetCore(
+                new OpenFoamOptions(), internalFine.Name, internalFine.GetSolverOverrides("solvers/openfoam.json"), printOrigins: false).Value;
+
+            Assert.Equal(10000, internalOpts.EndTime);
+            Assert.Equal(500, internalOpts.WriteInterval);
+            Assert.Equal(0.20f, internalOpts.TrailingWindowFraction, 4);
+            Assert.Equal(1000, internalOpts.ConvergenceCheckInterval);
+
+            PresetDefinition externalFine = SimulationPresets.Resolve("External3D:Turbulent:VerificationFine")!;
+            OpenFoamOptions externalOpts = JsonConfigLoader.LoadWithPresetCore(
+                new OpenFoamOptions(), externalFine.Name, externalFine.GetSolverOverrides("solvers/openfoam.json"), printOrigins: false).Value;
+
+            Assert.Equal(2000, externalOpts.EndTime);
+            Assert.Equal(250, externalOpts.WriteInterval);
+            Assert.Equal(0.0f, externalOpts.TrailingWindowFraction, 4);
+            Assert.Equal(0, externalOpts.ConvergenceCheckInterval);
+        }
+
+        [Fact]
         public void VenkatLimiterCoeff_Resolves_Per_Preset_And_Rejects_Invalid_Values()
         {
             PresetDefinition ext2dFine = SimulationPresets.Resolve("External2D:Turbulent:VerificationFine")!;

@@ -46,6 +46,10 @@
       "type": "number",
       "default": 0
     },
+    "ConvergenceCheckInterval": {
+      "type": "integer",
+      "default": 0
+    },
     "CustomDictionaryOverrides": {
       "type": "object",
       "additionalProperties": {
@@ -250,6 +254,10 @@
     "TargetYPlus": {
       "type": "number",
       "default": 5
+    },
+    "TrailingWindowFraction": {
+      "type": "number",
+      "default": 0
     },
     "TrailingWindowIterations": {
       "type": "integer",

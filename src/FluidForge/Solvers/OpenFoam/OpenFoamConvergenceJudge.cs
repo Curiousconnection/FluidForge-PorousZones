@@ -156,7 +156,7 @@ namespace FluidForge.Solvers.OpenFoam
 
                 // Use at most the final third of iterations (when N < 3*window) so early
                 // startup transients do not trigger false drift on fast-converging runs.
-                int count = OpenFoamPostProcessor.ResolveEffectiveTailCount(values.Count, window);
+                int count = OpenFoamPostProcessor.ResolveEffectiveTailCount(values.Count, window, options.TrailingWindowFraction);
                 if (count < 4) continue;
                 int start = values.Count - count;
 

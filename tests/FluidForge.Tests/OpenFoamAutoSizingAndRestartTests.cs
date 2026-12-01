@@ -545,5 +545,283 @@ namespace FluidForge.Tests
             Assert.Equal(0L, observedLimit);
             Assert.NotNull(decision);
         }
+
+        // ------------------------------------------------------------------
+        // 5. OpenFoamSimpleSolver Chunked Convergence Loop Tests
+        // ------------------------------------------------------------------
+
+        private static void WriteMinimalCaseDictionariesWithWriteInterval(string caseDir, int endTime, int writeInterval)
+        {
+            Directory.CreateDirectory(Path.Combine(caseDir, "system"));
+            File.WriteAllText(Path.Combine(caseDir, "system", "controlDict"),
+                $"application simpleFoam;\nstartFrom startTime;\nstartTime 0;\nendTime {endTime};\nwriteInterval {writeInterval};\n"
+                + "functions\n{\n    pressure_inlet\n    {\n        writeControl timeStep;\n        writeInterval 1;\n    }\n}\n");
+            File.WriteAllText(Path.Combine(caseDir, "system", "fvSolution"),
+                "solvers\n{\n    p\n    {\n        tolerance 1e-6;\n        relTol 0.01;\n    }\n}\n"
+                + "SIMPLE\n{\n    residualControl\n    {\n        p 1e-4;\n        U 1e-4;\n    }\n}\n");
+        }
+
+        private static void WriteInternalPostProcessingChunk(
+            string caseDir,
+            string timeFolder,
+            int startIter,
+            int count,
+            Func<int, float> pInFunc,
+            float phiIn = -0.01f,
+            float phiOut = 0.01f)
+        {
+            var pInLines = new List<string> { "# Time areaAverage(p) areaAverage(U)" };
+            var pOutLines = new List<string> { "# Time areaAverage(p) areaAverage(U)" };
+            var tpInLines = new List<string> { "# Time weightedAverage(p) weightedAverage(magSqrU)" };
+            var tpOutLines = new List<string> { "# Time weightedAverage(p) weightedAverage(magSqrU)" };
+            var fInLines = new List<string> { "# Time sum(phi)" };
+            var fOutLines = new List<string> { "# Time sum(phi)" };
+
+            for (int i = 1; i <= count; i++)
+            {
+                int t = startIter + i;
+                float pIn = pInFunc(i);
+                pInLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} {pIn} (1 0 0)"));
+                pOutLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} 0.0 (1 0 0)"));
+                tpInLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} {pIn} 1.0"));
+                tpOutLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} 0.0 1.0"));
+                fInLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} {phiIn}"));
+                fOutLines.Add(string.Create(CultureInfo.InvariantCulture, $"{t} {phiOut}"));
+            }
+
+            void Save(string func, List<string> lines)
+            {
+                string d = Path.Combine(caseDir, "postProcessing", func, timeFolder);
+                Directory.CreateDirectory(d);
+                File.WriteAllText(Path.Combine(d, "surfaceFieldValue.dat"), string.Join("\n", lines));
+            }
+
+            Save("pressure_inlet", pInLines);
+            Save("pressure_outlet", pOutLines);
+            Save("totalPressure_inlet", tpInLines);
+            Save("totalPressure_outlet", tpOutLines);
+            Save("flow_inlet", fInLines);
+            Save("flow_outlet", fOutLines);
+        }
+
+        [Fact]
+        public void SimpleSolver_ChunkedMode_Stops_Immediately_When_Block1_Converges()
+        {
+            string caseDir = Sub("chunk_converge_block1");
+            WriteMinimalCaseDictionariesWithWriteInterval(caseDir, endTime: 10000, writeInterval: 500);
+
+            int solveCalls = 0;
+            var runner = new Mock<IOpenFoamCommandRunner>();
+            runner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<OpenFoamOptions>(), It.IsAny<int>()))
+                .Returns((string dir, string cmd, OpenFoamOptions _, int _) =>
+                {
+                    if (!cmd.Contains("simpleFoam", StringComparison.Ordinal))
+                        return new OpenFoamCommandResult(0, "", "");
+                    solveCalls++;
+                    Directory.CreateDirectory(Path.Combine(dir, "1000"));
+                    WriteInternalPostProcessingChunk(dir, "0", 0, 60, _ => 1.0f);
+                    return new OpenFoamCommandResult(0, "Time = 1000\n", "");
+                });
+
+            var opts = new OpenFoamOptions
+            {
+                DomainMode = "Internal3D",
+                EndTime = 10000,
+                WriteInterval = 500,
+                ConvergenceCheckInterval = 1000,
+                TrailingWindowFraction = 0.20f,
+                ResultMetrics = new Dictionary<string, string> { ["PressureDrop"] = "PressureDrop" }
+            };
+
+            var record = new ModelRecord();
+            new OpenFoamSimpleSolver(opts, runner.Object).Solve(caseDir, record, new SimulationConfig { MpiCores = 1 }, caseDir);
+
+            Assert.False(record.SimulationFailed);
+            Assert.Equal(1, solveCalls);
+            Assert.Equal(1f, record.PassiveParameters["OpenFoam_Converged"]);
+            Assert.Equal(0f, record.PassiveParameters["OpenFoam_Restarts"]);
+            string controlDict = File.ReadAllText(Path.Combine(caseDir, "system", "controlDict"));
+            Assert.Contains("endTime 1000;", controlDict);
+        }
+
+        [Fact]
+        public void SimpleSolver_ChunkedMode_Continues_On_Drift_Without_Incrementing_Restarts_And_Fixes_WriteInterval()
+        {
+            string caseDir = Sub("chunk_drift_then_converge");
+            // Non-divisor writeInterval=300 with checkInterval=1000 -> should be patched to Gcd(300,1000)=100
+            WriteMinimalCaseDictionariesWithWriteInterval(caseDir, endTime: 5000, writeInterval: 300);
+
+            int solveCalls = 0;
+            var runner = new Mock<IOpenFoamCommandRunner>();
+            runner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<OpenFoamOptions>(), It.IsAny<int>()))
+                .Returns((string dir, string cmd, OpenFoamOptions _, int _) =>
+                {
+                    if (!cmd.Contains("simpleFoam", StringComparison.Ordinal))
+                        return new OpenFoamCommandResult(0, "", "");
+                    solveCalls++;
+                    if (solveCalls == 1)
+                    {
+                        Directory.CreateDirectory(Path.Combine(dir, "1000"));
+                        // Monotonic ramp -> fails drift check in block 1
+                        WriteInternalPostProcessingChunk(dir, "0", 0, 60, i => 1.0f + i * 0.05f);
+                        return new OpenFoamCommandResult(0, "Time = 1000\n", "");
+                    }
+
+                    Directory.CreateDirectory(Path.Combine(dir, "2000"));
+                    // Flat plateau in block 2 -> converges
+                    WriteInternalPostProcessingChunk(dir, "1000", 1000, 60, _ => 4.0f);
+                    return new OpenFoamCommandResult(0, "Time = 2000\n", "");
+                });
+
+            var opts = new OpenFoamOptions
+            {
+                DomainMode = "Internal3D",
+                EndTime = 5000,
+                WriteInterval = 300,
+                ConvergenceCheckInterval = 1000,
+                TrailingWindowFraction = 0.20f,
+                ResultMetrics = new Dictionary<string, string> { ["PressureDrop"] = "PressureDrop" }
+            };
+
+            var record = new ModelRecord();
+            new OpenFoamSimpleSolver(opts, runner.Object).Solve(caseDir, record, new SimulationConfig { MpiCores = 1 }, caseDir);
+
+            Assert.False(record.SimulationFailed);
+            Assert.Equal(2, solveCalls);
+            Assert.Equal(1f, record.PassiveParameters["OpenFoam_Converged"]);
+            Assert.Equal(0f, record.PassiveParameters["OpenFoam_Restarts"]);
+            string controlDict = File.ReadAllText(Path.Combine(caseDir, "system", "controlDict"));
+            Assert.Contains("startFrom latestTime;", controlDict);
+            Assert.Contains("endTime 2000;", controlDict);
+            Assert.Contains("writeInterval 100;", controlDict);
+            // Nested function-object writeInterval must remain untouched
+            Assert.Contains("        writeInterval 1;", controlDict);
+        }
+
+        [Fact]
+        public void SimpleSolver_ChunkedMode_Continues_On_MassBalance_Error_In_Intermediate_Block()
+        {
+            string caseDir = Sub("chunk_massbalance_recover");
+            WriteMinimalCaseDictionariesWithWriteInterval(caseDir, endTime: 5000, writeInterval: 500);
+
+            int solveCalls = 0;
+            var runner = new Mock<IOpenFoamCommandRunner>();
+            runner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<OpenFoamOptions>(), It.IsAny<int>()))
+                .Returns((string dir, string cmd, OpenFoamOptions _, int _) =>
+                {
+                    if (!cmd.Contains("simpleFoam", StringComparison.Ordinal))
+                        return new OpenFoamCommandResult(0, "", "");
+                    solveCalls++;
+                    if (solveCalls == 1)
+                    {
+                        Directory.CreateDirectory(Path.Combine(dir, "1000"));
+                        // 10% mass balance error in block 1 -> must NOT fail early
+                        WriteInternalPostProcessingChunk(dir, "0", 0, 60, _ => 2.0f, phiIn: -0.010f, phiOut: 0.009f);
+                        return new OpenFoamCommandResult(0, "Time = 1000\n", "");
+                    }
+
+                    Directory.CreateDirectory(Path.Combine(dir, "2000"));
+                    // 0% mass balance error in block 2 -> converges
+                    WriteInternalPostProcessingChunk(dir, "1000", 1000, 60, _ => 2.0f, phiIn: -0.010f, phiOut: 0.010f);
+                    return new OpenFoamCommandResult(0, "Time = 2000\n", "");
+                });
+
+            var opts = new OpenFoamOptions
+            {
+                DomainMode = "Internal3D",
+                EndTime = 5000,
+                WriteInterval = 500,
+                ConvergenceCheckInterval = 1000,
+                TrailingWindowFraction = 0.20f,
+                ResultMetrics = new Dictionary<string, string> { ["PressureDrop"] = "PressureDrop" }
+            };
+
+            var record = new ModelRecord();
+            new OpenFoamSimpleSolver(opts, runner.Object).Solve(caseDir, record, new SimulationConfig { MpiCores = 1 }, caseDir);
+
+            Assert.False(record.SimulationFailed);
+            Assert.Equal(2, solveCalls);
+            Assert.Equal(1f, record.PassiveParameters["OpenFoam_Converged"]);
+            Assert.Equal(0f, record.PassiveParameters["OpenFoam_Restarts"]);
+        }
+
+        [Fact]
+        public void SimpleSolver_ChunkedMode_Stops_Immediately_On_DivergedOrNaN()
+        {
+            string caseDir = Sub("chunk_diverged");
+            WriteMinimalCaseDictionariesWithWriteInterval(caseDir, endTime: 5000, writeInterval: 500);
+
+            int solveCalls = 0;
+            var runner = new Mock<IOpenFoamCommandRunner>();
+            runner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<OpenFoamOptions>(), It.IsAny<int>()))
+                .Returns((string dir, string cmd, OpenFoamOptions _, int _) =>
+                {
+                    if (!cmd.Contains("simpleFoam", StringComparison.Ordinal))
+                        return new OpenFoamCommandResult(0, "", "");
+                    solveCalls++;
+                    Directory.CreateDirectory(Path.Combine(dir, "1000"));
+                    WriteInternalPostProcessingChunk(dir, "0", 0, 60, _ => 2.0f);
+                    return new OpenFoamCommandResult(0, "Time = 50\nSolving for p, Initial residual = 1, Final residual = NaN\n", "");
+                });
+
+            var opts = new OpenFoamOptions
+            {
+                DomainMode = "Internal3D",
+                EndTime = 5000,
+                WriteInterval = 500,
+                ConvergenceCheckInterval = 1000,
+                ResultMetrics = new Dictionary<string, string> { ["PressureDrop"] = "PressureDrop" }
+            };
+
+            var record = new ModelRecord();
+            new OpenFoamSimpleSolver(opts, runner.Object).Solve(caseDir, record, new SimulationConfig { MpiCores = 1 }, caseDir);
+
+            Assert.True(record.SimulationFailed);
+            Assert.Equal(1, solveCalls);
+            Assert.Equal(0f, record.PassiveParameters["OpenFoam_Restarts"]);
+        }
+
+        [Fact]
+        public void SimpleSolver_ChunkedMode_Stops_Immediately_When_EarlyStop_At_ResidualTargetFloor()
+        {
+            string caseDir = Sub("chunk_earlystop_at_floor");
+            WriteMinimalCaseDictionariesWithWriteInterval(caseDir, endTime: 5000, writeInterval: 500);
+
+            int solveCalls = 0;
+            var runner = new Mock<IOpenFoamCommandRunner>();
+            runner.Setup(r => r.Run(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<OpenFoamOptions>(), It.IsAny<int>()))
+                .Returns((string dir, string cmd, OpenFoamOptions _, int _) =>
+                {
+                    if (!cmd.Contains("simpleFoam", StringComparison.Ordinal))
+                        return new OpenFoamCommandResult(0, "", "");
+                    solveCalls++;
+                    Directory.CreateDirectory(Path.Combine(dir, "400"));
+                    // Monotonic ramp + solver stopped early via residualControl
+                    WriteInternalPostProcessingChunk(dir, "0", 0, 60, i => 1.0f + i * 0.05f);
+                    return new OpenFoamCommandResult(0, "Time = 400\nSIMPLE solution converged in 400 iterations\n", "");
+                });
+
+            var opts = new OpenFoamOptions
+            {
+                DomainMode = "Internal3D",
+                EndTime = 5000,
+                WriteInterval = 500,
+                ConvergenceCheckInterval = 1000,
+                AutoRestartOnDrift = true,
+                MaxConvergenceRestarts = 3,
+                ResidualTarget = 1e-7f,
+                ResidualTargetFloor = 1e-7f,
+                TreatUnconvergedAsFailed = true,
+                ResultMetrics = new Dictionary<string, string> { ["PressureDrop"] = "PressureDrop" }
+            };
+
+            var record = new ModelRecord();
+            new OpenFoamSimpleSolver(opts, runner.Object).Solve(caseDir, record, new SimulationConfig { MpiCores = 1 }, caseDir);
+
+            // Must break immediately without entering chunk continuation or looping
+            Assert.True(record.SimulationFailed);
+            Assert.Equal(1, solveCalls);
+            Assert.Equal(0f, record.PassiveParameters["OpenFoam_Restarts"]);
+        }
     }
 }

@@ -79,8 +79,9 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `Bayes` | `BayesConfig` | `{}` | Bayesian optimization settings (see section 1.3). |
 | `ExternalOptimizer` | `ExternalOptimizerConfig` | `{}` | External Python optimizer bridge settings for `BoTorch`, `Pymoo`, and `ExternalPython` (see section 1.3a). |
 | `MultiFidelity` | `MultiFidelityConfig` | `{}` | Two-stage multi-fidelity screening settings (see section 1.3b). |
+| `BouncerEnabled` | `bool` | `true` | Enables champion stability re-simulation (the bouncer) after each iteration; `false` skips validation. |
 | `BouncerTolerance` | `float` | `0.20` | Max allowed relative fitness deviation during champion re-simulation. |
-| `BouncerJitter` | `float` | `0.01` | Relative parameter perturbation applied during champion validation. |
+| `BouncerJitter` | `float` | `0.01` | Relative parameter perturbation applied during champion validation (`<= 0` skips validation). |
 
 #### 1.3 `Bayes` (`BayesConfig`)
 | Key | Type | Default | Description |
@@ -370,13 +371,15 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 |---|---|---|---|
 | `EndTime` | `int` | `1000` | Maximum steady-state iterations (`endTime` in `controlDict`). |
 | `WriteInterval` | `int` | `200` | Field write interval (`writeInterval` in `controlDict`). |
+| `ConvergenceCheckInterval` | `int` | `0` | Optional iteration block size for periodic convergence checks (`0` = disabled). When `> 0` and `< EndTime`, `simpleFoam` advances in blocks of this size via `latestTime` until converged or `EndTime` is reached. |
 | `ResidualTarget` | `float` | `1e-4` | SIMPLE residual control target for pressure and velocity/turbulence fields. |
 | `ResidualTargetFloor` | `float` | `1e-7` | Lower bound for automatic `residualControl` tightening during `AutoRestartOnDrift` restarts. |
 | `AutoRestartOnDrift` | `bool` | `true` | Automatically continues via `startFrom latestTime` with 0.1× tighter `residualControl` (down to `ResidualTargetFloor`) if `simpleFoam` stops early with monotonic drift. |
 | `MaxConvergenceRestarts` | `int` | `3` | Maximum automatic convergence restart blocks per variant (`0` disables). |
 | `UsePotentialFoamInit` | `bool` | `false` | Runs `potentialFoam` prior to `simpleFoam` for velocity initialization. |
 | `MaxMassBalanceErrorPercent` | `float` | `1.0` | Hard verification gate: maximum allowed mass-balance error in percent. |
-| `TrailingWindowIterations` | `int` | `100` | Trailing window length (iterations/samples) for drift and metric averaging. |
+| `TrailingWindowIterations` | `int` | `100` | Trailing window length (iterations/samples) for drift and metric averaging (used when `TrailingWindowFraction <= 0`). |
+| `TrailingWindowFraction` | `float` | `0.0` | Optional relative trailing window length as a fraction of total samples (clamped to `[0.01, 0.33]`, min 50 samples, capped by the final third). `0.0` disables and uses `TrailingWindowIterations`. |
 | `RelativeDriftTolerance` | `float` | `0.005` | Maximum allowed relative drift across the trailing window. |
 | `AbsoluteTolerances` | `Dictionary<string, float>` | `{}` | Per-metric minimum absolute tolerance overrides used with `MetricTolerance` (`|Δ| <= RelativeDriftTolerance * |mean| + Absolute`). |
 | `TreatUnconvergedAsFailed` | `bool` | `true` | Marks unconverged runs as failed (`SimulationFailed = true`). |

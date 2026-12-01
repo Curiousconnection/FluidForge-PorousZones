@@ -65,7 +65,6 @@ namespace FluidForge.Solvers.OpenFoam
             string postDir = Path.Combine(caseDirectory, "postProcessing");
             string inletName = string.IsNullOrWhiteSpace(options.InletPatchName) ? "inlet" : options.InletPatchName.Trim();
             string outletPrefix = string.IsNullOrWhiteSpace(options.OutletPatchPrefix) ? "outlet" : options.OutletPatchPrefix.Trim();
-            int window = Math.Max(1, options.TrailingWindowIterations);
 
             float? massBalanceErr = null;
             float? flowImbalance = null;
@@ -74,10 +73,10 @@ namespace FluidForge.Solvers.OpenFoam
             if (Directory.Exists(postDir))
             {
                 EvaluateInternalFlow(
-                    postDir, options, inletName, outletPrefix, window,
+                    postDir, options, inletName, outletPrefix,
                     metrics, series, ref massBalanceErr, ref flowImbalance, ref inletSpeed, ref hasNonFinite);
 
-                EvaluateForceCoeffs(postDir, window, metrics, series, ref hasNonFinite);
+                EvaluateForceCoeffs(postDir, options, metrics, series, ref hasNonFinite);
             }
 
             (float? ypMed, float? ypP95, float? ypMax) = EvaluateYPlus(postDir);
@@ -102,7 +101,6 @@ namespace FluidForge.Solvers.OpenFoam
             OpenFoamOptions options,
             string inletName,
             string outletPrefix,
-            int window,
             Dictionary<string, float> metrics,
             Dictionary<string, IReadOnlyList<float>> series,
             ref float? massBalanceErr,
@@ -183,14 +181,14 @@ namespace FluidForge.Solvers.OpenFoam
             double rho = Math.Max(options.Density, 1e-6);
 
             // Average over trailing window for each patch
-            PatchPressureVelocitySample inMean = TailMeanPressureVelocity(inletPSeries, window);
+            PatchPressureVelocitySample inMean = TailMeanPressureVelocity(inletPSeries, options);
             inletSpeed = inMean.Velocity.Length();
 
             double pInStat = inMean.KinematicPressure * rho;
             double pInTot = rho * (inMean.KinematicPressure + 0.5 * inMean.Velocity.LengthSquared());
 
             double phiIn = fluxSamplesByPatch.TryGetValue(inletName, out IReadOnlyList<PatchFluxSample>? inFluxSeries)
-                ? TailMeanFlux(inFluxSeries, window)
+                ? TailMeanFlux(inFluxSeries, options)
                 : 0.0;
 
             double weightSum = 0.0;
@@ -200,12 +198,12 @@ namespace FluidForge.Solvers.OpenFoam
 
             foreach (string outPatch in outletPatches)
             {
-                PatchPressureVelocitySample outMean = TailMeanPressureVelocity(pressureSamplesByPatch[outPatch], window);
+                PatchPressureVelocitySample outMean = TailMeanPressureVelocity(pressureSamplesByPatch[outPatch], options);
                 double pOutStat = outMean.KinematicPressure * rho;
                 double pOutTot = rho * (outMean.KinematicPressure + 0.5 * outMean.Velocity.LengthSquared());
 
                 double phiOut = fluxSamplesByPatch.TryGetValue(outPatch, out IReadOnlyList<PatchFluxSample>? outFluxSeries)
-                    ? TailMeanFlux(outFluxSeries, window)
+                    ? TailMeanFlux(outFluxSeries, options)
                     : 0.0;
 
                 outletFluxes.Add(phiOut);
@@ -223,7 +221,7 @@ namespace FluidForge.Solvers.OpenFoam
                 // Fallback to equal weighting if flux files were omitted or zero.
                 foreach (string outPatch in outletPatches)
                 {
-                    PatchPressureVelocitySample outMean = TailMeanPressureVelocity(pressureSamplesByPatch[outPatch], window);
+                    PatchPressureVelocitySample outMean = TailMeanPressureVelocity(pressureSamplesByPatch[outPatch], options);
                     weightedOutStat += outMean.KinematicPressure * rho;
                     weightedOutTot += rho * (outMean.KinematicPressure + 0.5 * outMean.Velocity.LengthSquared());
                     weightSum += 1.0;
@@ -239,7 +237,7 @@ namespace FluidForge.Solvers.OpenFoam
             // PressureDrop = mass-flux weighted total pressure (what a pump has to supply, independent of the velocity
             // profile). The older area-mean definition is kept as PressureDropAreaMean for comparison.
             bool hasMassFluxDrop = TryComputeMassFluxPressureDrop(
-                totalPressureByPatch, fluxSamplesByPatch, inletName, outletPatches, window, rho,
+                totalPressureByPatch, fluxSamplesByPatch, inletName, outletPatches, options, rho,
                 out float dpMassFlux, out IReadOnlyList<float>? dpMassFluxSeries);
 
             if (!float.IsFinite(dpTot) || !float.IsFinite(dpStat) || (hasMassFluxDrop && !float.IsFinite(dpMassFlux)))
@@ -351,7 +349,7 @@ namespace FluidForge.Solvers.OpenFoam
 
         private static void EvaluateForceCoeffs(
             string postDir,
-            int window,
+            OpenFoamOptions options,
             Dictionary<string, float> metrics,
             Dictionary<string, IReadOnlyList<float>> series,
             ref bool hasNonFinite)
@@ -432,12 +430,12 @@ namespace FluidForge.Solvers.OpenFoam
 
             if (cdList.Count > 0)
             {
-                metrics["Drag"] = TailMean(cdList, window);
+                metrics["Drag"] = TailMean(cdList, options);
                 series["Drag"] = cdList;
             }
             if (clList.Count > 0)
             {
-                metrics["Lift"] = TailMean(clList, window);
+                metrics["Lift"] = TailMean(clList, options);
                 series["Lift"] = clList;
             }
         }
@@ -586,7 +584,7 @@ namespace FluidForge.Solvers.OpenFoam
             IReadOnlyDictionary<string, IReadOnlyList<PatchFluxSample>> fluxSamplesByPatch,
             string inletName,
             IReadOnlyList<string> outletPatches,
-            int window,
+            OpenFoamOptions options,
             double rho,
             out float drop,
             out IReadOnlyList<float>? dropSeries)
@@ -610,9 +608,9 @@ namespace FluidForge.Solvers.OpenFoam
 
             static double TotalKinematic(PatchTotalPressureSample s) => s.KinematicPressure + 0.5 * s.MagSqrVelocity;
 
-            static double TailMeanTotal(IReadOnlyList<PatchTotalPressureSample> s, int window)
+            static double TailMeanTotal(IReadOnlyList<PatchTotalPressureSample> s, OpenFoamOptions options)
             {
-                int count = ResolveEffectiveTailCount(s.Count, window);
+                int count = ResolveEffectiveTailCount(s.Count, options);
                 double sum = 0.0;
                 for (int i = s.Count - count; i < s.Count; i++) sum += TotalKinematic(s[i]);
                 return sum / count;
@@ -623,7 +621,7 @@ namespace FluidForge.Solvers.OpenFoam
             for (int o = 0; o < outletPatches.Count; o++)
             {
                 if (fluxSamplesByPatch.TryGetValue(outletPatches[o], out IReadOnlyList<PatchFluxSample>? fs))
-                    weights[o] = Math.Abs(TailMeanFlux(fs, window));
+                    weights[o] = Math.Abs(TailMeanFlux(fs, options));
                 weightSum += weights[o] > 1e-15 ? weights[o] : 0.0;
                 if (weights[o] <= 1e-15) weights[o] = 0.0;
             }
@@ -636,8 +634,8 @@ namespace FluidForge.Solvers.OpenFoam
 
             double totalOut = 0.0;
             for (int o = 0; o < outSeries.Count; o++)
-                totalOut += weights[o] * TailMeanTotal(outSeries[o], window);
-            drop = (float)(rho * (TailMeanTotal(inSeries, window) - totalOut / weightSum));
+                totalOut += weights[o] * TailMeanTotal(outSeries[o], options);
+            drop = (float)(rho * (TailMeanTotal(inSeries, options) - totalOut / weightSum));
 
             int minCount = inSeries.Count;
             foreach (IReadOnlyList<PatchTotalPressureSample> s in outSeries)
@@ -777,18 +775,34 @@ namespace FluidForge.Solvers.OpenFoam
         }
 
         internal static int ResolveEffectiveTailCount(int sampleCount, int configuredWindow)
+            => ResolveEffectiveTailCount(sampleCount, configuredWindow, windowFraction: 0f);
+
+        internal static int ResolveEffectiveTailCount(int sampleCount, OpenFoamOptions options)
+        {
+            ArgumentNullException.ThrowIfNull(options);
+            return ResolveEffectiveTailCount(sampleCount, options.TrailingWindowIterations, options.TrailingWindowFraction);
+        }
+
+        internal static int ResolveEffectiveTailCount(int sampleCount, int configuredWindow, float windowFraction)
         {
             if (sampleCount <= 0) return 0;
-            int boundedWindow = Math.Max(1, configuredWindow);
             int maxTail = sampleCount <= 8 ? sampleCount : Math.Max(4, sampleCount / 3);
+            if (windowFraction > 0f && float.IsFinite(windowFraction))
+            {
+                float clamped = Math.Clamp(windowFraction, 0.01f, 0.33f);
+                int desired = Math.Max(50, (int)MathF.Round(sampleCount * clamped));
+                return Math.Min(desired, maxTail);
+            }
+
+            int boundedWindow = Math.Max(1, configuredWindow);
             return Math.Min(boundedWindow, maxTail);
         }
 
         private static PatchPressureVelocitySample TailMeanPressureVelocity(
             IReadOnlyList<PatchPressureVelocitySample> samples,
-            int window)
+            OpenFoamOptions options)
         {
-            int count = ResolveEffectiveTailCount(samples.Count, window);
+            int count = ResolveEffectiveTailCount(samples.Count, options);
             int start = samples.Count - count;
             double pSum = 0.0, uxSum = 0.0, uySum = 0.0, uzSum = 0.0;
             for (int i = start; i < samples.Count; i++)
@@ -804,9 +818,9 @@ namespace FluidForge.Solvers.OpenFoam
                 new Vector3((float)(uxSum / count), (float)(uySum / count), (float)(uzSum / count)));
         }
 
-        private static double TailMeanFlux(IReadOnlyList<PatchFluxSample> samples, int window)
+        private static double TailMeanFlux(IReadOnlyList<PatchFluxSample> samples, OpenFoamOptions options)
         {
-            int count = ResolveEffectiveTailCount(samples.Count, window);
+            int count = ResolveEffectiveTailCount(samples.Count, options);
             int start = samples.Count - count;
             double sum = 0.0;
             for (int i = start; i < samples.Count; i++)
@@ -814,9 +828,9 @@ namespace FluidForge.Solvers.OpenFoam
             return sum / count;
         }
 
-        private static float TailMean(IReadOnlyList<float> values, int window)
+        private static float TailMean(IReadOnlyList<float> values, OpenFoamOptions options)
         {
-            int count = ResolveEffectiveTailCount(values.Count, window);
+            int count = ResolveEffectiveTailCount(values.Count, options);
             int start = values.Count - count;
             double sum = 0.0;
             for (int i = start; i < values.Count; i++)

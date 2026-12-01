@@ -651,7 +651,7 @@ namespace FluidForge.Core
                 domain: "Internal3D",
                 flowRegime: "Turbulent",
                 accuracy: "VerificationFine",
-                description: "High-accuracy 3D internal OpenFOAM RANS with manual fine 1.0x mesh (32 wall cells per inlet diameter, at least 12 across the smallest port, automatic wall layers, wall functions at y+ ~ 30, 2nd-order turbulence, 2k simpleFoam iterations), calibration & verification off.",
+                description: "High-accuracy 3D internal OpenFOAM RANS with manual fine 1.0x mesh (32 wall cells per inlet diameter, at least 12 across the smallest port, automatic wall layers, wall functions at y+ ~ 30, 2nd-order turbulence, up to 10k simpleFoam iterations in 1k convergence blocks, 20% trailing window), calibration & verification off.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -690,8 +690,10 @@ namespace FluidForge.Core
                         ["TargetYPlus"] = 30.0f,
                         ["SecondOrderTurbulence"] = true,
                         ["AutoRestartOnDrift"] = true,
-                        ["EndTime"] = 2000,
-                        ["WriteInterval"] = 250,
+                        ["EndTime"] = 10000,
+                        ["WriteInterval"] = 500,
+                        ["ConvergenceCheckInterval"] = 1000,
+                        ["TrailingWindowFraction"] = 0.20f,
                         ["ResidualTarget"] = 5e-5f,
                         ["ResultMetrics"] = new JsonObject
                         {

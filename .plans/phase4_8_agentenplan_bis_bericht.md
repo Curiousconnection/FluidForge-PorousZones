@@ -257,6 +257,13 @@ Einordnung: `FlowImbalance` hängt an zwei einzelnen Auslässen und rauscht desh
   4. **Solver-Konvergenzbeurteilung (allgemein; falls geändert, Regel 1/2 beachten):** `TrailingWindowIterations` verlängern (z. B. 200–300 statt 100) und/oder `EndTime` bei Drift-Restart dynamisch verlängern (derzeit blockiert `verdict.Iterations < endTimeBudget` in `OpenFoamSimpleSolver.cs:133` jeden Auto-Restart nach 2.000 Iterationen), damit langsam periodisch schwingende Läufe sauber als `UnsteadyStationary` gemittelt statt als Drift verworfen werden.
   5. **BoTorch-Startphase:** Alternativ zu 10 × 10 oder zusätzlich zu Punkt 1–2 prüfen, ob nach Beseitigung der Bouncer-Disqualifikationen und Mesh-Fails die gültige Ausbeute auf > 70 % steigt (dann reichen 10 × 10 locker für ~70 gültige Punkte und ~50 qNEHVI-Schritte).
 
+**Neustart 01.12. (16:10, siehe [`phase4_8b_bouncer_und_konvergenz_preset.md`](phase4_8b_bouncer_und_konvergenz_preset.md)):**
+- Alter Seed-2-Lauf auf `BIC_12` nach Backup (`~/Documents/FluidForge_archiv/a10_s2_stopped_20261201`) gestoppt (`work_a10_s2_stopped_20261201`).
+- Code & Preset `Internal3D:Turbulent:VerificationFine` aktualisiert (`2dceee9` `BouncerEnabled`, `db9dbec` `TrailingWindowFraction = 0.20`, `EndTime = 10000`, `WriteInterval = 500`, `ConvergenceCheckInterval = 1000`; `External3D` unverändert).
+- Betroffene OpenFOAM-Benchmarks auf `BIC_12` neu verifiziert & **alle bestanden** (`BenchmarkPipeFriction` 565 Iters `Conv=1`, `BenchmarkManifold` A7 15/15 innerhalb Messfehlerbalken, Re 39.200 sauberer Block-1-Stopp bei 1000 Iters).
+- `TwoTierRing/project.json`: `BaseChannelScale` Min `0.85 → 0.92`, `TargetBranchAngleDeg` Min `20.0 → 45.0` (`85d9029`).
+- **A10 Seed 1 (`work_a10_s1_v8`)** auf `BIC_12` gestartet: 10 × 10, `BouncerEnabled = false`, 18 Kerne, `ExportVtk = false`, `janitor.sh` aktiv, fertig bei `queue_a10s1_v8.done`. (`BIC_10` ignoriert, da aus.)
+
 ### [x] A11 — Alten Ring entfernen
 
 - Er soll nur noch als **lose Idee** rekonstruierbar sein: kein ZIP, **keine 3D-Modelle**, nur die letzte Version. Behalten: Quellcode, `project.json`, `simulation.json`, `solvers/`, README, Parameter und Kennzahlen der besten Entwürfe als Tabelle.

@@ -60,8 +60,8 @@ Abgestimmt im Pre-Decision Review mit Peer `reviewer` (`gemini-4-neon-medium`, B
   - JSON-Schemas (`schemas/simulation.schema.json`, `schemas/openfoam.schema.json`) & Doku (`docs/physics-presets.md`, `docs/config-reference.md`)
   - Unit-Tests (Bouncer-Skip, relatives Fenster inkl. Edge-Cases, Block-Weiterrechnen inkl. Früh-Stopp, `!MassBalanceOk`-Fortsetzung, `SolverStoppedEarly`-Floor-Abbruch, Preset-Check)
 - [ ] Schritt 4: Verifikation (Build + Tests) & Post-Implementation Review mit Peer `reviewer` + Konsens-Korrekturschleife
-- [ ] Schritt 5: Saubere, revertierbare Commits auf `main` (kein Push), Sicherung & Stopp des laufenden Seed-2-Jobs auf `BIC_12`, Deploy auf `BIC_12`
-- [ ] Schritt 6: Betroffene OpenFOAM-Benchmarks auf `BIC_12` rechnen (`BenchmarkPipeFriction`, `BenchmarkManifold` Re 13.200 / 26.000 / 39.200) & gegen Grenzen prüfen
+- [x] Schritt 5: Saubere, revertierbare Commits auf `main` (`2dceee9`, `db9dbec`, `1b53c0d`, kein Push), Sicherung (`~/Documents/FluidForge_archiv/a10_s2_stopped_20261201`) & Stopp des laufenden Seed-2-Jobs auf `BIC_12`, Deploy & Build (`src8`) auf `BIC_12`
+- [~] Schritt 6: Betroffene OpenFOAM-Benchmarks auf `BIC_12` laufen (`bench_v8.sh`: `BenchmarkPipeFriction`, `BenchmarkManifold` Re 13.200 / 26.000 / 39.200; gestartet 15:38, Wecker 25 min)
 - [ ] Schritt 7: Falls alle Benchmarks bestanden → vor dem Start von A10 Seed 1 in `src/projects/TwoTierRing/project.json` die Parameter-Untergrenzen gegen `LayerCoverage < 85%`-Abbrüche leicht und physikalisch sinnvoll anheben (`BaseChannelScale` Min `0.85` → `0.92`, `TargetBranchAngleDeg` Min `20.0` → `45.0`, `HydraulicBalanceGain` bleibt `0.00–1.00`; eigener kleiner Commit, im Plan dokumentieren), danach A10 Seed 1 (`TwoTierRing`, 10 × 10, `BouncerEnabled = false`) auf `BIC_12` starten; sonst stoppen und berichten
 
 ## 4. Gefundene Fehler, Probleme & Wichtige Erkenntnisse
@@ -134,16 +134,26 @@ Abgestimmt im Pre-Decision Review mit Peer `reviewer` (`gemini-4-neon-medium`, B
   - JSON-Schemas (`schemas/simulation.schema.json`, `schemas/openfoam.schema.json`) & Doku (`docs/physics-presets.md`, `docs/config-reference.md`)
   - Unit-Tests (179 relevante Tests bestanden, 0 Fehler/Warnungen im Release-Build)
 - [x] Schritt 4: Verifikation (Build + Tests) & Post-Implementation Review mit Peer `reviewer` + Konsens-Korrekturschleife (`APPROVE` nach Regex-Fix `count: 1` in `EnsureWriteIntervalCompatibleWithChunks` + Regressionstest)
-- [ ] Schritt 5: Saubere, revertierbare Commits auf `main` (kein Push), Sicherung & Stopp des laufenden Seed-2-Jobs auf `BIC_12`, Deploy auf `BIC_12`
-- [ ] Schritt 6: Betroffene OpenFOAM-Benchmarks auf `BIC_12` rechnen (`BenchmarkPipeFriction`, `BenchmarkManifold` Re 13.200 / 26.000 / 39.200) & gegen Grenzen prüfen
-- [ ] Schritt 7: Falls alle Benchmarks bestanden → Parameter-Untergrenzen in `src/projects/TwoTierRing/project.json` anheben (`BaseChannelScale` Min `0.85` -> `0.92`, `TargetBranchAngleDeg` Min `20.0` -> `45.0`, eigener Commit) & A10 Seed 1 (`TwoTierRing`, 10 × 10, `BouncerEnabled = false`) auf `BIC_12` starten; sonst stoppen und berichten
+- [x] Schritt 5: Saubere, revertierbare Commits auf `main` (`2dceee9`, `db9dbec`, `1b53c0d`, kein Push), Sicherung (`~/Documents/FluidForge_archiv/a10_s2_stopped_20261201`) & Stopp des laufenden Seed-2-Jobs auf `BIC_12`, Deploy & Build (`src8`) auf `BIC_12`
+- [x] Schritt 6: Betroffene OpenFOAM-Benchmarks auf `BIC_12` gerechnet & **alle 4 bestanden** (`bench_v8.sh`, `queue_bench_v8.done` 16:07):
+  - `BenchmarkPipeFriction` (60 D): 565 Iterationen, `SimulationFailed=0`, `Feasible=1`, `OpenFoam_Converged=1`, `Unsteady=0`, 1,248 Mio. Zellen, `BL=100%`, `y+=28,82`, `MassErr=0,000%`, `dP=6194,21 Pa` (10,2 min).
+  - `BenchmarkManifold` (A7, 4,5 D): **15 / 15 Auslässe innerhalb der Messfehlerbalken** (alle `Failed=0`, `Feas=1`, `Conv=1`, `Unst=0`, `Restarts=0`):
+    - Re 13.200 (638 Iters, 5,1 min): `16,18 | 18,20 | 19,92 | 21,56 | 24,14 %` (5/5)
+    - Re 26.000 (702 Iters, 5,5 min): `15,79 | 18,14 | 20,07 | 21,66 | 24,34 %` (5/5)
+    - Re 39.200 (1000 Iters — sauberer Block-1-Stopp!, 7,7 min): `15,59 | 18,10 | 20,04 | 21,76 | 24,51 %` (5/5)
+- [x] Schritt 7: Parameter-Untergrenzen in `src/projects/TwoTierRing/project.json` angehoben (`BaseChannelScale` Min `0.85` -> `0.92`, `TargetBranchAngleDeg` Min `20.0` -> `45.0`, Commit `85d9029`) & A10 Seed 1 (`work_a10_s1_v8`, 10 × 10, `BouncerEnabled=false`, 18 Kerne, `ExportVtk=false`, `janitor.sh` aktiv, 100 GB frei) um 16:10 auf `BIC_12` gestartet (`queue_a10s1_v8.done`).
 
 ## 4. Gefundene Fehler, Probleme & Wichtige Erkenntnisse
 
 - `purgeWrite 2;` ist in `OpenFoamCaseGenerator.cs:1311` bereits gesetzt (Plattenplatz bei längeren Läufen sicher).
-- `BIC_10` ist derzeit aus/nicht erreichbar (Nutzervorgabe: ignorieren).
+- **Post-Implementation Review Fund (behoben vor Commit):** `EnsureWriteIntervalCompatibleWithChunks` hätte ohne `count: 1` auch `writeInterval 1;` in `functions`-Blöcken von `controlDict` überschrieben. Mit `count: 1` gefixt und per Regressionstest abgesichert (`db9dbec`).
+- `BIC_10` ist derzeit aus/nicht erreichbar (Nutzervorgabe: ignoriert).
+- **Backup alter Seed-2-Lauf:** Tabellen, Logs, `effective-config.json`, `pareto_front.json`, `resume/` und `analysis/` liegen auf `BIC_12` unter `~/Documents/FluidForge_archiv/a10_s2_stopped_20261201/` (Ordner verschoben nach `work_a10_s2_stopped_20261201`, nichts gelöscht).
 
 ## 5. Ausstehende Arbeitsschritte & Nächste Schritte (Handover)
 
-- Nach Umsetzung & Commit von Schritt 3–5 werden die Benchmark- und A10-Ergebnisse sowohl hier als auch in [`phase4_8_agentenplan_bis_bericht.md`](phase4_8_agentenplan_bis_bericht.md) und [`kleinere_verbesserungen.md`](kleinere_verbesserungen.md) (Eintrag 2.1/2.2 abhaken) nachgetragen.
+1. **A10 Seed 1 (`work_a10_s1_v8`) auf `BIC_12` fertig laufen lassen** (fertig bei `~/Documents/FluidForge_a6/queue_a10s1_v8.done`).
+2. Nach Abschluss: Auswertung der Pareto-Front, Abbruchraten (Mesh/Solver), BoTorch-qNEHVI-Übergang und Vergleich gegen die Ringe (E-Auto-28) sowie Netz-Gegenprüfung (Faktor 0,90 / 1,10) und druckbares STL für den Gewinner.
+3. Optional danach (sobald `BIC_10` wieder an ist oder im Anschluss auf `BIC_12`): Seed 2 (`a10_v8.sh a10s2_v8 2`) rechnen.
+4. Commits sind alle lokal auf `main` (`2dceee9`, `db9dbec`, `1b53c0d`, `85d9029`) — **nicht gepusht** (Regel 5).
 

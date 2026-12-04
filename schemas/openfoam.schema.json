@@ -197,6 +197,55 @@
       "type": "number",
       "default": 0
     },
+    "PorousZones": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "DarcyAxial": {
+            "type": "number",
+            "default": 0
+          },
+          "DarcyTransverse": {
+            "type": "number",
+            "default": 0
+          },
+          "ForchheimerAxial": {
+            "type": "number",
+            "default": 0
+          },
+          "ForchheimerTransverse": {
+            "type": "number",
+            "default": 0
+          },
+          "Name": {
+            "type": "string",
+            "default": ""
+          },
+          "Point1Mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "Point2Mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "RadiusMm": {
+            "type": "number",
+            "default": 0
+          },
+          "Shape": {
+            "type": "string",
+            "default": "Cylinder"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "ReferenceArea": {
       "type": "number",
       "default": 0

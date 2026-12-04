@@ -1,0 +1,141 @@
+# Fork-Anpassungen gegenüber FluidForge
+
+Diese Datei listet alles, was dieser Fork gegenüber dem Original verändert, jeweils mit Absicht, Umfang, Benutzung und Grenzen. Jede weitere Anpassung bekommt hier einen eigenen Abschnitt.
+
+| | |
+|---|---|
+| **Original (Upstream)** | [github.com/Lionheart005/FluidForge](https://github.com/Lionheart005/FluidForge), Basis: `main` @ `0cb6b8c` (Stand 04.12.2026) |
+| **Fork-Branch** | `feature/porous-zones` |
+| **Unterschiede anzeigen** | `git diff main...feature/porous-zones` bzw. `git log main..feature/porous-zones` |
+
+## Übersicht
+
+| Nr. | Anpassung | Art | Stand |
+|---|---|---|---|
+| 1 | [Poröse Zonen (Darcy-Forchheimer) für OpenFOAM](#1-poröse-zonen-darcy-forchheimer-für-openfoam) | Framework-Erweiterung, abwärtskompatibel | Unit-Tests grün, noch kein Lauf mit echtem OpenFOAM |
+
+Projektspezifische Dateien (z. B. ein späteres Projekt für den Wärmetauscher-Adapter unter `src/projects/`) werden ebenfalls hier eingetragen.
+
+---
+
+## 1. Poröse Zonen (Darcy-Forchheimer) für OpenFOAM
+
+### Absicht
+
+Anlass ist ein Übergangsstück zwischen einem Fensterauslass (60 × 60 mm) und einem keramischen Wabenwärmetauscher (Ø 145 mm, 80 mm lang) eines Pendellüfters. Optimiert wird, wie gleichmäßig der Wärmetauscher durchströmt wird. Diese Verteilung hängt stark vom Widerstand der Waben ab: Der Wabenwiderstand gleicht die Strömung aus, und weil die Kanäle gerade sind, gibt es darin keine Querströmung. Ohne diesen Widerstand übertreibt die CFD die Ungleichverteilung deutlich.
+
+Die etwa 1.560 Wabenkanäle (3 mm Schlüsselweite, 0,5 mm Wand) einzeln zu vernetzen, würde zig Millionen Zellen und Stunden pro Variante kosten. Stattdessen ersetzt eine **poröse Zone** den Wabenkörper:
+- längs der Achse den gemessenen bzw. berechneten Wabenwiderstand,
+- quer dazu einen sehr hohen Widerstand, der wie echte Waben die Querströmung sperrt.
+
+Die Erweiterung ist allgemein gehalten und taugt auch für Filter, Siebe, Gleichrichter oder Katalysatorträger.
+
+**Warum eine Code-Änderung nötig ist:** `CustomTemplateDirectory` und `CustomDictionaryOverrides` können nur Dateien ersetzen, die FluidForge selbst schreibt. Eine poröse Zone braucht aber eine neue Datei (`constant/fvOptions`), eine `cellZone` im Netz und dafür einen zusätzlichen Schritt (`topoSet`) nach dem Vernetzen.
+
+### Umfang
+
+Neue Dateien:
+
+| Datei | Inhalt |
+|---|---|
+| `src/FluidForge/Solvers/OpenFoam/PorousZoneOptions.cs` | Einstellungen einer Zone (JSON-Schlüssel) |
+| `src/FluidForge/Solvers/OpenFoam/OpenFoamPorousZones.cs` | Prüfung, Erzeugung von `topoSetDict`/`fvOptions`, `topoSet`-Aufruf, Auswertung |
+| `tests/FluidForge.Tests/PorousZoneTests.cs` | 22 Testfälle (Konfiguration, erzeugte Dateien, Ablauf im Mesher) |
+| `README_FORK.md` | diese Datei |
+
+Geänderte Dateien. Jede Stelle im Code ist mit dem Kommentar `Fork extension` markiert:
+
+| Datei | Änderung |
+|---|---|
+| `src/FluidForge/Solvers/OpenFoam/OpenFoamOptions.cs` | neue Eigenschaft `PorousZones`, tiefe Kopie in `Clone()` |
+| `src/FluidForge/Solvers/OpenFoam/OpenFoamCaseGenerator.cs` | ein Aufruf am Ende von `Generate` (`WriteCaseFiles`), `AppendFoamHeader`/`AppendFoamFooter` von `private` auf `internal` |
+| `src/FluidForge/Solvers/OpenFoam/OpenFoamSnappyMesher.cs` | Prüfung der Zonen im Konstruktor, `topoSet` nach bestandener Netzprüfung, `FirstErrorLine` von `private` auf `internal` |
+| `schemas/openfoam.schema.json` | neu erzeugt mit `--export-schemas` |
+| `docs/config-reference.md` | Tabellenzeile `PorousZones` und Abschnitt 6.1 (englisch, wie die übrige Doku) |
+| `tests/FluidForge.Tests/HandbookCoverageTests.cs` | Doku-Prüfung deckt auch `PorousZoneOptions` ab |
+
+Nicht verändert wurden die Presets, der Solver-Aufruf (`simpleFoam` liest `fvOptions` von selbst), die Auswertung und alle anderen Projekte. **Ohne `PorousZones` verhält sich FluidForge exakt wie das Original:** kein `topoSet`, keine zusätzlichen Dateien.
+
+### Ablauf in der Pipeline
+
+1. **Start:** Der Konstruktor von `OpenFoamSnappyMesher` prüft alle Zonen. Ein Fehler bricht sofort mit `[CONFIG]` ab und nennt die Einstellung, z. B. `PorousZones[0].RadiusMm`.
+2. **Case erzeugen:** `system/topoSetDict` sammelt per `cylinderToCell` alle Zellen, deren Mittelpunkt im Zylinder liegt, in die `cellZone` `<Name>`. `constant/fvOptions` erhält dafür eine `explicitPorositySource` vom Typ `DarcyForchheimer`, deren lokale Achse `e1` die Zylinderachse ist. Ohne Zonen werden alte Exemplare beider Dateien gelöscht.
+3. **Nach dem Vernetzen:** Sobald das Netz die Qualitätsprüfung bestanden hat, läuft `topoSet` seriell auf dem fertigen Netz. Die Zellzahl je Zone landet als Kennzahl `PorousZoneCells_<Name>` in den Ergebnissen. Hat eine Zone 0 Zellen, scheitert die Variante, denn dann liegt die Zone außerhalb des Strömungsgebiets.
+4. **Rechnen:** `decomposePar` übernimmt die `cellZone`, und `simpleFoam` wendet `fvOptions` an.
+
+### Benutzung
+
+In `src/projects/<Name>/solvers/openfoam.json`. Koordinaten sind mm im unskalierten Koordinatensystem der erzeugten Geometrie:
+
+```jsonc
+"PorousZones": [
+  {
+    "Name": "regenerator",       // wird cellZone und fvOptions-Eintrag
+    "Point1Mm": [0, 0, 0],       // Mitte der einen Stirnfläche
+    "Point2Mm": [0, 0, 80],      // Mitte der anderen Stirnfläche
+    "RadiusMm": 72.5,
+    "DarcyAxial": 5.7e6          // 1/m², quer automatisch 1000-fach
+  }
+]
+```
+
+Weitere Schlüssel: `DarcyTransverse`, `ForchheimerAxial`, `ForchheimerTransverse` und `Shape` (nur `"Cylinder"`). Alle Schlüssel sind in `docs/config-reference.md`, Abschnitt 6.1, beschrieben. Ein Projekt kann Zonen alternativ im Code setzen, indem es `ConfigureOpenFoamOptions` in seiner `…Project`-Klasse überschreibt, z. B. um `DarcyAxial` direkt aus den Wabendaten zu berechnen.
+
+**Physik:** Quellterm $S = -(\mu d + \tfrac{1}{2}\rho |U| f)\,U$ mit der Leerrohrgeschwindigkeit $U$. Der Darcy-Anteil ergibt $\Delta p / L = \mu\, d\, U$.
+
+**Wabenkörper abschätzen:** Laminare Strömung in geraden Kanälen ergibt $d = (f\,Re) / (2\,\varepsilon\,D_h^2)$. Dabei ist $f\,Re$ die Reibungskonstante nach Darcy (Sechseck ≈ 60,2, Kreis 64, Quadrat 56,9) und $\varepsilon$ der offene Flächenanteil. Für kurze Kanäle kommen wegen der Einlaufstrecke etwa 20 bis 30 % hinzu.
+
+Werte für den Wärmetauscher des Pendellüfters:
+
+| Größe | Wert |
+|---|---|
+| Schlüsselweite, Wand, Teilung | 3,0 mm, 0,5 mm, 3,5 mm |
+| $\varepsilon$ | $(3{,}0/3{,}5)^2 \approx 0{,}735$ |
+| $D_h$ | 3 mm |
+| $d$ | ≈ 4,55·10⁶ 1/m², mit +25 % ≈ **5,7·10⁶ 1/m²** |
+| erwarteter Δp über 80 mm | ≈ 4 / 9 / 14 Pa bei 30 / 60 / 90 m³/h |
+
+Die Querrichtung bekommt den 1000-fachen Wert. Das entspricht der Konvention `-1000` in den OpenFOAM-Tutorials.
+
+Erzeugte Dateien für dieses Beispiel (gekürzt):
+
+```
+// system/topoSetDict
+{ name regeneratorCells; type cellSet; action new; source cylinderToCell;
+  point1 (0 0 0); point2 (0 0 0.08); radius 0.0725; }
+{ name regenerator; type cellZoneSet; action new; source setToCellZone; set regeneratorCells; }
+
+// constant/fvOptions
+regenerator
+{
+    type explicitPorositySource;
+    explicitPorositySourceCoeffs
+    {
+        selectionMode cellZone;  cellZone regenerator;
+        type DarcyForchheimer;
+        d (5700000 5.7E+09 5.7E+09);  f (0 0 0);
+        coordinateSystem { origin (0 0 0); e1 (0 0 1); e2 (1 0 0); }
+    }
+}
+```
+
+### Grenzen und offene Punkte
+
+- **Noch nicht mit echtem OpenFOAM getestet.** Die Syntax folgt den ESI-Tutorials (`angledDuct`, `explicitPorositySource`). Beim ersten Serverlauf prüfen:
+  - ob `topoSet` die Schlüssel `point1`/`point2` annimmt (ältere Versionen erwarten `p1`/`p2`),
+  - ob `fvOptions` im Log von `simpleFoam` erscheint,
+  - ob die Rechnung mit dem 1000-fachen Querwiderstand sauber konvergiert.
+- Nur Zylinder. Die Zone ist ortsfest und wird nicht je Variante verschoben. Das Projekt muss den porösen Körper deshalb an diese Stelle legen.
+- Die Zellen werden über ihren Mittelpunkt ausgewählt, der Zonenrand ist also so fein wie das Netz.
+- Das Turbulenzmodell rechnet in der Zone weiter. Die laminare Strömung in den Waben steckt nur im Widerstand.
+- `PressureDrop` enthält den Druckverlust der Zone. Den Anteil des Adapters allein muss die Auswertung des Projekts herausrechnen.
+
+### Original-Stand einarbeiten
+
+```powershell
+git fetch origin
+git switch feature/porous-zones
+git merge origin/main      # Konflikte höchstens an den mit "Fork extension" markierten Stellen
+dotnet build FluidForge.sln
+dotnet test FluidForge.sln --filter "Category!=Integration"
+```

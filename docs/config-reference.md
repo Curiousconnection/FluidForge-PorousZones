@@ -391,7 +391,28 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `CustomTemplateDirectory` | `string` | `""` | Optional directory of custom OpenFOAM template files overriding generated dictionaries. |
 | `CustomDictionaryOverrides` | `Dictionary<string, Dictionary<string, string>>` | `{}` | Per-dictionary key overrides (e.g. `{"system/fvSolution": {"nNonOrthogonalCorrectors": "2"}}`). |
 | `ResultMetrics` | `Dictionary<string, string>` | `{"PressureDrop": "PressureDrop"}` | Maps output metric names in `PassiveParameters` to post-processed keys (e.g. `PressureDrop` or `Drag`/`Lift`). A layer that sets it **replaces** the default entirely (no merge). In `External3D`, `PressureDrop` never takes part in convergence/drift checks. |
+| `PorousZones` | `PorousZoneOptions[]` | `[]` | *(Fork extension, see `README_FORK.md`.)* Porous resistance zones (Darcy-Forchheimer), e.g. a honeycomb heat exchanger or a filter, see section 6.1. |
 
 > **OpenFOAM `PressureDrop` (Internal3D):** the metric is the **mass-flux weighted total pressure drop** `p0_in - sum(w_i * p0_out_i) / sum(w_i)` with `p0 = rho * (p + |U|^2 / 2)`, where `p` and `|U|^2` are `weightedAverage` (weight `phi`) patch averages written by the generated `totalPressure_<patch>` function objects (outlets weighted by their mean flux). It therefore does not depend on the velocity profile. The former area-mean definition (kinetic term from `|<U>|^2`) is still reported as `PressureDropAreaMean`; if the mass-flux data are missing (older cases), `PressureDrop` falls back to it with a warning. `ReynoldsNumber` uses `HydraulicDiameter` if set, otherwise the hydraulic diameter the auto-mesher derived from the inlet (`HydraulicDiameterM`), otherwise `ReferenceLength`.
 
 > **OpenFOAM Convergence Judge & Unsteady Vortex Shedding:** Convergence checks filter strictly on the metrics requested in `ResultMetrics` and evaluate drift via `MetricTolerance` (`RelativeDriftTolerance` + `AbsoluteTolerances`). When a trailing window shows no significant monotonic trend (stationary vortex shedding), the run is accepted as converged with `OpenFoam_Unsteady = 1` and reported using `TailMean`.
+
+#### 6.1 `PorousZones` (`PorousZoneOptions[]`)
+
+*Fork extension (`feature/porous-zones`, see `README_FORK.md`); not part of upstream FluidForge.*
+
+After the mesh has passed its quality gate, `topoSet` (`cylinderToCell`) collects every cell whose centre lies inside the cylinder into a `cellZone` named after the zone, and `constant/fvOptions` gets an `explicitPorositySource` (`DarcyForchheimer`) for it: $S = -(\mu d + \tfrac{1}{2}\rho |U| f)\,U$ with the superficial velocity $U$, `d` and `f` given in a local frame whose first axis is the cylinder axis. The cell count of each zone is published as mesh metric `PorousZoneCells_<Name>`; a zone without cells fails the mesh stage. Invalid zones abort at startup with a `[CONFIG]` error. Coordinates are millimetres in the unscaled frame of the generated geometry; the zone is fixed in space. Projects can also add zones in code by overriding `ConfigureOpenFoamOptions`.
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `Name` | `string` | `""` | Zone name, used as `cellZone` and fvOptions entry (letter first, then letters, digits, `_`; unique). |
+| `Shape` | `string` | `"Cylinder"` | Zone shape; only `"Cylinder"` is implemented. |
+| `Point1Mm` | `float[3]` | `[]` | Centre of the first end face of the cylinder axis in mm. |
+| `Point2Mm` | `float[3]` | `[]` | Centre of the second end face of the cylinder axis in mm. |
+| `RadiusMm` | `float` | `0.0` | Cylinder radius in mm (must be $> 0$). |
+| `DarcyAxial` | `float` | `0.0` | Darcy coefficient $d$ along the axis in 1/m² (viscous resistance, linear in velocity). |
+| `DarcyTransverse` | `float` | `0.0` | Darcy coefficient across the axis in 1/m²; `0` = 1000 × `DarcyAxial` (straight channels without cross flow, e.g. honeycomb). Set it equal to `DarcyAxial` for an isotropic medium. |
+| `ForchheimerAxial` | `float` | `0.0` | Forchheimer coefficient $f$ along the axis in 1/m (inertial resistance, quadratic in velocity). At least one of `DarcyAxial` / `ForchheimerAxial` must be $> 0$. |
+| `ForchheimerTransverse` | `float` | `0.0` | Forchheimer coefficient across the axis in 1/m; `0` = 1000 × `ForchheimerAxial`. |
+
+> **Honeycomb estimate:** laminar flow in straight channels of hydraulic diameter $D_h$ and open-area fraction $\varepsilon$ gives $\Delta p / L = \tfrac{1}{2}(f\,Re)\,\mu\,U/(\varepsilon D_h^2)$, i.e. $d = (f\,Re)/(2\,\varepsilon\,D_h^2)$ with the Darcy friction constant $f\,Re = 64$ (circle), $\approx 60.2$ (hexagon), $56.9$ (square). Add about 20–30 % for developing flow in short channels, or calibrate `d` against a measured or resolved pressure drop.

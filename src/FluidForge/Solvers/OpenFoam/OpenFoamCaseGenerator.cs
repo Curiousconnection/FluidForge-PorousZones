@@ -146,6 +146,9 @@ namespace FluidForge.Solvers.OpenFoam
                 inletName, outletPrefix, outletPatchNames, wallName,
                 locationInMesh, minBounds, maxBounds, diagM, meshPlan, referenceAreaM2, inletDirection);
 
+            // Fork extension (README_FORK.md): topoSetDict + fvOptions for porous zones, stale files removed otherwise.
+            OpenFoamPorousZones.WriteCaseFiles(caseDirectory, options);
+
             return new OpenFoamCaseInfo(
                 caseDirectory,
                 triSurfacePath,
@@ -1934,7 +1937,7 @@ namespace FluidForge.Solvers.OpenFoam
             return updated;
         }
 
-        private static void AppendFoamHeader(StringBuilder sb, string foamClass, string location, string objectName)
+        internal static void AppendFoamHeader(StringBuilder sb, string foamClass, string location, string objectName)
         {
             sb.AppendLine("/*--------------------------------*- C++ -*----------------------------------*\\");
             sb.AppendLine("| =========                 |                                                 |");
@@ -1955,7 +1958,7 @@ namespace FluidForge.Solvers.OpenFoam
             sb.AppendLine();
         }
 
-        private static void AppendFoamFooter(StringBuilder sb)
+        internal static void AppendFoamFooter(StringBuilder sb)
         {
             sb.AppendLine();
             sb.AppendLine("// ************************************************************************* //");

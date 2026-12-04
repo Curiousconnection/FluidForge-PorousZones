@@ -25,6 +25,7 @@ namespace FluidForge.Solvers.OpenFoam
         {
             _options = options ?? new OpenFoamOptions();
             _runner = runner ?? new OpenFoamProcessRunner();
+            OpenFoamPorousZones.Validate(_options); // fork extension: invalid porous zones abort at startup
         }
 
         public OpenFoamOptions Options => _options;
@@ -149,6 +150,11 @@ namespace FluidForge.Solvers.OpenFoam
             }
 
             PopulateMetrics(report, usedFallback, caseInfo.MeshPlan);
+
+            // Fork extension (README_FORK.md): mark porous zone cells on the final mesh (decomposePar keeps the cellZones).
+            foreach (KeyValuePair<string, float> zoneMetric in OpenFoamPorousZones.CreateZones(_runner, caseDir, _options))
+                _lastMetrics[zoneMetric.Key] = zoneMetric.Value;
+
             File.WriteAllText(Path.Combine(caseDir, "case.foam"), string.Empty);
 
             SimulationLog.Detail(
@@ -383,7 +389,7 @@ namespace FluidForge.Solvers.OpenFoam
             }
         }
 
-        private static string FirstErrorLine(string output)
+        internal static string FirstErrorLine(string output)
         {
             if (string.IsNullOrWhiteSpace(output)) return "(no output)";
             string[] lines = output.Split('\n');

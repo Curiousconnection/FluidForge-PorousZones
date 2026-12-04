@@ -333,7 +333,7 @@ namespace FluidForge.Core
                 domain: "External3D",
                 flowRegime: "Turbulent",
                 accuracy: "FastConcept",
-                description: "Fast 3D external CFD smoke-test/concept run with manual 1.5x mesh, prism y+ ~ 2.0, DetailBox off, and verification off.",
+                description: "Fast 3D external CFD smoke-test/concept run with manual 1.5x mesh, prism y+ ~ 2.0 (SU2) / wall functions y+ ~ 50 (OpenFOAM, up to 2k iters in 500-iter blocks, 30% trailing window), DetailBox off, and verification off.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -384,8 +384,10 @@ namespace FluidForge.Core
                         ["TargetYPlus"] = 50.0f,
                         ["SecondOrderTurbulence"] = false,
                         ["AutoRestartOnDrift"] = true,
-                        ["EndTime"] = 500,
-                        ["WriteInterval"] = 100,
+                        ["EndTime"] = 2000,
+                        ["WriteInterval"] = 200,
+                        ["ConvergenceCheckInterval"] = 500,
+                        ["TrailingWindowFraction"] = 0.30f,
                         ["ResidualTarget"] = 5e-4f,
                         ["ResultMetrics"] = new JsonObject
                         {
@@ -400,7 +402,7 @@ namespace FluidForge.Core
                 domain: "External3D",
                 flowRegime: "Turbulent",
                 accuracy: "StandardRans",
-                description: "Production 3D external RANS optimization with auto mesh calibration (5%), prism y+ ~ 1.5, and Top-3 verification.",
+                description: "Production 3D external RANS optimization with auto mesh calibration (5%), prism y+ ~ 1.5 (SU2) / wall functions y+ ~ 50 (OpenFOAM, up to 4k iters in 1k blocks, 30% trailing window), and Top-3 verification.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -452,8 +454,10 @@ namespace FluidForge.Core
                         ["TargetYPlus"] = 50.0f,
                         ["SecondOrderTurbulence"] = false,
                         ["AutoRestartOnDrift"] = true,
-                        ["EndTime"] = 1000,
+                        ["EndTime"] = 4000,
                         ["WriteInterval"] = 200,
+                        ["ConvergenceCheckInterval"] = 1000,
+                        ["TrailingWindowFraction"] = 0.30f,
                         ["ResidualTarget"] = 1e-4f,
                         ["ResultMetrics"] = new JsonObject
                         {
@@ -468,7 +472,7 @@ namespace FluidForge.Core
                 domain: "External3D",
                 flowRegime: "Turbulent",
                 accuracy: "VerificationFine",
-                description: "High-accuracy 3D external RANS with manual fine 0.8x mesh, calibration & verification off, prism y+ ~ 1.0, smooth off-body growth (0.15), VAN_ALBADA_EDGE limiter, DetailBox on, and 8k SU2 iterations (Cauchy 1e-5 / floor 1e-6).",
+                description: "High-accuracy 3D external RANS with manual fine 0.8x mesh, calibration & verification off, prism y+ ~ 1.0, smooth off-body growth (0.15), VAN_ALBADA_EDGE limiter, DetailBox on, 8k SU2 iterations (Cauchy 1e-5 / floor 1e-6), and up to 10k OpenFOAM iterations in 1k blocks with 30% trailing window.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -523,8 +527,10 @@ namespace FluidForge.Core
                         ["TargetYPlus"] = 30.0f,
                         ["SecondOrderTurbulence"] = true,
                         ["AutoRestartOnDrift"] = true,
-                        ["EndTime"] = 2000,
-                        ["WriteInterval"] = 250,
+                        ["EndTime"] = 10000,
+                        ["WriteInterval"] = 500,
+                        ["ConvergenceCheckInterval"] = 1000,
+                        ["TrailingWindowFraction"] = 0.30f,
                         ["ResidualTarget"] = 5e-5f,
                         ["ResultMetrics"] = new JsonObject
                         {
@@ -540,7 +546,7 @@ namespace FluidForge.Core
                 domain: "Internal3D",
                 flowRegime: "Turbulent",
                 accuracy: "FastConcept",
-                description: "Fast 3D internal OpenFOAM screening with manual 1.5x mesh, automatic wall layers, wall functions at y+ ~ 50, and verification off.",
+                description: "Fast 3D internal OpenFOAM screening with manual 1.5x mesh, automatic wall layers, wall functions at y+ ~ 50, up to 2k simpleFoam iterations in 500-iter convergence blocks, 30% trailing window, and verification off.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -580,8 +586,10 @@ namespace FluidForge.Core
                         ["TargetYPlus"] = 50.0f,
                         ["SecondOrderTurbulence"] = false,
                         ["AutoRestartOnDrift"] = true,
-                        ["EndTime"] = 500,
-                        ["WriteInterval"] = 100,
+                        ["EndTime"] = 2000,
+                        ["WriteInterval"] = 200,
+                        ["ConvergenceCheckInterval"] = 500,
+                        ["TrailingWindowFraction"] = 0.30f,
                         ["ResidualTarget"] = 5e-4f,
                         ["ResultMetrics"] = new JsonObject
                         {
@@ -595,7 +603,7 @@ namespace FluidForge.Core
                 domain: "Internal3D",
                 flowRegime: "Turbulent",
                 accuracy: "StandardRans",
-                description: "Production 3D internal OpenFOAM RANS optimization with auto mesh calibration (5%), automatic wall layers, wall functions at y+ ~ 50, and Top-3 verification.",
+                description: "Production 3D internal OpenFOAM RANS optimization with auto mesh calibration (5%), automatic wall layers, wall functions at y+ ~ 50, up to 4k simpleFoam iterations in 1k convergence blocks, 30% trailing window, and Top-3 verification.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -636,8 +644,10 @@ namespace FluidForge.Core
                         ["TargetYPlus"] = 50.0f,
                         ["SecondOrderTurbulence"] = false,
                         ["AutoRestartOnDrift"] = true,
-                        ["EndTime"] = 1000,
+                        ["EndTime"] = 4000,
                         ["WriteInterval"] = 200,
+                        ["ConvergenceCheckInterval"] = 1000,
+                        ["TrailingWindowFraction"] = 0.30f,
                         ["ResidualTarget"] = 1e-4f,
                         ["ResultMetrics"] = new JsonObject
                         {
@@ -651,7 +661,7 @@ namespace FluidForge.Core
                 domain: "Internal3D",
                 flowRegime: "Turbulent",
                 accuracy: "VerificationFine",
-                description: "High-accuracy 3D internal OpenFOAM RANS with manual fine 1.0x mesh (32 wall cells per inlet diameter, at least 12 across the smallest port, automatic wall layers, wall functions at y+ ~ 30, 2nd-order turbulence, up to 10k simpleFoam iterations in 1k convergence blocks, 20% trailing window), calibration & verification off.",
+                description: "High-accuracy 3D internal OpenFOAM RANS with manual fine 1.0x mesh (32 wall cells per inlet diameter, at least 12 across the smallest port, automatic wall layers, wall functions at y+ ~ 30, 2nd-order turbulence, up to 10k simpleFoam iterations in 1k convergence blocks, 30% trailing window), calibration & verification off.",
                 isPlaceholder: false,
                 simulationOverrides: new JsonObject
                 {
@@ -693,7 +703,7 @@ namespace FluidForge.Core
                         ["EndTime"] = 10000,
                         ["WriteInterval"] = 500,
                         ["ConvergenceCheckInterval"] = 1000,
-                        ["TrailingWindowFraction"] = 0.20f,
+                        ["TrailingWindowFraction"] = 0.30f,
                         ["ResidualTarget"] = 5e-5f,
                         ["ResultMetrics"] = new JsonObject
                         {

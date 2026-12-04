@@ -30,7 +30,12 @@ namespace FluidForge.Core
     {
         /// <summary>Builds the header for a new journal.</summary>
         public static RunJournalHeader CreateHeader(
-            string project, int seed, SortedDictionary<string, string> configurationSections, RunInfoSource source)
+            string project,
+            int seed,
+            SortedDictionary<string, string> configurationSections,
+            RunInfoSource source,
+            int? maxIterations = null,
+            string? simulationHashWithoutMaxIterations = null)
         {
             return new RunJournalHeader
             {
@@ -40,7 +45,9 @@ namespace FluidForge.Core
                 KonfigurationsHash = ConfigFingerprint.Combine(configurationSections),
                 DeployHash = source.DeployHash,
                 Commit = source.Commit,
-                Start = RunInfoWriter.Now()
+                Start = RunInfoWriter.Now(),
+                MaxIterations = maxIterations,
+                SimulationHashWithoutMaxIterations = simulationHashWithoutMaxIterations
             };
         }
 
@@ -56,7 +63,9 @@ namespace FluidForge.Core
             string projectName,
             SortedDictionary<string, string> configurationSections,
             int configuredSeed,
-            RunInfoSource source)
+            RunInfoSource source,
+            int? currentMaxIterations = null,
+            string? currentSimulationHashWithoutMaxIterations = null)
         {
             string path = RunJournal.PathFor(workingDirectory);
             RunJournalContent? content = RunJournal.Read(path);
@@ -66,21 +75,45 @@ namespace FluidForge.Core
                     $"{OutputConventions.ResumeTag} No aborted run found ({JsonConfigLoader.Label(path)} is missing). "
                     + $"Start a new run with .\\scripts\\sim.ps1 run -Project {projectName}.");
 
-            if (content.Completed)
-                return new ResumePlan { AlreadyCompleted = true, Seed = content.Header.ZufallsSeed, StoredSimulations = content.Entries.Count };
-
             RunJournalHeader header = content.Header;
+            var warnings = new List<string>();
+            bool maxIterationsExtended = false;
 
             // F27: changed physics or run configuration mid-run must never happen silently.
+            // Exception: strictly increasing MaxIterations while every other setting stays identical.
             IReadOnlyList<string> changed = ConfigFingerprint.Differences(header.KonfigurationsAbschnitte, configurationSections);
             if (changed.Count > 0)
-                throw new InvalidOperationException(
-                    $"{OutputConventions.ResumeTag} Configuration changed since the run started: {string.Join(", ", changed)}. "
-                    + "Results with modified settings would no longer be comparable, so resume is aborted. "
-                    + "Either revert the change (the run's original settings are recorded in effective-config.json) "
-                    + $"or start fresh with .\\scripts\\sim.ps1 run -Project {projectName}.");
+            {
+                bool onlySimChanged = changed.Count == 1 && changed[0] == "simulation.json";
+                bool hashWithoutMaxMatches = onlySimChanged
+                    && !string.IsNullOrEmpty(header.SimulationHashWithoutMaxIterations)
+                    && !string.IsNullOrEmpty(currentSimulationHashWithoutMaxIterations)
+                    && string.Equals(header.SimulationHashWithoutMaxIterations, currentSimulationHashWithoutMaxIterations, StringComparison.Ordinal);
 
-            var warnings = new List<string>();
+                if (hashWithoutMaxMatches && header.MaxIterations.HasValue && currentMaxIterations.HasValue
+                    && currentMaxIterations.Value > header.MaxIterations.Value)
+                {
+                    int savedMax = header.MaxIterations.Value;
+                    int newMax = currentMaxIterations.Value;
+                    warnings.Add($"{OutputConventions.ResumeTag} MaxIterations extended from {savedMax} to {newMax}.");
+
+                    header.MaxIterations = newMax;
+                    header.KonfigurationsAbschnitte["simulation.json"] = configurationSections["simulation.json"];
+                    header.KonfigurationsHash = ConfigFingerprint.Combine(configurationSections);
+                    maxIterationsExtended = true;
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        $"{OutputConventions.ResumeTag} Configuration changed since the run started: {string.Join(", ", changed)}. "
+                        + "Results with modified settings would no longer be comparable, so resume is aborted. "
+                        + "Either revert the change (the run's original settings are recorded in effective-config.json) "
+                        + $"or start fresh with .\\scripts\\sim.ps1 run -Project {projectName}.");
+                }
+            }
+
+            if (content.Completed && !maxIterationsExtended)
+                return new ResumePlan { AlreadyCompleted = true, Seed = content.Header.ZufallsSeed, StoredSimulations = content.Entries.Count };
 
             if (configuredSeed != 0 && configuredSeed != header.ZufallsSeed)
                 warnings.Add(
@@ -97,7 +130,7 @@ namespace FluidForge.Core
 
             foreach (string warning in warnings) Console.WriteLine(warning);
 
-            RunJournal journal = RunJournal.Resume(workingDirectory, content);
+            RunJournal journal = RunJournal.Resume(workingDirectory, content, rewriteHeader: maxIterationsExtended);
 
             return new ResumePlan
             {

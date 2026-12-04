@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Numerics;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using Xunit;
 using Xunit.Abstractions;
 

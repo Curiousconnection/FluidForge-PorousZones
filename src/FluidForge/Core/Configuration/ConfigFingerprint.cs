@@ -42,6 +42,27 @@ namespace FluidForge.Core
             return result;
         }
 
+        /// <summary>
+        /// Hash of the <c>simulation.json</c> section excluding both <c>RandomSeed</c> and
+        /// <c>MaxIterations</c>, used by <see cref="RunResume"/> to allow strictly increasing
+        /// <c>MaxIterations</c> on <c>--resume</c> while rejecting any other configuration change.
+        /// </summary>
+        public static string SimulationHashWithoutMaxIterations(ProjectContext context)
+        {
+            JsonObject built = EffectiveConfigWriter.Build(context);
+            if (built["Sections"] is not JsonObject sections) return Hash("null");
+            if (sections["simulation.json"] is not JsonObject simSection) return Hash("null");
+
+            JsonNode? values = simSection["Values"]?.DeepClone();
+            if (values is JsonObject simulation)
+            {
+                simulation.Remove(nameof(SimulationConfig.RandomSeed));
+                simulation.Remove(nameof(SimulationConfig.MaxIterations));
+            }
+
+            return Hash(values?.ToJsonString() ?? "null");
+        }
+
         /// <summary>Combined hash over all sections.</summary>
         public static string Combine(IReadOnlyDictionary<string, string> sections)
             => Hash(string.Join("\n", sections.OrderBy(s => s.Key, StringComparer.Ordinal)

@@ -6,7 +6,7 @@ using System.Numerics;
 using FluidForge.Core;
 using FluidForge.Kernels.PicoGk;
 using FluidForge.Kernels.PicoGk.InternalFlow;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using Moq;
 using Xunit;
 using Xunit.Abstractions;

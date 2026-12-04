@@ -5,7 +5,7 @@ using System.Numerics;
 using Xunit;
 
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 
 namespace FluidForge.Tests
 {

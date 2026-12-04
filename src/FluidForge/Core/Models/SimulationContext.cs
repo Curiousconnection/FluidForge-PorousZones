@@ -162,7 +162,7 @@ namespace FluidForge.Core
             CultureInfo inv = CultureInfo.InvariantCulture;
             foreach (var record in History)
             {
-                var activeVals = activeKeys.Select(k => record.ActiveParameters.ContainsKey(k) ? record.ActiveParameters[k].ToString("F3", inv) : "0");
+                var activeVals = activeKeys.Select(k => record.ActiveParameters.ContainsKey(k) ? record.ActiveParameters[k].ToString("G9", inv) : "0");
                 var passiveVals = passiveKeys.Select(k => record.PassiveParameters.ContainsKey(k) ? record.PassiveParameters[k].ToString("F5", inv) : "0");
                 string fidelityLevel = string.IsNullOrWhiteSpace(record.FidelityLevel) ? FidelityLevels.High : record.FidelityLevel;
 

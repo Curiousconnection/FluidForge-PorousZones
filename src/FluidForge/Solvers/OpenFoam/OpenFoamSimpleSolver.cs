@@ -227,6 +227,12 @@ namespace FluidForge.Solvers.OpenFoam
                     record.PassiveParameters[kvp.Key] = kvp.Value;
             }
 
+            string? backflowWarning = OpenFoamPostProcessor.FormatOutletBackflowWarning(post.Metrics);
+            if (backflowWarning != null)
+            {
+                SimulationLog.Warning(backflowWarning);
+            }
+
             if (_options.ResultMetrics != null)
             {
                 foreach (KeyValuePair<string, string> mapping in _options.ResultMetrics)

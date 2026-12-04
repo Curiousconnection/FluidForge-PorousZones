@@ -22,7 +22,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 ### Budget & Early Stopping
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `MaxIterations` | `int` | `10` | Maximum optimization rounds (`MaxIterations * VariantsPerIteration` = max evaluations). |
+| `MaxIterations` | `int` | `10` | Maximum optimization rounds (`MaxIterations * VariantsPerIteration` = max evaluations). On `--resume`, increasing `MaxIterations` (when no other setting changed) is allowed to extend a run; decreasing it or changing any other key is rejected. |
 | `VariantsPerIteration` | `int` | `10` | Candidate geometries evaluated per optimization round. |
 | `AutoStop` | `AutoStopConfig` | `{}` | Automatic early stopping settings (see section 1.1). |
 
@@ -31,7 +31,10 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 |---|---|---|---|
 | `Mode` | `string` | `"Off"` | `"On"` or `"Off"`. |
 | `MinImprovement` | `float` | `0.01` | Minimum relative improvement of best fitness over the trailing window (`0.01` = 1%). |
-| `WindowVariants` | `int` | `20` | Number of trailing variants over which improvement is evaluated. |
+| `WindowVariants` | `int` | `20` | Number of trailing valid feasible variants over which improvement is evaluated. |
+| `MinInitialVariants` | `int` | `0` | Minimum valid feasible variants required before the measurement window begins (`0` = automatic `max(2 * activeParams, 4)` for `Bayes`/`BoTorch`, `0` otherwise). |
+
+> **Multi-Objective Hypervolume & Noise Floor:** For 2-objective runs (`Objectives.Count == 2`), `AutoStop` tracks relative **2D Pareto hypervolume** improvement over valid feasible variants using a deterministic reference point (safe across `--resume`); runs with 3+ objectives fall back to scalar `Fitness` with a log notice. Choose `MinImprovement` above the CFD/mesh noise floor measured during calibration so noisy fluctuations do not keep an already-converged run going indefinitely.
 
 ### Geometry & Voxel Kernel (3D PicoGK)
 | Key | Type | Default | Description |
@@ -95,7 +98,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `PythonExecutable` | `string` | `""` | Python executable path (`""` auto-detects `~/miniconda/envs/opt-py/bin/python` on Linux or `python3`/`python`). |
 | `WorkerScript` | `string` | `""` | Worker script path (`""` auto-selects `scripts/optimizers/botorch_worker.py` or `pymoo_worker.py`). |
 | `Acquisition` | `string` | `"Auto"` | Acquisition or operator preset (`"Auto"`, `"qLogEI"`, `"qNEHVI"`, `"qMFKG"`, `"NSGA2"`, `"NSGA3"`). |
-| `TimeoutSeconds` | `int` | `120` | Subprocess timeout in seconds per Ask call. |
+| `TimeoutSeconds` | `int` | `600` | Subprocess timeout in seconds per Ask call. |
 | `FallbackToBuiltInBayes` | `bool` | `true` | Falls back to built-in C# `Bayes` with a warning if Python/`opt-py` is unavailable or fails. |
 | `KeepExchangeFiles` | `bool` | `true` | Retains JSON request/response files under `analysis/external_opt/`. |
 
@@ -339,7 +342,7 @@ Every JSON configuration key is validated at startup by `ConfigSchema`. Any typo
 | `TunnelDownstreamFactor` | `float` | `15.0` | Downstream wind-tunnel clearance as a multiple of body length $L$ (`External3D`). |
 | `TunnelLateralFactor` | `float` | `5.0` | Lateral wind-tunnel clearance as a multiple of body width/height (`External3D`). |
 | `InletPatchName` | `string` | `"inlet"` | Inlet patch name in multi-solid STL and OpenFOAM dictionaries. |
-| `OutletPatchPrefix` | `string` | `"outlet"` | Prefix matching outlet patches (e.g. `outlet`, `outlet1`, `outlet2`). |
+| `OutletPatchPrefix` | `string` | `"outlet"` | Prefix matching outlet patches (e.g. `outlet`, `outlet1`, `outlet2`). If any outlet exhibits backflow (`FlowShare < 0`), FluidForge logs a non-blocking `[WARNING]` naming the outlet(s); to enforce a hard gate, add a `PostCfdConstraints` rule (`FlowShare_<outlet> >= 0`) in `project.json`. |
 | `WallPatchName` | `string` | `"wall"` | Wall patch name in multi-solid STL and OpenFOAM dictionaries. |
 
 ### Meshing & Quality Gates

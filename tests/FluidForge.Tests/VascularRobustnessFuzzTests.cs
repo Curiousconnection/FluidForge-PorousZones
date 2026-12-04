@@ -78,7 +78,7 @@ namespace FluidForge.Tests
             var specs = new List<(KV.VascularProblemSpec Spec, KV.VascularSynthesisOptions Opt)>
             {
                 (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), KV.VascularSynthesisOptions.Default),
-                (VascularGalleryAtlas.CreatePlateSpreader1to16Spec(), KV.VascularSynthesisOptions.Default),
+                (VascularGalleryAtlas.CreatePlate1to16Spec(), KV.VascularSynthesisOptions.Default),
                 (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(KV.CrossSectionProfile.SmoothTeardrop45), KV.VascularSynthesisOptions.Default with { BranchingAlpha = 0.4f, TargetBranchAngleDeg = 50f })
             };
             foreach (var (spec, opt) in specs)

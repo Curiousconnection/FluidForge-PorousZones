@@ -54,7 +54,7 @@ namespace FluidForge.Tests
                 VascularGalleryAtlas.BuildRingDomain(KV.CrossSectionProfile.Circular),
                 VascularGalleryAtlas.BuildRingDomain(KV.CrossSectionProfile.SmoothTeardrop45),
                 new("Box1to6", VascularGalleryAtlas.BoxAxes, p => (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), VascularGalleryAtlas.ToOptions(p))),
-                new("Plate1to16", VascularGalleryAtlas.GenericAxes, p => (VascularGalleryAtlas.CreatePlateSpreader1to16Spec(), VascularGalleryAtlas.ToOptions(p)))
+                new("Plate1to16", VascularGalleryAtlas.GenericAxes, p => (VascularGalleryAtlas.CreatePlate1to16Spec(), VascularGalleryAtlas.ToOptions(p)))
             };
 
             var all = new List<SweepRow>();

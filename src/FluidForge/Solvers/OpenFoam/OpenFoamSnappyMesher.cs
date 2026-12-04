@@ -64,6 +64,7 @@ namespace FluidForge.Solvers.OpenFoam
             int mpiCores = Math.Max(1, request.Config.MpiCores);
             string snappyLog = string.Empty;
             bool usedFallback = false;
+            int boundaryLayerStage = 1; // 1 = Stage A (standard layers), 2 = Stage B (thinned/retried layers), 3 = Stage C (fallback mesh)
 
             if (useCfMesh)
             {
@@ -108,6 +109,7 @@ namespace FluidForge.Solvers.OpenFoam
                     caseInfo = OpenFoamCaseGenerator.Generate(caseDir, request, retryOptions);
                     snappyLog = RunSnappyHexMesh(caseDir, mpiCores);
                     (report, gate) = RunAndValidateCheckMesh(caseDir, snappyLog);
+                    boundaryLayerStage = 2;
                     if (!FailedOnlyOnLayerCoverage(gate)) break;
                 }
             }
@@ -124,6 +126,7 @@ namespace FluidForge.Solvers.OpenFoam
                         caseDir, request with { RefinementFactor = request.RefinementFactor * scale }, _options);
                     snappyLog = RunSnappyHexMesh(caseDir, mpiCores);
                     (report, gate) = RunAndValidateCheckMesh(caseDir, snappyLog);
+                    boundaryLayerStage = 1;
                     if (gate.Passed) break;
                 }
             }
@@ -148,7 +151,7 @@ namespace FluidForge.Solvers.OpenFoam
                 throw reasonCode != null ? new MeshGenerationException(failure, reasonCode) : new MeshGenerationException(failure);
             }
 
-            PopulateMetrics(report, usedFallback, caseInfo.MeshPlan);
+            PopulateMetrics(report, usedFallback, caseInfo.MeshPlan, boundaryLayerStage);
             File.WriteAllText(Path.Combine(caseDir, "case.foam"), string.Empty);
 
             SimulationLog.Detail(
@@ -281,13 +284,14 @@ namespace FluidForge.Solvers.OpenFoam
             return (report, gate);
         }
 
-        private void PopulateMetrics(OpenFoamMeshQualityReport report, bool usedFallback, OpenFoamMeshPlan? meshPlan)
+        private void PopulateMetrics(OpenFoamMeshQualityReport report, bool usedFallback, OpenFoamMeshPlan? meshPlan, int boundaryLayerStage)
         {
             _lastMetrics["MeshCells"] = report.Cells;
             _lastMetrics["MeshCells_Hexa"] = report.Hexahedra;
             _lastMetrics["MeshCells_Prism"] = report.Prisms;
             _lastMetrics["MeshCells_Tet"] = report.Tetrahedra;
             _lastMetrics["MeshCells_Poly"] = report.Polyhedra;
+            _lastMetrics["BoundaryLayerStage"] = usedFallback ? 3f : (float)boundaryLayerStage;
 
             if (float.IsFinite(report.MaxNonOrthogonality))
                 _lastMetrics["MeshNonOrthoMax"] = report.MaxNonOrthogonality;

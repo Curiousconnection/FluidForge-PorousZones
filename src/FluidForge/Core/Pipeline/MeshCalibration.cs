@@ -155,7 +155,7 @@ namespace FluidForge.Core
                 : ResolveMonitoredMetrics(context);
 
             var (yPlusLimit, coarseYPlusLimit) = ResolveYPlusLimits(context);
-            PrintCalibrationHeader("2D PRECALIBRATION + 3D CONFIRMATION STARTED (TODO-48)", context, metricsToMonitor, yPlusLimit, coarseYPlusLimit);
+            PrintCalibrationHeader("2D PRECALIBRATION + 3D CONFIRMATION STARTED", context, metricsToMonitor, yPlusLimit, coarseYPlusLimit);
 
             var cal2 = context.Simulation.MeshCalibration;
 

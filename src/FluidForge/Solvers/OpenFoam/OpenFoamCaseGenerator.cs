@@ -7,7 +7,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Common;
 
 namespace FluidForge.Solvers.OpenFoam
 {

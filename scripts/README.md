@@ -13,7 +13,7 @@ Two scripts, one job: start and monitor optimization runs on the remote Linux se
 |---|---|---|
 | `sim.ps1` | Windows | Package code, upload via SSH, dispatch commands, fetch results |
 | `sim-runner.sh` | Linux | tmux, xvfb-run, paths, build, start/stop/status |
-| `new-project.ps1` | Windows | Create a new project (copies `src/projects/_Template3D`, `_Template2D`, or `_TemplateInternal3D`) |
+| `new-project.ps1` | Windows | Create a new project (copies `src/projects/_Template3D`, `_Template2D`, `_TemplateInternal3D`, or `_TemplateVascular3D`) |
 | `plot_history.py` | Windows / Linux | Inspect and plot SU2 convergence histories (`history.csv`) |
 | `plot_calibration.py` | Windows / Linux | Analyze mesh calibration (`calibration.csv`) and generate GCI plots |
 | `plot_optimization.py` | Windows / Linux | Analyze and plot optimization results (`results.csv`) |
@@ -33,7 +33,7 @@ bash scripts/sim-runner.sh status
 
 ## Prerequisites
 
-- **On the server:** one-time `setup_server.sh` (Miniconda, SU2, Gmsh, PicoGK, .NET).
+- **On the server:** one-time `setup_server.sh` (Miniconda, SU2, OpenFOAM, Gmsh, PicoGK, .NET, and optional `opt-py` Conda env for `BoTorch`/`pymoo`).
   The deployment scripts do not install these tools -- they assume the environment is ready.
 - **On Windows:** `ssh`, `scp`, and `tar` (included in Windows 11), an entry in
   `~/.ssh/config`, and key-based SSH authentication. Enter that host alias as default of
@@ -98,7 +98,7 @@ the next run starts without rebuilding. It lists targets first and asks for conf
 
 `-Project <Name>` selects the project (folder name under `src/projects/`). For `deploy`,
 `run`, `resume`, `doctor`, `calibrate`, and `recheck`, omitting `-Project` falls back to
-`MantaAuv` with a warning. `fetch` and `status` automatically query `lastproject` from
+`TwoTierRing` with a warning. `fetch` and `status` automatically query `lastproject` from
 the server.
 
 ### Resuming an Interrupted Run (`resume`)
@@ -153,19 +153,19 @@ single `.tar.gz`, downloads it in one `scp` call, and extracts it locally with `
 
 ```powershell
 # All files for a specific variant
-scp my-server:Documents/FluidForge/results/MantaAuv/*Gen1_Var2* .\server-results\
+scp my-server:Documents/FluidForge/results/TwoTierRing/*Gen1_Var2* .\server-results\
 
 # Geometry STL only
-scp my-server:Documents/FluidForge/results/MantaAuv/Model_Gen1_Var2.stl .\server-results\
+scp my-server:Documents/FluidForge/results/TwoTierRing/Model_Gen1_Var2.stl .\server-results\
 
 # ParaView surface and volume files for one variant
-scp my-server:Documents/FluidForge/results/MantaAuv/analysis/*Gen1_Var2* .\server-results\
+scp my-server:Documents/FluidForge/results/TwoTierRing/analysis/*Gen1_Var2* .\server-results\
 
 # All surface VTUs without large volume files
-scp my-server:Documents/FluidForge/results/MantaAuv/analysis/Surface_* .\server-results\
+scp my-server:Documents/FluidForge/results/TwoTierRing/analysis/Surface_* .\server-results\
 
 # Error logs for failed evaluations
-scp -r my-server:Documents/FluidForge/results/MantaAuv/error-logs .\server-results\
+scp -r my-server:Documents/FluidForge/results/TwoTierRing/error-logs .\server-results\
 ```
 
 The best variant is listed in `results.csv` (highest `Fitness`) and at the end of
@@ -184,10 +184,13 @@ The best variant is listed in `results.csv` (highest `Fitness`) and at the end o
 | `analysis/histories/` | Saved convergence histories (`History_*.csv`) and solver configs (`Config_*.cfg`) |
 | `analysis/Surface_GenX_VarY.vtu` | Surface field for ParaView |
 | `analysis/Volume_GenX_VarY.vtu` | Volume flow field for ParaView |
-| `Model_GenX_VarY.stl` | Generated geometry |
-| `Model_GenX_VarY.su2` | Computational mesh |
-| `Meshing_GenX_VarY.geo` | Gmsh script |
-| `error-logs/` | Console output of failed SU2 runs |
+| `Model_GenX_VarY.stl` | Generated geometry (plus optional `*_printable.stl` for vascular projects) |
+| `Model_GenX_VarY.su2` | Computational mesh (SU2 projects) |
+| `Meshing_GenX_VarY.geo` | Gmsh script (SU2 projects) |
+| `openfoam_case/` | OpenFOAM case directory (`constant/`, `system/`, time folders, `postProcessing/`) |
+| `pareto_front.json` | Non-dominated Pareto front summary (multi-objective runs) |
+| `pareto/` | Exported STLs of all Pareto-optimal variants (multi-objective runs) |
+| `error-logs/` | Console output of failed SU2 / OpenFOAM runs |
 | `restart.dat`, `surface.vtu`, `vol_solution.vtu`, `current_config.cfg`, `history.csv` | SU2 working files overwritten on each variant |
 
 ## Post-Processing & Plotting

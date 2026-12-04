@@ -56,3 +56,6 @@ docs/report/
 
 # Old MantaAuv test run report (kept locally only)
 docs/archive/MantaAuv_TestlaufBericht_v1.pdf
+
+# Archived historical plans (kept locally only)
+.old/

@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Moq;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using Xunit;
 
 namespace FluidForge.Tests

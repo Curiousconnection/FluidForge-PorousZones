@@ -1,107 +1,84 @@
-# Gesamt-Roadmap v2: FluidForge (Plan A)
+# FluidForge Roadmap
 
-> **Stand: 28.11.2026 abends** — **Schritt 0 sowie Phasen 1, 2, 3 und 3.5 vollständig abgeschlossen.** In **Phase 4** ist die allgemeine Vascular-Engine `v5` inklusive Projektvorlage fertig (**4.3a + 4.4 ✔**, nach `main` gemergt); aktiv sind die Physik-Benchmarks (4.2b/AP 6); der Showcase (4.3b) wird neu geplant.  
-> **Sprache:** Pläne und Diskussionen in `.plans/` bleiben bewusst **auf Deutsch**. Produktcode, Logs, Fehlermeldungen, CSVs, Tests und Nutzer-Doku sind konsequent auf **Englisch**.  
-> **Archiv:** Alle abgeschlossenen Phasen (`1`–`3.5`) sowie ältere Zwischenpläne und v1-Dokumente liegen unter [`.plans/.old/`](.old/).
+> **Status:** Phases 1–4 and public release preparation are complete (core engine, physics presets & literature validation benchmarks, general 3D vascular routing engine, the `TwoTierRing` showcase, and repository cleanup). Open engineering work is tracked in [`FUTURE_IMPROVEMENTS.md`](FUTURE_IMPROVEMENTS.md) and the Phase 4.6 / Phase 5 plans below.
 
 ---
 
-## 1. Strategische Vision & Zielbild
+## 1. Strategic Vision
 
-`FluidForge` entwickelt sich zu einer **schlanken, physikalisch verifizierbaren, international nutzbaren Open-Source-Plattform für Computational Engineering** (inspiriert von LEAP 71 / Noyron, `PicoGK` + `LEAP71_ShapeKernel` und Code-Evolution à la AlphaEvolve/OpenEvolve):
+**FluidForge** is a lean, physically verifiable, code-first open-source platform for computational engineering and automated shape optimization (inspired by LEAP 71 / Noyron, `PicoGK` + `LEAP71_ShapeKernel`, and LLM-driven code evolution):
 
-- **Klare Nische (Plan A):** Komplexe, topologisch variable, 3D-druckbare **interne Fluidik** (Rohrkrümmer, Strömungsverteiler/Manifolds, emergente Gefäßnetze, Kühlkanäle) mit **`PicoGK` + `LEAP71_ShapeKernel` + `OpenFOAM`**, ergänzt um die NASA-TMR-validierte 2D-/3D-Außenumströmungs-Pipeline mit **SU2** und **OpenFOAM**.
-- **Alleinstellungsmerkmal („Verifiable Engineering Harness“):** Deterministische Prüftore (`--smoke-test`, `checkMesh`, Massenbilanz, `y+`, Konvergenzrichter inkl. Wirbel-/Stationaritätserkennung, GCI, Bouncer, Hash-Schutz) garantieren physikalisch belastbare Ergebnisse — für Ingenieure (Phase 4) und später als Verifikations-Backend für **LLM-gestützte Topologie-/Code-Evolution** (Phase 5).
-- **Qualitätsprinzip:** Erst physikalisch sauber validieren, skaleninvariante Presets absichern und das Showcase + Gefäßnetz-Modul rund machen — dann auswerten, veröffentlichen und in Phase 5 das LLM andocken.
-
----
-
-## 2. Verbindliche Grundsatzentscheidungen (`E1`–`E7`)
-
-| # | Thema | Beschlossene Linie |
-| :--- | :--- | :--- |
-| **E1** | **Alt-Archiv (`MantaAuv`)** | **Erledigt (21.11.2026):** 20-GB-Vollarchiv auf `BIC_12`, 415-MB-Analyse-Paket lokal unter `Serverergebnisse/BIC_12_MantaAuv_20261121_Archiv/`. |
-| **E2** | **Ziele, Constraints & Optimierer** | Getrennte Pre-CFD- & Post-CFD-Constraints, Single- & Multi-Objective (Pareto). Eingebauter C#-`Bayes` als Zero-Dependency-Standard; optionale JSON-Ask/Tell-Bridge zu Python (`BoTorch` `qLogEI`/`qNEHVI`, `pymoo` `NSGA-II`). |
-| **E3** | **Solver-Rollen (OpenFOAM vs. SU2)** | **OpenFOAM** als primärer 3D-Standard (`Internal3D` & nach B3-Validierung auch `External3D`); **SU2** als `External2D`-Standard, lokaler Windows-Testpfad und optionale `External3D`-/kompressible Variante. Beide Solver bekommen einheitlich hohe Konvergenz- und Auto-Meshing-Qualität. |
-| **E4** | **Presets & Profi-Transparenz** | 3×3-Presets (`External2D`/`External3D`/`Internal3D` × `FastConcept`/`StandardRans`/`VerificationFine`) mit ~15 sichtbaren Projekt-Keys; **jede** Detail-Einstellung bleibt per JSON überschreibbar (`effective-config.json` & `--print-config`). |
-| **E5** | **Sprache & Name** | Projektname **`FluidForge`**; gesamter Produktcode, Logs, CSVs, Tests und Nutzer-Doku vollständig auf **Englisch** (`.plans/` auf Deutsch). |
-| **E6** | **Validierung vor Release** | Erst objektive Literatur-Benchmarks (B1–B3) + Optimierer-Benchmark (`Naca2D` 3-Seed ✔) + Showcase (`TwoTierRing`, ersetzt `StatorCoolingRing`) + Übernahme der vaskulären Engine ins Hauptprogramm; danach Gesamtauswertung, Prof-/Literatur-Abgleich der Presets, LaTeX-Bericht und Community-Release. |
-| **E7** | **Reihenfolge Phase 5 & FEM** | **LLM-Code-Evolution** und optionales **Docker-/Apptainer-Setup** erst in **Phase 5** nach Community-Feedback. **FEM (`CalculiX`)** bleibt bewusst geparkt (Abschnitt 5). |
+- **Core Focus:** Complex, topologically variable, 3D-printable **internal fluidics** (manifolds, cooling channels, organic vascular trees) built with **`PicoGK` + `LEAP71_ShapeKernel` + `OpenFOAM`**, complemented by a NASA-TMR-validated 2D/3D **external aerodynamics/hydrodynamics** pipeline powered by **`SU2`** and **`OpenFOAM`**.
+- **Verifiable Engineering Harness:** Deterministic automated gates (`--smoke-test`, `checkMesh`, boundary-layer coverage, mass balance, $y^+$, steady/unsteady convergence judging, GCI mesh independence, champion Bouncer verification, and configuration fingerprinting) ensure physically sound results — both for engineers today and as a verification backend for **LLM-assisted topology/code evolution** in Phase 5.
+- **Core vs. Project Separation:** `src/FluidForge/` stays strictly problem-independent and domain-neutral; every concrete part lives self-contained under `src/projects/<Name>/`.
 
 ---
 
-## 3. Aktueller Stand & Exakte Reihenfolge (Stand 28.11.2026)
+## 2. Architecture Principles
+
+| Principle | Current Implementation |
+|---|---|
+| **Objectives, Constraints & Optimizers** | Separate pre-CFD and post-CFD constraints; single- and multi-objective (Pareto). Built-in C# `Bayes` as zero-dependency default, plus optional JSON Ask/Tell bridge to Python (`BoTorch` `qLogEI` / `qLogNEHVI`, `pymoo` `NSGA-II`). |
+| **Dual CFD Solvers** | **OpenFOAM** (`snappyHexMesh` + `simpleFoam`) for `Internal3D` and optional `External3D`; **SU2** (`Gmsh` + `SU2_CFD`) for `External2D`, local Windows/Linux testing, and optional `External3D` / compressible flows. |
+| **Presets with Full Transparency** | 3x3 preset matrix (`External2D`/`External3D`/`Internal3D` x `FastConcept`/`StandardRans`/`VerificationFine`) so new projects start with ~10–15 JSON keys, while every low-level knob stays overridable and audited via `effective-config.json` & `--print-config`. |
+| **Multi-Stage Extensibility** | `Core/` is physics- and geometry-neutral. `SolverStage[]` and `ModelRecord.Artifacts` already lay the foundation for multi-case CFD and future CFD+FEM pipelines. |
+
+---
+
+## 3. Milestone Overview
 
 ```text
-  [✔] Schritt 0 + Phasen 1–3.5: Kern, EN, Presets, ShapeKernel, OpenFOAM, BoTorch/pymoo, Multi-Fidelity
-                                           │
-                                           ▼
-  ┌────────────────────────────────────────────────────────────────────────────┐
-  │ PHASE 4: Validierung, Showcase, Vascular-Kern & Community-Release          │
-  │ Masterplan: phase4_validierung_benchmarks_und_release.md                   │
-  │                                                                            │
-  │  [✔] 4.1  Server-/Ergonomie-Audit & Zero-to-First-Run (BIC_09, doctor)     │
-  │  [✔] 4.2a Optimierer-Vergleich Naca2D (3-Seed × 3 Algos, 9/9 ausgewertet)  │
-  │  [▶] 4.2b OpenFOAM/SU2-Preset-Reife & Physik-Benchmarks B1–B3 (AP 6)       │
-  │           → Plan: phase4_openfoam_su2_presets_und_benchmarks.md            │
-  │           • Naca0012 0°-Diagnose, OpenFOAM-Konvergenz auf SU2-Niveau       │
-  │           • MaxCells3D = 15M, skaleninvariantes Auto-Meshing + y+-Layer    │
-  │           • Re-Run aller 4 Physik-Benchmarks auf BIC_12 & Literatur-Check  │
-  │  [✔] 4.3a Allgemeine 3D-Gefäßnetz-Engine v5 (nach main gemergt)            │
-  │           → Plan: phase4_3a_vascular_v5_general_3d_engine.md               │
-  │           • Direkt allgemein unter FluidForge.Kernels.Vascular/            │
-  │           • 3D-Geodäten-BOT + variationelle Elastic-Splines (L-BFGS+ALM)   │
-  │           • Organische Smooth-Blend-Gabelungen, Kreis + 45°-Teardrop       │
-  │           • Zwei-Domänen-Beweis (Stator + 1->6 Quader), echte Physik-Gates │
-  │  [ ] 4.3b Showcase NEU planen: realistisches 3D-Bauteil + Vergleichsteil   │
-  │           (danach BoTorch-qNEHVI-Großlauf; Notiz Anmerkungen.txt)          │
-  │  [✔] 4.4  Vascular-Ökosystem: _TemplateVascular3D, Vascular3D-Vorlage,     │
-  │           docs/vascular-routing.md, PlateSpreader1to16 (4.3a §9.10)        │
-  │  [ ] 4.5  Gesamtauswertung, Plots/ParaView, Prof-/Literatur-Preset-Check,  │
-  │           LaTeX-Bericht, GitHub-Release & Community-Feedback               │
-  │  [ ] 4.6  Folgepaket Weg B: Physarum-Flussnetzwerk (Schleifen/Anastomosen) │
-  │           → Plan: phase4_6_vascular_physarum_weg_b.md                      │
-  └────────────────────────────────────────┬───────────────────────────────────┘
-                                           ▼
-  ┌────────────────────────────────────────────────────────────────────────────┐
-  │ PHASE 5: LLM-Code-Evolution & Optionales Container-Setup                   │
-  │ Pläne: phase5_llm_code_evolution_ausblick.md + phase5_docker_container.md  │
-  │  [ ] 5.1–5.4  Diagnostik-/MCP-Fassade, SHA-Hash-Tor, LLM-Topologie-Loop,   │
-  │               Vergleichslauf (Baseline vs. Parametrik vs. LLM) & Bericht 2 │
-  │  [ ] 5.5      Optional: Docker-/Apptainer-Toolchain-Container (base/full)  │
-  └────────────────────────────────────────────────────────────────────────────┘
+  [Done] Phases 1–3.5: Clean Core, Presets, ShapeKernel, OpenFOAM, BoTorch/pymoo, Multi-Fidelity
+                                        |
+                                        v
+  [Done] Phase 4: Literature Benchmarks, General 3D Vascular Engine v5 & TwoTierRing Showcase
+         - Literature validation: NACA 0012, DARPA SUBOFF (OpenFOAM & SU2),
+           Straight Pipe Friction, 5-Outlet Manifold, Naca2D 3-seed optimizer study
+         - General 3D vascular routing engine (Geodesic BOT + Variational Elastic Splines)
+         - TwoTierRing 1-to-20 distributor showcase & technical report
+                                        |
+                                        v
+  [Done] Public Release Preparation
+         - Archived benchmarks & legacy projects, cleaned scripts & docs, solver rename
+           (Solvers/Su2 + Solvers/Common), 30% trailing window preset rollout,
+           AutoStop 2D hypervolume fix, and zero-risk core bugfixes
+                                        |
+                                        v
+  [Open] Post-Release Improvements & Community Contributions -> FUTURE_IMPROVEMENTS.md
+         - Vascular thick-branch junction seam fix, snappyHexMesh layer/y+ robustness,
+           BoTorch failure-aware GP, C# multi-objective Bayes, multi-simulation config,
+           built-in result compaction
+                                        |
+                                        v
+  [Open] Phase 4.6: Physarum Flow-Network Synthesizer (Loops / Anastomoses)
+         -> phase4_6_vascular_physarum.md
+         - Plugs directly into IVascularTopologySynthesizer alongside Geodesic BOT
+                                        |
+                                        v
+  [Open] Phase 5: Containerization & LLM-Driven Topology / Code Evolution
+         -> phase5_docker_container.md        (Optional Docker / Apptainer toolchain)
+         -> phase5_llm_code_evolution.md      (MCP/Diagnostics facade, SHA gate, OpenEvolve)
 ```
 
-### Gesamt-Status-Tabelle
+---
 
-| Phase / Schritt | Aktive Plan-Datei | Status (28.11.2026) |
-| :--- | :--- | :--- |
-| **Schritt 0 & Phasen 1–3.5** | *(archiviert in [`.old/`](.old/))* | **✔ komplett erledigt** (`21.–23.11.2026`) |
-| **Phase 4.1 — Audit & `BIC_09`** | [`phase4_validierung_benchmarks_und_release.md`](phase4_validierung_benchmarks_und_release.md) | **✔ erledigt** (`25.11.2026`) |
-| **Phase 4.2a — `Naca2D` 3-Seed** | *(archiviert in [`.old/phase4_b1_2d_fix_und_naca2d_benchmark.md`](.old/phase4_b1_2d_fix_und_naca2d_benchmark.md))* | **✔ erledigt** (`9/9` Läufe in `results/Naca2D_Benchmark/summary.md`) |
-| **Phase 4.2b — Physik-Benchmarks B1–B3 & Solver-Reife** | **[`phase4_openfoam_su2_presets_und_benchmarks.md`](phase4_openfoam_su2_presets_und_benchmarks.md)** | **▶ AKTIV (AP 6, seit 28.11. auf `main`):** B1 akzeptiert, B2 vorläufiges PASS, B3 in Überarbeitung |
-| **Phase 4.3a — Allgemeine 3D-Engine (`v5`)** | [`phase4_3a_vascular_v5_general_3d_engine.md`](phase4_3a_vascular_v5_general_3d_engine.md) | **✔ abgeschlossen** (Abschlussreview §9.10.5; K1–K10 erfüllt mit dokumentierten Ausnahmen) → **nach `main` gemergt** (28.11., inklusive ap6-Stand) |
-| **Phase 4.3b — Showcase** | *(v3-Plan archiviert: [`.old/phase4_stator_cooling_ring_v3_emergent_vascular.md`](.old/phase4_stator_cooling_ring_v3_emergent_vascular.md))* | **Neu zu planen** (Nutzer-Notiz: realistisches Bauteil mit räumlich verteilten Auslässen + einfaches Vergleichsbauteil) |
-| **Phase 4.4 — Projekt-Preset `_TemplateVascular3D` & Nutzer-Doku** | *(archiviert: [`.old/phase4_5_vascular_routing_core_engine.md`](.old/phase4_5_vascular_routing_core_engine.md))* | **✔ erledigt** in `4.3a` §9.10.3 (Template, `new-project.ps1 -Template Vascular3D`, `docs/vascular-routing.md`, `PlateSpreader1to16` ohne Kernänderung) |
-| **Phase 4.5 — Auswertung, LaTeX-Bericht & Release** | [`phase4_validierung_benchmarks_und_release.md`](phase4_validierung_benchmarks_und_release.md) | **Geplant** (nach Abschluss 4.2–4.4) |
-| **Phase 4.6 — Weg B (`PhysarumTopologySynthesizer`, Schleifen/Netzwerke)** | [`phase4_6_vascular_physarum_weg_b.md`](phase4_6_vascular_physarum_weg_b.md) | **Geplant (Folgepaket nach Showcase)** — dockt direkt an `IVascularTopologySynthesizer` aus `v5` an |
-| **Phase 5 — LLM-Code-Evolution & Docker/Apptainer** | [`phase5_llm_code_evolution_ausblick.md`](phase5_llm_code_evolution_ausblick.md), [`phase5_docker_container.md`](phase5_docker_container.md) | **Ausblick / Grobkonzept** (nach Phase 4 & Community-Feedback) |
+## 4. Planned Future Milestones (Open for Contributions)
+
+| Milestone | Plan Document | Status | Best Starting Point |
+|---|---|---|---|
+| **Post-Release Engineering Backlog** | [`FUTURE_IMPROVEMENTS.md`](FUTURE_IMPROVEMENTS.md) | Open | Great entry point for external contributors (tagged by difficulty) |
+| **Phase 4.6 — Physarum Vascular Networks** | [`phase4_6_vascular_physarum.md`](phase4_6_vascular_physarum.md) | Open | `src/FluidForge/Kernels/Vascular/IVascularTopologySynthesizer.cs` |
+| **Phase 5 — Docker / Apptainer Toolchain** | [`phase5_docker_container.md`](phase5_docker_container.md) | Open | `src/FluidForge/setup_server.sh`, `scripts/optimizers/environment_opt.yml` |
+| **Phase 5 — LLM Code Evolution** | [`phase5_llm_code_evolution.md`](phase5_llm_code_evolution.md) | Concept / Open | `src/FluidForge/Core/Pipeline/WorkflowController.cs`, `src/FluidForge/Cli/` |
+| **Future — Structural FEM Coupling (`CalculiX`)** | Parked (post-Phase 5) | Architectural hooks ready | `SolverStage[]`, `ModelRecord.Artifacts`, prefixed metrics (`Fem_*`) |
 
 ---
 
-## 4. Rückverfolgbarkeit der alten v1-Restpunkte
+## 5. Multi-Physics & FEM Readiness
 
-Alle offenen Punkte aus `ROADMAP_v1_2026-11-08.md` sind inzwischen abgearbeitet (Phasen 1–3.5 & `Naca2D` 3-Seed ✔) — bis auf die bewusst für den Abschluss von Phase 4 eingeordneten Punkte:
-- Großer technischer LaTeX-Bericht, ParaView-Visualisierungen, `THIRD_PARTY_NOTICES.md`-Check & GitHub-Release → **Phase 4.5**.
-- FEM-Strukturkopplung (`CalculiX`) → **bewusst geparkt (Abschnitt 5)**.
+Structural FEM coupling (e.g. `CalculiX`) and multi-case CFD runs (such as bidirectional flow or multi-operating-point evaluation) are intentionally deferred until after the initial release, while keeping the required architectural boundaries protected by unit tests (`ArchitectureBoundaryTests`):
 
----
-
-## 5. Geparkte Zukunftsmusik: FEM-Strukturkopplung (nach Phase 4/5)
-
-> **Status:** Zurückgestellt; Vorüberlegungen archiviert in [`.old/fem_ausblick.md`](.old/fem_ausblick.md).  
-> **Architektur-Leitplanken (bereits aktiv & per Test geschützt):**
-> 1. `Core/` bleibt strikt physik- und geometrieneutral.
-> 2. Stufenkette & Artefakte (`ModelRecord.Artifacts`, `SolverStage[]`) ermöglichen später `"Stages": ["Cfd", "Fem"]`.
-> 3. Eindeutige Kennwert-Präfixe (`Fem_MaxVonMises`, `Fem_MaxDisplacement`) passen direkt ins Constraint-/Pareto-System.
-> 4. Multi-Patch-Geometrie (`inlet`, `outlet`, `wall`) lässt sich direkt um mechanische Zonen (`mount`, `load_surface`) erweitern.
+1. `src/FluidForge/Core/` remains strictly independent of geometry kernels and physics solvers.
+2. Sequential `SolverStage[]` execution (`src/FluidForge/Core/Models/SolverStage.cs`, `WorkflowController.cs`) already supports chained solver stages with shared meshers.
+3. Prefixed metric keys (e.g. `Su2_*`, `OpenFoam_*`, future `Fem_MaxVonMises`, `Fem_MaxDisplacement`) plug directly into constraints, objectives, and Pareto reporting.
+4. Multi-patch boundary exports (`inlet`, `outlet`, `wall`) extend naturally to mechanical boundary zones (`mount`, `load_surface`).

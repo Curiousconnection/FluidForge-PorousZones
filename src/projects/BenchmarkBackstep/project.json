@@ -1,8 +1,0 @@
-{
-  // BenchmarkBackstep -- single run, no free design parameter
-  "$schema": "../../../schemas/project.schema.json",
-  "BaseParameters": { "RadiusScale": 1.0 },
-  "ParameterBounds": { "RadiusScale": { "Min": 0.95, "Max": 1.05 } },
-  "OptimizationTargets": {},
-  "DimensionalParameters": []
-}

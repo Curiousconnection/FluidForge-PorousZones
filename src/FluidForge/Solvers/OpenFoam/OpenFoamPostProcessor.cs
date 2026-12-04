@@ -96,6 +96,32 @@ namespace FluidForge.Solvers.OpenFoam
                 hasNonFinite);
         }
 
+        /// <summary>
+        /// Formats a non-blocking warning listing any outlet patches with negative flow share (backflow),
+        /// or <c>null</c> when all outlets have non-negative flow share.
+        /// </summary>
+        public static string? FormatOutletBackflowWarning(IReadOnlyDictionary<string, float> metrics)
+        {
+            if (metrics == null || metrics.Count == 0) return null;
+
+            var backflow = new List<string>();
+            foreach (KeyValuePair<string, float> kvp in metrics.OrderBy(k => k.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                if (kvp.Key.StartsWith("FlowShare_", StringComparison.OrdinalIgnoreCase)
+                    && float.IsFinite(kvp.Value)
+                    && kvp.Value < 0f)
+                {
+                    string outletName = kvp.Key.Substring("FlowShare_".Length);
+                    backflow.Add($"{outletName} ({kvp.Value.ToString("0.00", CultureInfo.InvariantCulture)}%)");
+                }
+            }
+
+            if (backflow.Count == 0) return null;
+
+            return $"[Backflow] Outlet backflow detected (negative FlowShare): {string.Join(", ", backflow)}. "
+                + "Variant is not automatically disqualified (add a PostCfdConstraints rule FlowShare_<outlet> >= 0 to enforce a hard gate).";
+        }
+
         private static void EvaluateInternalFlow(
             string postDir,
             OpenFoamOptions options,

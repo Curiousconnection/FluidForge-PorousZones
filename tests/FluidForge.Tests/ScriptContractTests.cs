@@ -70,7 +70,7 @@ namespace FluidForge.Tests
         /// <para>
         /// Needed when searching for patterns allowed in <b>explanations</b> but forbidden in
         /// <b>code</b>: the comment above <c>PROJECT_NAME</c> quotes the old line
-        /// <c>${SIM_PROJECT:-MantaAuv}</c> so readers can later see what was wrong with it.
+        /// <c>${SIM_PROJECT:-TwoTierRing}</c> so readers can later see what was wrong with it.
         /// That explanation is precisely why the bug won't return — it must not trip the test.
         /// </para>
         /// </summary>
@@ -87,8 +87,8 @@ namespace FluidForge.Tests
         }
 
         /// <summary>
-        /// <c>SIM_PROJECT</c> must not have a fallback value. When <c>${SIM_PROJECT:-MantaAuv}</c>
-        /// was there, every typo silently ran MantaAuv — for hours, overwriting the CSV of a
+        /// <c>SIM_PROJECT</c> must not have a fallback value. When <c>${SIM_PROJECT:-TwoTierRing}</c>
+        /// was there, every typo silently ran TwoTierRing — for hours, overwriting the CSV of a
         /// real run in its folder. The empty form <c>${SIM_PROJECT:-}</c> is allowed and intended:
         /// it satisfies <c>set -u</c>, and <c>require_project</c> aborts afterward.
         /// </summary>

@@ -394,6 +394,29 @@ namespace FluidForge.Tests
             Assert.Equal(0f, res.MassBalanceErrorPercent!.Value, 3);
         }
 
+        [Fact]
+        public void FormatOutletBackflowWarning_Flags_Negative_FlowShare_Without_Blocking()
+        {
+            var metricsWithBackflow = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["FlowShare_outlet_1"] = 105.25f,
+                ["FlowShare_outlet_2"] = -5.25f
+            };
+
+            string? warning = OpenFoamPostProcessor.FormatOutletBackflowWarning(metricsWithBackflow);
+            Assert.NotNull(warning);
+            Assert.Contains("outlet_2", warning!);
+            Assert.Contains("-5.25%", warning!);
+            Assert.DoesNotContain("outlet_1", warning!);
+
+            var healthyMetrics = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["FlowShare_outlet_1"] = 50.0f,
+                ["FlowShare_outlet_2"] = 50.0f
+            };
+            Assert.Null(OpenFoamPostProcessor.FormatOutletBackflowWarning(healthyMetrics));
+        }
+
         private static void WriteFile(string path, string content)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

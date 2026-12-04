@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Text.Json;
 using FluidForge.Composition;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using FluidForge.Solvers.OpenFoam;
 
 namespace FluidForge.Cli

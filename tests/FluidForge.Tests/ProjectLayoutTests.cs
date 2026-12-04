@@ -13,19 +13,28 @@ namespace FluidForge.Tests
     /// </summary>
     public class ProjectLayoutTests
     {
-        /// <summary>All four JSON files live in the project folder, none in config/ anymore.</summary>
+        private static string TwoTierRingDirectory
+        {
+            get
+            {
+                string? dir = ProjectPaths.ResolveProjectDirectory("TwoTierRing");
+                Assert.True(dir != null, "src/projects/TwoTierRing/ was not found.");
+                return dir!;
+            }
+        }
+
+        /// <summary>All JSON files live in the project folder, none in config/ anymore.</summary>
         [Theory]
         [InlineData("project.json")]
         [InlineData("simulation.json")]
-        [InlineData("solvers/su2.json")]
-        [InlineData("solvers/gmsh.json")]
+        [InlineData("solvers/openfoam.json")]
         public void Every_Configuration_File_Lives_In_The_Project_Folder(string relativeName)
         {
             string file = Path.Combine(
-                MantaProjectFiles.Directory,
+                TwoTierRingDirectory,
                 relativeName.Replace('/', Path.DirectorySeparatorChar));
 
-            Assert.True(File.Exists(file), $"src/projects/MantaAuv/{relativeName} is missing.");
+            Assert.True(File.Exists(file), $"src/projects/TwoTierRing/{relativeName} is missing.");
         }
 
         /// <summary>
@@ -33,15 +42,16 @@ namespace FluidForge.Tests
         /// restructuring: one folder, C# and JSON side by side.
         /// </summary>
         [Theory]
-        [InlineData("MantaProject.cs")]
-        [InlineData("MantaGeometryGenerator.cs")]
-        [InlineData("MantaFitnessCalculator.cs")]
-        [InlineData("MantaProjectConfig.cs")]
+        [InlineData("TwoTierRingProject.cs")]
+        [InlineData("TwoTierRingGeometryGenerator.cs")]
+        [InlineData("TwoTierRingFitnessCalculator.cs")]
+        [InlineData("TwoTierRingProblem.cs")]
+        [InlineData("TwoTierRingGeometryConstraints.cs")]
         public void The_Project_Code_Lives_Beside_Its_Numbers(string fileName)
         {
             Assert.True(
-                File.Exists(Path.Combine(MantaProjectFiles.Directory, fileName)),
-                $"src/projects/MantaAuv/{fileName} is missing.");
+                File.Exists(Path.Combine(TwoTierRingDirectory, fileName)),
+                $"src/projects/TwoTierRing/{fileName} is missing.");
         }
 
         /// <summary>
@@ -52,7 +62,7 @@ namespace FluidForge.Tests
         public void The_Manifest_Does_Not_Carry_The_Project_Name()
         {
             string manifest = File.ReadAllText(
-                Path.Combine(MantaProjectFiles.Directory, ProjectPaths.ManifestFileName));
+                Path.Combine(TwoTierRingDirectory, ProjectPaths.ManifestFileName));
 
             // The name may appear in comments — just not as a key.
             string withoutComments = string.Join('\n', manifest
@@ -68,8 +78,8 @@ namespace FluidForge.Tests
         /// user would inherit it without noticing.
         ///
         /// <para>
-        /// A single project may override this: MantaAuv specifies absolute paths in its
-        /// simulation.json because the university server does not expose the tools on PATH.
+        /// A single project may override this: a project can specify absolute paths in its
+        /// simulation.json when a cluster does not expose the tools on PATH.
         /// That is the exact division of responsibilities across layers — the exception lives
         /// with the project, not in the framework.
         /// </para>

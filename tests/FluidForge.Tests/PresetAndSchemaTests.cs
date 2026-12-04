@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 using FluidForge.Cli;
 using FluidForge.Composition;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using FluidForge.Solvers.OpenFoam;
 using Xunit;
 
@@ -171,8 +171,8 @@ namespace FluidForge.Tests
         {
             foreach (string project in new[] { "BenchmarkPipeFriction", "BenchmarkSuboffSu2", "Naca2D" })
             {
-                string sourceDir = ProjectPaths.ResolveProjectDirectory(project)!;
-                IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve(project);
+                string sourceDir = ArchiveProjectPaths.ResolveBenchmarkDirectory(project);
+                IProjectDefinition definition = ArchiveProjectPaths.ResolveArchivedDefinition(project);
                 string newName = SimulationPresets.Resolve(
                     JsonConfigLoader.PeekProjectStringKey("Preset", "simulation.json", sourceDir))!.Name;
                 string oldName = SimulationPresets.Resolve(newName)!.LegacyName;
@@ -520,11 +520,11 @@ namespace FluidForge.Tests
         [Fact]
         public void PrintConfig_Preserves_KeyValue_Contract_And_Includes_Provenance_And_Solver_Options()
         {
-            string? nacaDir = ProjectPaths.ResolveProjectDirectory("Naca2D");
-            Assert.NotNull(nacaDir);
+            string nacaDir = ArchiveProjectPaths.ResolveBenchmarkDirectory("Naca2D");
+            Assert.True(Directory.Exists(nacaDir));
 
-            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("Naca2D");
-            ProjectContext context = OptimizeCommand.LoadConfiguration(definition, null);
+            IProjectDefinition definition = ArchiveProjectPaths.ResolveArchivedDefinition("Naca2D");
+            ProjectContext context = OptimizeCommand.LoadConfiguration(definition, ArchiveProjectPaths.ResolveBenchmarksRoot());
             definition.CreateStages(context);
 
             var originalOut = Console.Out;
@@ -639,26 +639,39 @@ namespace FluidForge.Tests
             Assert.True(opts.AutoRestartOnDrift);
         }
 
-        [Fact]
-        public void Internal3D_VerificationFine_Uses_Chunked_10k_Budget_And_Relative_Tail_Window_While_External3D_Is_Unchanged()
+        [Theory]
+        [InlineData("External3D:Turbulent:FastConcept", 2000, 200, 500, 0.30f)]
+        [InlineData("External3D:Turbulent:StandardRans", 4000, 200, 1000, 0.30f)]
+        [InlineData("External3D:Turbulent:VerificationFine", 10000, 500, 1000, 0.30f)]
+        [InlineData("Internal3D:Turbulent:FastConcept", 2000, 200, 500, 0.30f)]
+        [InlineData("Internal3D:Turbulent:StandardRans", 4000, 200, 1000, 0.30f)]
+        [InlineData("Internal3D:Turbulent:VerificationFine", 10000, 500, 1000, 0.30f)]
+        public void All_OpenFoam_3D_Presets_Use_Blockwise_Convergence_And_30Percent_Trailing_Window(
+            string presetName,
+            int expectedEndTime,
+            int expectedWriteInterval,
+            int expectedCheckInterval,
+            float expectedTrailingFraction)
         {
-            PresetDefinition internalFine = SimulationPresets.Resolve("Internal3D:Turbulent:VerificationFine")!;
-            OpenFoamOptions internalOpts = JsonConfigLoader.LoadWithPresetCore(
-                new OpenFoamOptions(), internalFine.Name, internalFine.GetSolverOverrides("solvers/openfoam.json"), printOrigins: false).Value;
+            PresetDefinition preset = SimulationPresets.Resolve(presetName)!;
+            OpenFoamOptions opts = JsonConfigLoader.LoadWithPresetCore(
+                new OpenFoamOptions(), preset.Name, preset.GetSolverOverrides("solvers/openfoam.json"), printOrigins: false).Value;
 
-            Assert.Equal(10000, internalOpts.EndTime);
-            Assert.Equal(500, internalOpts.WriteInterval);
-            Assert.Equal(0.20f, internalOpts.TrailingWindowFraction, 4);
-            Assert.Equal(1000, internalOpts.ConvergenceCheckInterval);
+            Assert.Equal(expectedEndTime, opts.EndTime);
+            Assert.Equal(expectedWriteInterval, opts.WriteInterval);
+            Assert.Equal(expectedCheckInterval, opts.ConvergenceCheckInterval);
+            Assert.True(opts.ConvergenceCheckInterval > 0);
+            Assert.Equal(expectedTrailingFraction, opts.TrailingWindowFraction, 4);
+            Assert.True(opts.AutoRestartOnDrift);
+        }
 
-            PresetDefinition externalFine = SimulationPresets.Resolve("External3D:Turbulent:VerificationFine")!;
-            OpenFoamOptions externalOpts = JsonConfigLoader.LoadWithPresetCore(
-                new OpenFoamOptions(), externalFine.Name, externalFine.GetSolverOverrides("solvers/openfoam.json"), printOrigins: false).Value;
-
-            Assert.Equal(2000, externalOpts.EndTime);
-            Assert.Equal(250, externalOpts.WriteInterval);
-            Assert.Equal(0.0f, externalOpts.TrailingWindowFraction, 4);
-            Assert.Equal(0, externalOpts.ConvergenceCheckInterval);
+        [Fact]
+        public void Bare_OpenFoamOptions_Layer1_Defaults_Remain_BackwardCompatible()
+        {
+            var bare = new OpenFoamOptions();
+            Assert.Equal(0, bare.ConvergenceCheckInterval);
+            Assert.Equal(0.0f, bare.TrailingWindowFraction, 4);
+            Assert.Equal(100, bare.TrailingWindowIterations);
         }
 
         [Fact]

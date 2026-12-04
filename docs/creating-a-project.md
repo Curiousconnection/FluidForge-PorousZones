@@ -8,6 +8,8 @@
 
 Every component project lives in its own folder under `src/projects/<Name>/`. **The folder name is the project name** — `ProjectRegistry` discovers `IProjectDefinition` classes automatically via reflection with no manual registration.
 
+> **Core Integrity Rule (for Humans & AI Agents):** Project-specific modifications, workarounds, or hacks inside `src/FluidForge/` are **strictly forbidden**. All project-specific geometry, constraints, fitness formulas, and settings belong exclusively inside `src/projects/<Name>/`. If a genuinely problem-independent improvement or bugfix to `src/FluidForge/` core is needed, implement it on a dedicated feature branch with unit tests and merge it cleanly as a framework update — never silently patch core code to tune a single project.
+
 ---
 
 ## 1. Scaffold from a Template

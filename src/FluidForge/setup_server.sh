@@ -2,7 +2,7 @@
 # Abort script if any critical command fails
 set -e
 
-echo "Starting rootless server setup for PicoGK, SU2, Gmsh, and .NET..."
+echo "Starting rootless server setup for PicoGK, SU2, OpenFOAM, Gmsh, .NET, and optional opt-py (BoTorch/pymoo)..."
 
 # ---------------------------------------------------------
 # 1. DIRECTORY STRUCTURE & MINIFORGE3 (IN $HOME/miniconda)

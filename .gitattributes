@@ -1,4 +1,4 @@
-# Shell-Skripte laufen auf dem Linux-Server und MUESSEN LF-Zeilenenden haben.
-# Ohne diese Zeile macht core.autocrlf=true beim Checkout unter Windows CRLF daraus,
-# und bash bricht mit "$'\r': command not found" ab.
+# Shell scripts run on the Linux server and MUST use LF line endings.
+# Without this rule, core.autocrlf=true converts them to CRLF on Windows checkouts
+# and bash fails with "$'\r': command not found".
 *.sh text eol=lf

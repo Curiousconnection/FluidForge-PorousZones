@@ -4,7 +4,8 @@ using System.Linq;
 using Xunit;
 using FluidForge.Core;
 using FluidForge.Projects.MantaAuv;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Projects.TwoTierRing;
+using FluidForge.Solvers.Su2;
 
 namespace FluidForge.Tests
 {
@@ -33,18 +34,19 @@ namespace FluidForge.Tests
         // -------------------------------------------------------------------
 
         /// <summary>
-        /// Replacement for <c>case "MantaAuv":</c> — the project must be found without a single
-        /// line in Program.cs.
+        /// Live projects under <c>src/projects/</c> must be discovered in <c>FluidForge.dll</c>
+        /// without any switch table in Program.cs.
         /// </summary>
         [Fact]
-        public void MantaAuv_Is_Discovered_In_The_Assembly()
+        public void Live_Projects_Are_Discovered_In_The_Assembly()
         {
-            var registry = ProjectRegistry.Discover(typeof(MantaProject).Assembly);
+            var registry = ProjectRegistry.Discover(typeof(Program).Assembly);
 
-            IProjectDefinition definition = registry.Resolve("MantaAuv");
+            Assert.Equal(new[] { "TwoTierRing" }, registry.Names);
 
-            Assert.IsType<MantaProject>(definition);
-            Assert.Equal("MantaAuv", definition.Name);
+            IProjectDefinition definition = registry.Resolve("TwoTierRing");
+            Assert.IsType<TwoTierRingProject>(definition);
+            Assert.Equal("TwoTierRing", definition.Name);
         }
 
         [Fact]

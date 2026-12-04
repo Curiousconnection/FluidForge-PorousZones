@@ -203,6 +203,12 @@ namespace FluidForge.Core
 
         /// <summary>Number of trailing variants over which improvement is measured.</summary>
         public int WindowVariants { get; set; } = 20;
+
+        /// <summary>
+        /// Minimum number of valid, feasible variants required before the AutoStop measurement window begins.
+        /// <c>0</c> = automatic (<c>max(2 * activeParams, 4)</c> for Bayes/BoTorch, <c>0</c> otherwise).
+        /// </summary>
+        public int MinInitialVariants { get; set; } = 0;
     }
 
     /// <summary>
@@ -233,7 +239,7 @@ namespace FluidForge.Core
         public string Acquisition { get; set; } = "Auto";
 
         /// <summary>Maximum time in seconds to wait for a single worker Ask call.</summary>
-        public int TimeoutSeconds { get; set; } = 120;
+        public int TimeoutSeconds { get; set; } = 600;
 
         /// <summary>If true, transparently falls back to built-in C# <c>Bayes</c> when Python/<c>opt-py</c> is unavailable or fails.</summary>
         public bool FallbackToBuiltInBayes { get; set; } = true;

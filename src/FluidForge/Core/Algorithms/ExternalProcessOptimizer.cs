@@ -376,18 +376,23 @@ namespace FluidForge.Core
 
         public ModelRecord EvaluateAndSelectBest(List<ModelRecord> records, SimulationContext context)
         {
+            ModelRecord best;
             if (_usingFallback)
             {
-                return _fallback!.EvaluateAndSelectBest(records, context);
+                best = _fallback!.EvaluateAndSelectBest(records, context);
             }
-
-            foreach (ModelRecord record in records)
+            else
             {
-                _fitnessCalculator.CalculateFitness(record, context.Config);
+                foreach (ModelRecord record in records)
+                {
+                    _fitnessCalculator.CalculateFitness(record, context.Config);
+                }
+
+                best = WorkflowController.SelectBestRecord(records) ?? records.First();
             }
 
             // Combine History and any not-yet-appended records so Pareto export stays up-to-date
-            // both when called per variant and at the end of an iteration.
+            // both when called per variant and at the end of an iteration, including during fallback.
             var combined = new List<ModelRecord>(context.History.Count + records.Count);
             var seen = new HashSet<ModelRecord>(ReferenceEqualityComparer.Instance);
             foreach (ModelRecord r in context.History)
@@ -406,7 +411,7 @@ namespace FluidForge.Core
                 ParetoFrontCalculator.ExportParetoSummary(context.WorkingDirectory, paretoSource, copyStls: true);
             }
 
-            return WorkflowController.SelectBestRecord(records) ?? records.First();
+            return best;
         }
 
         public void PrepareNextIteration(SimulationContext context, List<ModelRecord> currentRecords, ModelRecord bestRecord)

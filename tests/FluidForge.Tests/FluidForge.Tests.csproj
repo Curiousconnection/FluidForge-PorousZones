@@ -24,17 +24,15 @@
   </ItemGroup>
 
   <!--
-    src/projects/_Template3D/ wird HIER compiliert, nicht im Programm (TODO-27).
+    Project templates (src/projects/_Template*/) are compiled HERE rather than in the main app.
 
-    Das Programm muss die Vorlage ausschliessen: sie bringt eine vollstaendige
-    IProjectDefinition mit dem Platzhalternamen "MyProject" mit, zu dem es keinen
-    Projektordner gibt. Die ProjectRegistry wuerde beim Start abbrechen.
+    The main app excludes templates because they contain placeholder IProjectDefinition classes
+    (e.g. "MyProject") with no matching active project folder, which would cause ProjectRegistry
+    to abort at startup.
 
-    Gar nicht compiliert waere sie aber totes Textmaterial. Aendert sich eine Schnittstelle
-    des Frameworks, soll die Vorlage MIT brechen, und zwar hier und sofort, nicht erst, wenn
-    Monate spaeter jemand ein neues Projekt daraus anlegt. Dass die Klassen dadurch in der
-    Test-Assembly landen, stoert nichts: ProjectRegistry.Discover() scannt die
-    Programm-Assembly, nicht diese.
+    Compiling them in the test assembly ensures that any framework interface change breaks the
+    templates immediately during dotnet test, without polluting ProjectRegistry.Discover()
+    (which scans the main application assembly only).
   -->
   <ItemGroup>
     <Compile Include="..\..\src\projects\_Template3D\**\*.cs"
@@ -51,6 +49,11 @@
              Exclude="..\..\src\projects\_TemplateInternal3D\**\bin\**;..\..\src\projects\_TemplateInternal3D\**\obj\**" />
     <Compile Include="..\..\src\projects\_TemplateVascular3D\**\*.cs"
              Exclude="..\..\src\projects\_TemplateVascular3D\**\bin\**;..\..\src\projects\_TemplateVascular3D\**\obj\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\docs\archive\**\*.cs"
+             Exclude="..\..\docs\archive\**\bin\**;..\..\docs\archive\**\obj\**" />
   </ItemGroup>
 
 </Project>

@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 using Xunit;
 
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using FluidForge.Solvers.OpenFoam;
 
 namespace FluidForge.Tests

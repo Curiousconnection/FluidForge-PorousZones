@@ -276,12 +276,14 @@ namespace FluidForge.Core
                     IReadOnlyList<ModelRecord> autoStopHistory = twoStageEnabled
                         ? _context.History.Where(r => !FidelityLevels.IsCoarse(r.FidelityLevel)).ToList()
                         : _context.History;
-                    AutoStopDecision decision = AutoStop.Evaluate(autoStopHistory, autoStop);
+                    int minInit = ResolveDefaultMinInitialValidVariants();
+                    AutoStopDecision decision = AutoStop.Evaluate(
+                        autoStopHistory, autoStop, objectives: null, minInitialValidVariants: minInit);
                     if (decision.Stop)
                     {
                         SimulationLog.PrintBanner(
                             $"AUTOMATIC STOP AFTER ITERATION {iter} OF {_context.Config.MaxIterations}",
-                            "Best fitness is no longer improving sufficiently (AutoStop).");
+                            "Optimization progress is no longer improving sufficiently (AutoStop).");
                         Console.WriteLine($"{OutputConventions.AutoStopTag} {decision.Message}");
                         break;
                     }
@@ -800,6 +802,23 @@ namespace FluidForge.Core
                 Console.WriteLine($"   Surface: Surface_Gen{champion.Iteration}_Var{champion.Variant}.vtu");
                 Console.WriteLine($"   Volume:  Volume_Gen{champion.Iteration}_Var{champion.Variant}.vtu\n");
             }
+        }
+
+        private int ResolveDefaultMinInitialValidVariants()
+        {
+            string optName = _optimizer.Name ?? string.Empty;
+            bool isBayesOrBoTorch = _optimizer is BayesOptimizationAlgorithm
+                || optName.Contains("Bayes", StringComparison.OrdinalIgnoreCase)
+                || optName.Contains("BoTorch", StringComparison.OrdinalIgnoreCase);
+
+            if (!isBayesOrBoTorch)
+                return 0;
+
+            int activeParamCount = _context.Project.ParameterBounds.Count(kv => kv.Value.Max > kv.Value.Min);
+            if (activeParamCount == 0)
+                activeParamCount = _context.Project.BaseParameters.Count;
+
+            return Math.Max(2 * activeParamCount, 4);
         }
     }
 }

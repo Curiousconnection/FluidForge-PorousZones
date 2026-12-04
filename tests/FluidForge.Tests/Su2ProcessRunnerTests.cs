@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using Xunit;
 
 namespace FluidForge.Tests

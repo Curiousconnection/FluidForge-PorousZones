@@ -12,7 +12,7 @@ using FluidForge.Projects.MantaAuv;
 using FluidForge.Projects.MyInternalProject;
 using FluidForge.Projects.MyProject;
 using FluidForge.Projects.MyProject2D;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 
 namespace FluidForge.Tests
 {
@@ -283,7 +283,7 @@ namespace FluidForge.Tests
         [Fact]
         public void The_Template_Definition_Is_Compiled_But_Not_Part_Of_The_Program()
         {
-            Assembly program = typeof(MantaProject).Assembly;
+            Assembly program = typeof(Program).Assembly;
 
             Assert.NotEqual(program, typeof(MyProjectProject).Assembly);
             Assert.Equal(GetType().Assembly, typeof(MyProjectProject).Assembly);
@@ -444,7 +444,7 @@ namespace FluidForge.Tests
         [Fact]
         public void The_2D_Template_Definition_Is_Compiled_But_Not_Part_Of_The_Program()
         {
-            Assembly program = typeof(MantaProject).Assembly;
+            Assembly program = typeof(Program).Assembly;
 
             Assert.NotEqual(program, typeof(MyProject2DProject).Assembly);
             Assert.Equal(GetType().Assembly, typeof(MyProject2DProject).Assembly);
@@ -519,7 +519,7 @@ namespace FluidForge.Tests
             Assert.Empty(tplInternal.DimensionalParameters);
             Assert.Equal(10.0f, tplInternal.OptimizationTargets["InletRadiusMm"]);
 
-            Assembly program = typeof(MantaProject).Assembly;
+            Assembly program = typeof(Program).Assembly;
             Assert.NotEqual(program, typeof(MyInternalProjectProject).Assembly);
             Assert.DoesNotContain(new MyInternalProjectProject().Name, ProjectRegistry.Discover(program).Names, StringComparer.OrdinalIgnoreCase);
 

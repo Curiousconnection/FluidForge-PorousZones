@@ -90,7 +90,7 @@ namespace FluidForge.Tests
             {
                 BuildRingDomain(KV.CrossSectionProfile.Circular),
                 new("Box1to6", BoxAxes, p => (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), ToOptions(p))),
-                new("Plate1to16", GenericAxes, p => (CreatePlateSpreader1to16Spec(), ToOptions(p)))
+                new("Plate1to16", GenericAxes, p => (CreatePlate1to16Spec(), ToOptions(p)))
             };
             if (Environment.GetEnvironmentVariable("VASCULAR_GALLERY_TEARDROP") == "1")
                 domains.Add(BuildRingDomain(KV.CrossSectionProfile.SmoothTeardrop45));
@@ -192,7 +192,7 @@ namespace FluidForge.Tests
         /// Height 32 mm: the largest DNA trunk (r = 7.2 mm + 3.2 mm wall = 20.7 mm outer diameter) keeps vertical room to
         /// branch; the first 24 mm draft tested extreme packing instead of branching.
         /// </summary>
-        public static KV.VascularProblemSpec CreatePlateSpreader1to16Spec(
+        public static KV.VascularProblemSpec CreatePlate1to16Spec(
             KV.CrossSectionProfile profile = KV.CrossSectionProfile.Circular)
         {
             var inlets = new[] { new KV.VascularPort("inlet", new Vector3(0f, 0f, 16f), Vector3.UnitX, 6.0f, FlowWeight: 16.0f, StraightLeadInMm: 4.0f) };
@@ -216,7 +216,7 @@ namespace FluidForge.Tests
                 new("Pillar_C", new KV.CylinderObstacleSdf(new Vector3(110f, 0f, 0f), new Vector3(110f, 0f, 32f), 5.0f), 2.0f)
             };
             return new KV.VascularProblemSpec(
-                Name: "PlateSpreader1to16",
+                Name: "Plate1to16",
                 Inlets: inlets,
                 Outlets: outlets,
                 KeepIn: new KV.AxisAlignedBoxKeepIn(new Vector3(0f, -60f, 0f), new Vector3(140f, 60f, 32f)),

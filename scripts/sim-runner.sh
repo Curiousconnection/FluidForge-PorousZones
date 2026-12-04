@@ -1040,17 +1040,17 @@ colorize_log() {
         line = $0
         color = ""
 
-        if (line ~ /(\[ERROR\]|\[CRITICAL ERROR\]|\[REJECTED\]|\[FEHLER\]|\[KRITISCHER FEHLER\]|\[ABGELEHNT\]|✖)/) {
+        if (line ~ /(\[ERROR\]|\[CRITICAL ERROR\]|\[REJECTED\]|✖)/) {
             color = RED
-        } else if (line ~ /(\[WARNING\]|\[WARNUNG\])/) {
+        } else if (line ~ /(\[WARNING\])/) {
             color = YELLOW
-        } else if (line ~ /(★|🏆|OVERALL CHAMPION|\[RESULT\]|Champion is|\[OK\] Stable|ABSOLUTER CHAMPION|\[ERGEBNIS\]|Champion ist|\[OK\] Stabil)/) {
+        } else if (line ~ /(★|🏆|OVERALL CHAMPION|\[RESULT\]|Champion is|\[OK\] Stable)/) {
             color = GREEN
-        } else if (line ~ /(╔|║|╚|===|ITERATION|FINAL WINNER VERIFICATION|VERIFICATION RESULT|OPTIMIZATION SUCCEEDED|FINALE GEWINNER-VERIFIKATION|VERIFIKATIONSERGEBNIS|OPTIMIERUNG ERFOLGREICH)/) {
+        } else if (line ~ /(╔|║|╚|===|ITERATION|FINAL WINNER VERIFICATION|VERIFICATION RESULT|OPTIMIZATION SUCCEEDED)/) {
             color = CYAN
-        } else if (line ~ /(┌─ \[Iteration|--- \[Iteration|--- Variant|--- Variante)/) {
+        } else if (line ~ /(┌─ \[Iteration|--- \[Iteration|--- Variant)/) {
             color = BLUE
-        } else if (line ~ /(▸ Genes:|-> Genes:|▸ Gene:|-> Gene:)/) {
+        } else if (line ~ /(▸ Genes:|-> Genes:)/) {
             color = LIGHT_CYAN
         } else if (line ~ /(· Diagnostics:|· Geometry:|Freestream|Flow analysis running|\[CONFIG\]|y\+|Boundary layer|Surface mesh generated)/) {
             color = GRAY

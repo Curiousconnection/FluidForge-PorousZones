@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Xunit;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 
 namespace FluidForge.Tests
 {
@@ -330,7 +330,7 @@ namespace FluidForge.Tests
         [Fact]
         public void EvaluateCalibration_Naca2DUCurve_RejectsCoincidentalCoarseMatch()
         {
-            // Real Naca2D U-curve observed on BIC_12: Level 1 (2.00) coincidentally hits Level 6 (0.35),
+            // Real Naca2D U-curve observed in calibration runs: Level 1 (2.00) coincidentally hits Level 6 (0.35),
             // while intermediate levels 0.50..1.41 drop up to ~23% below reference.
             var stages = new List<CalibrationStageData>
             {
@@ -823,7 +823,7 @@ namespace FluidForge.Tests
             var simContext = new SimulationContext(sim, project, _workingDirectory);
             simContext.EnsureDirectories();
 
-            // Closely modeled on BIC_12 MantaAuv calibration with TargetYPlus=1.5 (P95 between 3.36 and 3.61)
+            // Closely modeled on MantaAuv calibration with TargetYPlus=1.5 (P95 between 3.36 and 3.61)
             Func<float, string, ModelRecord> runStage = (factor, _) =>
             {
                 var rec = new ModelRecord { Iteration = 1, Variant = 1, Fitness = 1.0f };

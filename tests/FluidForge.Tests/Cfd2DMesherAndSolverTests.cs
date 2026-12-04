@@ -9,7 +9,7 @@ using Xunit;
 using FluidForge.Composition;
 using FluidForge.Core;
 using FluidForge.Kernels.Planar2D;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 
 namespace FluidForge.Tests
 {

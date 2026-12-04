@@ -748,6 +748,73 @@ namespace FluidForge.Tests
             Assert.Contains(plan.Warnings, w => w.Contains("777") && w.Contains("5"));
             Assert.Contains(plan.Warnings, w => w.Contains("Source code version"));
         }
+
+        [Fact]
+        public void Increasing_Only_MaxIterations_On_Resume_Is_Allowed_And_Updates_Journal_Header()
+        {
+            string directory = Sub("maxiter_up");
+            var initialSections = Sections("sha256:sim_iter10");
+            const string sharedBaseHash = "sha256:sim_without_maxiter";
+
+            var header = RunResume.CreateHeader(
+                "Test", seed: 42, initialSections, new RunInfoSource(),
+                maxIterations: 10, simulationHashWithoutMaxIterations: sharedBaseHash);
+            RunJournal journal = RunJournal.StartNew(directory, header);
+            journal.Append(1, 1, 1f, "", new Dictionary<string, float> { ["L"] = 1f }, new ModelRecord());
+
+            var extendedSections = Sections("sha256:sim_iter20");
+            ResumePlan plan = RunResume.Prepare(
+                directory, "Test", extendedSections, configuredSeed: 0, new RunInfoSource(),
+                currentMaxIterations: 20, currentSimulationHashWithoutMaxIterations: sharedBaseHash);
+
+            Assert.False(plan.AlreadyCompleted);
+            Assert.NotNull(plan.Journal);
+            Assert.Contains(plan.Warnings, w => w.Contains("MaxIterations extended from 10 to 20"));
+
+            // Subsequent resume with MaxIterations = 20 succeeds without mismatch.
+            ResumePlan second = RunResume.Prepare(
+                directory, "Test", extendedSections, configuredSeed: 0, new RunInfoSource(),
+                currentMaxIterations: 20, currentSimulationHashWithoutMaxIterations: sharedBaseHash);
+            Assert.False(second.AlreadyCompleted);
+            Assert.DoesNotContain(second.Warnings, w => w.Contains("MaxIterations extended"));
+        }
+
+        [Fact]
+        public void Decreasing_MaxIterations_On_Resume_Is_Rejected()
+        {
+            string directory = Sub("maxiter_down");
+            const string sharedBaseHash = "sha256:sim_without_maxiter";
+
+            var header = RunResume.CreateHeader(
+                "Test", seed: 42, Sections("sha256:sim_iter10"), new RunInfoSource(),
+                maxIterations: 10, simulationHashWithoutMaxIterations: sharedBaseHash);
+            RunJournal.StartNew(directory, header);
+
+            var error = Assert.Throws<InvalidOperationException>(() => RunResume.Prepare(
+                directory, "Test", Sections("sha256:sim_iter5"), configuredSeed: 0, new RunInfoSource(),
+                currentMaxIterations: 5, currentSimulationHashWithoutMaxIterations: sharedBaseHash));
+
+            Assert.StartsWith(OutputConventions.ResumeTag, error.Message);
+            Assert.Contains("simulation.json", error.Message);
+        }
+
+        [Fact]
+        public void Increasing_MaxIterations_Along_With_Another_Setting_Is_Rejected()
+        {
+            string directory = Sub("maxiter_plus_other");
+
+            var header = RunResume.CreateHeader(
+                "Test", seed: 42, Sections("sha256:sim_iter10"), new RunInfoSource(),
+                maxIterations: 10, simulationHashWithoutMaxIterations: "sha256:base_v1");
+            RunJournal.StartNew(directory, header);
+
+            var error = Assert.Throws<InvalidOperationException>(() => RunResume.Prepare(
+                directory, "Test", Sections("sha256:sim_iter20_other"), configuredSeed: 0, new RunInfoSource(),
+                currentMaxIterations: 20, currentSimulationHashWithoutMaxIterations: "sha256:base_v2"));
+
+            Assert.StartsWith(OutputConventions.ResumeTag, error.Message);
+            Assert.Contains("simulation.json", error.Message);
+        }
     }
 
     public class ResumeScriptContractTests

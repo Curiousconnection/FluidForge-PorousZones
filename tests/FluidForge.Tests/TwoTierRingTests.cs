@@ -27,11 +27,14 @@ namespace FluidForge.Tests
             return r;
         }
 
-        private static JsonObject ReadJson(string relative)
+        private static JsonObject ReadJson(string project, string relativeFile)
         {
             string dir = AppContext.BaseDirectory;
             while (!File.Exists(Path.Combine(dir, "FluidForge.sln"))) dir = Directory.GetParent(dir)!.FullName;
-            return (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "src", "projects", relative)),
+            string projectDir = Path.Combine(dir, "src", "projects", project);
+            if (!Directory.Exists(projectDir))
+                projectDir = ArchiveProjectPaths.ResolveArchivedProjectDirectory(project);
+            return (JsonObject)JsonNode.Parse(File.ReadAllText(Path.Combine(projectDir, relativeFile)),
                 documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!;
         }
 
@@ -56,7 +59,7 @@ namespace FluidForge.Tests
         [InlineData("TwoTierRingReference")]
         public void Fluid_Of_The_1D_Calculation_Matches_The_Cfd_Settings(string project)
         {
-            JsonObject o = ReadJson(Path.Combine(project, "solvers", "openfoam.json"));
+            JsonObject o = ReadJson(project, Path.Combine("solvers", "openfoam.json"));
             Assert.Equal(TwoTierRingProblem.Fluid.DensityKgM3, o["Density"]!.GetValue<float>(), 3);
             Assert.Equal(TwoTierRingProblem.Fluid.DynamicViscosityPaS, o["DynamicViscosity"]!.GetValue<float>(), 7);
             Assert.Equal(TwoTierRingProblem.Fluid.TotalVolumeFlowM3s, o["InletVolumetricFlowRate"]!.GetValue<float>(), 7);
@@ -67,7 +70,7 @@ namespace FluidForge.Tests
         [Fact]
         public void Base_Is_Feasible_And_The_Parameter_Space_Is_Almost_Completely_Feasible()
         {
-            JsonObject p = ReadJson(Path.Combine("TwoTierRing", "project.json"));
+            JsonObject p = ReadJson("TwoTierRing", "project.json");
             var baseP = p["BaseParameters"]!.AsObject().ToDictionary(k => k.Key, k => k.Value!.GetValue<float>());
             var bounds = p["ParameterBounds"]!.AsObject().ToDictionary(k => k.Key, k => (Min: k.Value!["Min"]!.GetValue<float>(), Max: k.Value!["Max"]!.GetValue<float>()));
             VascularProblemSpec spec = TwoTierRingProblem.BuildSpec(null);
@@ -127,7 +130,7 @@ namespace FluidForge.Tests
         [Fact]
         public void All_Outlet_Bores_Have_Exactly_The_Port_Radius_And_Throttles_Sit_Upstream()
         {
-            JsonObject p = ReadJson(Path.Combine("TwoTierRing", "project.json"));
+            JsonObject p = ReadJson("TwoTierRing", "project.json");
             var baseP = p["BaseParameters"]!.AsObject().ToDictionary(k => k.Key, k => k.Value!.GetValue<float>());
             VascularProblemSpec spec = TwoTierRingProblem.BuildSpec(null);
             VascularNetwork net = VascularEngine.Build(spec, TwoTierRingProblem.ToOptions(baseP), null, TwoTierRingProblem.Fluid);

@@ -142,11 +142,19 @@ namespace FluidForge.Cli
             ProjectContext context, string[] args, string workingDirectory, bool resume, out int seed, out RunJournal? journal)
         {
             SortedDictionary<string, string> configurationSections = ConfigFingerprint.Sections(context);
+            string simHashNoMaxIter = ConfigFingerprint.SimulationHashWithoutMaxIterations(context);
             RunInfoSource source = RunInfoWriter.ReadSourceState(RepositoryRootOf(context));
 
             if (resume)
             {
-                ResumePlan plan = RunResume.Prepare(workingDirectory, context.Name, configurationSections, context.Simulation.RandomSeed, source);
+                ResumePlan plan = RunResume.Prepare(
+                    workingDirectory,
+                    context.Name,
+                    configurationSections,
+                    context.Simulation.RandomSeed,
+                    source,
+                    context.Simulation.MaxIterations,
+                    simHashNoMaxIter);
                 if (plan.AlreadyCompleted || plan.Journal == null) { seed = 0; journal = null; return false; }
 
                 seed = plan.Seed;
@@ -159,7 +167,16 @@ namespace FluidForge.Cli
             seed = RunSeed.Resolve(context.Simulation.RandomSeed);
             Console.WriteLine(RunSeed.Describe(seed, context.Simulation.RandomSeed));
 
-            journal = RunJournal.StartNew(workingDirectory, RunResume.CreateHeader(context.Name, seed, configurationSections, source), out string? archived);
+            journal = RunJournal.StartNew(
+                workingDirectory,
+                RunResume.CreateHeader(
+                    context.Name,
+                    seed,
+                    configurationSections,
+                    source,
+                    context.Simulation.MaxIterations,
+                    simHashNoMaxIter),
+                out string? archived);
             if (archived != null) Console.WriteLine($"{OutputConventions.SystemTag} Previous journal archived: {JsonConfigLoader.Label(archived)}");
 
             int copied = RunInfoWriter.CopyProjectSources(context.ProjectDirectory, workingDirectory);

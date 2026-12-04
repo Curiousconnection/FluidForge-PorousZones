@@ -5,7 +5,7 @@ using FluidForge.Core;
 namespace FluidForge.Tests
 {
     /// <summary>
-    /// Access to the bundled JSON files of <c>src/projects/MantaAuv/</c> (TODO-24).
+    /// Access to the archived JSON files of <c>docs/archive/MantaAuv/</c>.
     ///
     /// <para>
     /// <b>Why this helper exists:</b> <c>JsonConfigLoader</c> silently skips a missing
@@ -19,20 +19,19 @@ namespace FluidForge.Tests
         public const string ProjectName = "MantaAuv";
 
         /// <summary>
-        /// The folder <c>src/projects/MantaAuv/</c>. Searched upwards from the
-        /// working directory because tests run from <c>bin/Debug/net9.0</c>.
+        /// The archived folder <c>docs/archive/MantaAuv/</c>.
         /// </summary>
         public static string Directory
         {
             get
             {
-                string? directory = ProjectPaths.ResolveProjectDirectory(ProjectName);
+                string directory = ArchiveProjectPaths.ResolveLegacyDirectory(ProjectName);
 
-                Assert.True(directory != null,
-                    $"The folder src/projects/{ProjectName}/ was not found — "
+                Assert.True(System.IO.Directory.Exists(directory),
+                    $"The folder docs/archive/{ProjectName}/ was not found — "
                     + "without it, the following tests verify nothing.");
 
-                return directory!;
+                return directory;
             }
         }
 
@@ -47,7 +46,7 @@ namespace FluidForge.Tests
             string file = Path.Combine(directory, relativeName.Replace('/', Path.DirectorySeparatorChar));
 
             Assert.True(File.Exists(file),
-                $"src/projects/{ProjectName}/{relativeName} is missing — without this file, "
+                $"docs/archive/{ProjectName}/{relativeName} is missing — without this file, "
                 + "this test compares code defaults against themselves.");
 
             return JsonConfigLoader.LoadForProject(defaults, relativeName, directory).Value;

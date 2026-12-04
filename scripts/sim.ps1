@@ -68,8 +68,8 @@ param(
     [ValidateSet('deploy', 'run', 'resume', 'status', 'log', 'stop', 'fetch', 'doctor', 'build', 'projects', 'delete', 'calibrate', 'recheck')]
     [string]$Command = 'status',
 
-    # Host alias from ~/.ssh/config
-    [string]$Server = 'BIC_12',
+    # Host alias from ~/.ssh/config (or set FLUIDFORGE_SERVER environment variable)
+    [string]$Server = $(if ($env:FLUIDFORGE_SERVER) { $env:FLUIDFORGE_SERVER } else { 'my-server' }),
 
     # Target directory on the server, relative to the home directory.
     [string]$RemoteDir = 'Documents/FluidForge',
@@ -80,7 +80,7 @@ param(
     # The default stays here rather than on the server side: on the server it would
     # be invisible, whereas here it is explicit and reported whenever a project-scoped
     # command uses it. List available projects with: .\scripts\sim.ps1 projects
-    [string]$Project = 'MantaAuv',
+    [string]$Project = 'TwoTierRing',
 
     # Keep a running simulation alive even when code has changed
     [switch]$NoRestart,

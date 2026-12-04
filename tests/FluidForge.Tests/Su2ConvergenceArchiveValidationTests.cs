@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -24,10 +24,14 @@ namespace FluidForge.Tests
         [Fact]
         public void Preset_Cauchy_Tolerances_Reduce_Iterations_With_Low_Cd_Error_On_MantaAuv_Archive()
         {
-            string? repoRoot = ProjectPaths.ResolveRepositoryRoot();
-            string? archiveDir = repoRoot != null
-                ? Path.Combine(repoRoot, "Serverergebnisse", "BIC_12_MantaAuv_20261121_Archiv", "MantaAuv", "Analyseergebnisse", "Verlaeufe")
-                : null;
+            string? archiveDir = Environment.GetEnvironmentVariable("FLUIDFORGE_SU2_ARCHIVE_DIR");
+            if (string.IsNullOrWhiteSpace(archiveDir))
+            {
+                string? repoRoot = ProjectPaths.ResolveRepositoryRoot();
+                archiveDir = repoRoot != null
+                    ? Path.Combine(repoRoot, "Serverergebnisse", "MantaAuv_Archive", "Verlaeufe")
+                    : null;
+            }
 
             List<(string Name, string[] Lines)> histories = LoadArchived5kHistories(archiveDir);
             bool usingRealArchive = archiveDir != null && Directory.Exists(archiveDir) && histories.Count > 0;

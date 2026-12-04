@@ -1,7 +1,7 @@
 # Guide: Built-in 2D Geometry Kernel (`Planar2D`)
 
 > **Related Documentation:**
-> - **Creating a new 2D/3D project:** [`src/projects/README.md`](../../../projects/README.md) (Template: [`src/projects/_Template2D/`](../../../projects/_Template2D/README.md), Example: [`src/projects/Naca2D/`](../../../projects/Naca2D/))
+> - **Creating a new 2D/3D project:** [`src/projects/README.md`](../../../projects/README.md) (Template: [`src/projects/_Template2D/`](../../../projects/_Template2D/README.md))
 > - **3D Geometry with PicoGK:** [`src/FluidForge/Kernels/PicoGk/README.md`](../PicoGk/README.md)
 > - **All 2D Meshing & Solver Settings:** [`docs/config-reference.md`](../../../../docs/config-reference.md) | [`docs/physics-presets.md`](../../../../docs/physics-presets.md)
 
@@ -17,7 +17,7 @@ It is intentionally designed to feel **just like PicoGK in 3D** (`Lattice2D` ins
 | --- | --- | --- | --- |
 | [`Shape2D`](Shape2D.cs) | `FluidForge.Kernels.Planar2D` | `Voxels` + `Mesh` | Represents a 2D shape (arbitrary closed outer contours and inner holes). Provides primitives, splines, boolean operations, offset fillets, corner detection, and JSON/SVG export. |
 | [`Lattice2D`](Lattice2D.cs) | `FluidForge.Kernels.Planar2D` | `Lattice` | Two-dimensional beam/skeleton lattice made of circular nodes (`AddCircle`) and tangent tapered/capsule beams (`AddBeam`). |
-| [`BBox2`](BBox2.cs) | `FluidForge.Core` | `BBox3` | Axis-aligned 2D bounding box (`Min`, `Max`, `Size`, `Center`, `Include`, `Contains`). |
+| [`BBox2`](../../Core/Models/BBox2.cs) | `FluidForge.Core` | `BBox3` | Axis-aligned 2D bounding box (`Min`, `Max`, `Size`, `Center`, `Include`, `Contains`). |
 | [`MeshMetrics2D`](../../Core/Utilities/MeshMetrics2D.cs) / [`ContourMeasurement2D`](../../Core/Utilities/MeshMetrics2D.cs) | `FluidForge.Core` | `PicoGkMeshMetrics` / `MeshMeasurement` | Computes net area (shoelace formula, holes subtracted automatically), total perimeter, chord length (`Chord` in X), thickness (`Thickness` in Y), and point count. |
 | [`DirectGeometryKernel`](../../Core/Interfaces/IGeometryKernel.cs) | `FluidForge.Core` | `PicoGkKernel` | Executes the 2D generator directly without a native C++ library or display server (`xvfb-run`). |
 

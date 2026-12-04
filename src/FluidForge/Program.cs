@@ -2,7 +2,7 @@ using System;
 using FluidForge.Cli;
 using FluidForge.Composition;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 
 namespace FluidForge
 {

@@ -215,9 +215,9 @@ namespace FluidForge.Tests
                 context.ExportToCsv();
 
                 string data = File.ReadLines(Path.Combine(context.WorkingDirectory, OutputConventions.ResultsCsvFileName)).Skip(1).First();
-                Assert.Contains("3.500", data);
+                Assert.Contains(";3.5;", data);
                 Assert.Contains("12.50000", data);
-                Assert.DoesNotContain("3,500", data);
+                Assert.DoesNotContain("3,5", data);
             }
             finally
             {

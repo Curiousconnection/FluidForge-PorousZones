@@ -15,6 +15,10 @@
           "type": "number",
           "default": 0.01
         },
+        "MinInitialVariants": {
+          "type": "integer",
+          "default": 0
+        },
         "Mode": {
           "type": "string",
           "default": "Off"
@@ -141,7 +145,7 @@
         },
         "TimeoutSeconds": {
           "type": "integer",
-          "default": 120
+          "default": 600
         },
         "WorkerScript": {
           "type": "string",

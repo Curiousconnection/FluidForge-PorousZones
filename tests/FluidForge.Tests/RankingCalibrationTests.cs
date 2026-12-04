@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using FluidForge.Cli;
 using FluidForge.Core;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using FluidForge.Solvers.OpenFoam;
 using Xunit;
 
@@ -396,7 +396,7 @@ namespace FluidForge.Tests
         [Fact]
         public void Preset_Override_Loads_The_Fine_Numerics_And_Keeps_Project_Overrides()
         {
-            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("PlateSpreader1to16");
+            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("TwoTierRing");
             ProjectContext production = OptimizeCommand.LoadConfiguration(definition, null);
             ProjectContext fine = OptimizeCommand.LoadConfiguration(definition, null, "Internal3D:Turbulent:VerificationFine");
 
@@ -411,7 +411,7 @@ namespace FluidForge.Tests
         [Fact]
         public void Fine_Reference_Is_Created_From_A_Loaded_Project()
         {
-            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("PipeBend90");
+            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("TwoTierRing");
             ProjectContext production = OptimizeCommand.LoadConfiguration(definition, null);
             IFitnessCalculator fitness = definition.CreateFitness(production);
 

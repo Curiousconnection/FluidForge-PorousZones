@@ -1,4 +1,0 @@
-{
-  // All mesh settings come from External2D:Turbulent:VerificationFine.
-  "$schema": "../../../../schemas/gmsh2d.schema.json"
-}

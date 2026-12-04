@@ -11,19 +11,18 @@
 
 A **project** is a component to be optimized: its geometry generator, its fitness function, and its configuration values. Each project is a single folder here.
 
+> **Core Integrity Rule (for Humans & AI Agents):** Project-specific modifications, workarounds, or hacks inside `src/FluidForge/` are **strictly forbidden**. All project-specific geometry, constraints, fitness formulas, and settings belong exclusively inside `src/projects/<Name>/`. If a genuinely problem-independent improvement or bugfix to `src/FluidForge/` core is needed, implement it on a dedicated feature branch with unit tests and merge it cleanly as a framework update — never silently patch core code to tune a single project.
+
 ```text
 src/projects/
 ├── _Template3D/          3D external-flow template (PicoGK -> Gmsh 3D -> SU2; see _Template3D/README.md)
 ├── _Template2D/          2D external-flow template (Planar2D -> Gmsh 2D -> SU2; see _Template2D/README.md)
 ├── _TemplateInternal3D/  3D internal-flow template (PicoGK + ShapeKernel -> OpenFOAM; see _TemplateInternal3D/README.md)
 ├── _TemplateVascular3D/  vascular branched-channel template (Kernels.Vascular -> OpenFOAM; see docs/vascular-routing.md)
-├── MantaAuv/             Manta-ray shaped AUV hull (3D external, SU2)
-├── Naca2D/               2D CFD NACA airfoil with NASA TMR validation (2D external, SU2)
-├── PipeBend90/           Parametric 90-degree pipe bend (3D internal, ShapeKernel + OpenFOAM)
-├── PlateSpreader1to16/   1-to-16 spreader plate, created from _TemplateVascular3D (vascular, OpenFOAM)
-├── TwoTierRing/          1-to-20 distributor ring in two tiers (vascular show case, OpenFOAM)
-├── TwoTierRingReference/ ring main with constant branches, comparison part of TwoTierRing
+└── TwoTierRing/          1-to-20 distributor ring in two tiers (vascular showcase, OpenFOAM)
 ```
+
+For archived benchmarks and legacy example projects, see [`docs/archive/README.md`](../../docs/archive/README.md).
 
 **The folder name is the project name.** Not a field in a JSON file, not an entry in a list — the folder itself. If the folder is named `Propeller`, you run it with:
 
@@ -88,7 +87,7 @@ The parameter names form the contract with the geometry generator. There is no f
 
 > **Recommended for new projects (fixed reference size + relative parameters + `"UseRubberBandScaler": false` & `"UseStlSmoothing": false`):** Fix a physical reference dimension (e.g., component length, chord, or port diameter) and optimize dimensionless ratios instead of absolute lengths, with `"UseRubberBandScaler": false` and `"UseStlSmoothing": false` in `simulation.json`. That keeps $Re_L$ comparable, avoids unintended voxel scaling on `Internal3D` parts, and prevents subtle geometry distortion.
 >
-> **`DimensionalParameters` is only for opt-in `RubberBandScaler` (lengths only):** If you keep `UseRubberBandScaler = true`, list physical lengths (mm) only — a ratio, angle, or count would be distorted if scaled. `MantaAuv` intentionally omits `TailTaper` for this reason.
+> **`DimensionalParameters` is only for opt-in `RubberBandScaler` (lengths only):** If you keep `UseRubberBandScaler = true`, list physical lengths (mm) only — a ratio, angle, or count would be distorted if scaled. For example, `_Template3D` lists physical lengths while omitting dimensionless ratios or angles.
 
 > **Optimizing angle of attack:** If a parameter is named `"AngleOfAttackDeg"` (or `"AngleOfAttack"`), `Su2Solver` intercepts it automatically, sets the freestream angle of attack per variant directly in SU2, and writes it to `PassiveParameters["AngleOfAttackDeg"]`. The geometry generator does **not** need to rotate the airfoil! Never add it to `DimensionalParameters` (degrees, not a length).
 
@@ -113,7 +112,7 @@ The name you pass here is the exact name read by the fitness formula, referenced
 
 `PicoGkMeshMetrics.Measure(mesh)` computes volume, surface area, and bounding box in a single pass — PicoGK's own `CalculateProperties` does not compute **surface area**.
 
-Look at [`MantaAuv/MantaGeometryGenerator.cs`](MantaAuv/MantaGeometryGenerator.cs) for a real-world example: a `Lattice` combining fuselage and fin-ray wings, organically blended with two `Offset` steps.
+Look at [`_Template3D/MyProjectGeometryGenerator.cs`](_Template3D/MyProjectGeometryGenerator.cs) for a minimal 3D PicoGK example, or [`TwoTierRing/TwoTierRingGeometryGenerator.cs`](TwoTierRing/TwoTierRingGeometryGenerator.cs) for a full 3D vascular showcase.
 
 ### 4. Define the Fitness Function
 
@@ -123,7 +122,7 @@ Edit `PropellerFitnessCalculator.cs`. The template minimizes drag only:
 record.Fitness = 1.0f / safeDrag;
 ```
 
-**The framework always maximizes fitness.** Anything that should be minimized belongs in the denominator; anything that should be maximized belongs in the numerator. `MantaAuv` computes `(Volume * SensorDistance) / Drag^DragBalanceFactor`.
+**The framework always maximizes fitness.** Anything that should be minimized belongs in the denominator; anything that should be maximized belongs in the numerator. For multi-objective optimization (such as `TwoTierRing`), declare `Objectives` in `simulation.json` with `"Direction": "Minimize"` or `"Maximize"` per metric.
 
 Constants for the formula live in `OptimizationTargets` in `project.json`. List their names in `RequiredTargets` so a missing key fails during wiring rather than hours into a run. Do the same for solver/geometry metrics in `RequiredMetrics` — the controller verifies them after the first completed variant.
 

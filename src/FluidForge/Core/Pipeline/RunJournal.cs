@@ -28,6 +28,12 @@ namespace FluidForge.Core
         public string? DeployHash { get; set; }
         public string? Commit { get; set; }
         public string Start { get; set; } = "";
+
+        /// <summary>Configured <c>MaxIterations</c> when the run started (or last extended on resume).</summary>
+        public int? MaxIterations { get; set; }
+
+        /// <summary>SHA-256 hash of <c>simulation.json</c> excluding <c>RandomSeed</c> and <c>MaxIterations</c>.</summary>
+        public string? SimulationHashWithoutMaxIterations { get; set; }
     }
 
     /// <summary>A single journal entry as read from disk.</summary>
@@ -265,13 +271,16 @@ namespace FluidForge.Core
         /// Opens a parsed journal for replay. Rewrites the file cleanly (header plus valid entries)
         /// so a partial trailing line never remains ahead of newly appended entries.
         /// </summary>
-        public static RunJournal Resume(string workingDirectory, RunJournalContent content)
+        public static RunJournal Resume(string workingDirectory, RunJournalContent content, bool rewriteHeader = false)
         {
             string path = PathFor(workingDirectory);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
             var entries = new List<RunJournalEntry>(content.Entries);
-            Rewrite(path, content.HeaderLine.Length > 0 ? content.HeaderLine : Serialize(content.Header), entries);
+            string headerLine = !rewriteHeader && content.HeaderLine.Length > 0
+                ? content.HeaderLine
+                : Serialize(content.Header);
+            Rewrite(path, headerLine, entries);
 
             return new RunJournal(path, content.Header, entries, replay: true);
         }

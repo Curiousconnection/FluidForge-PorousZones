@@ -1,7 +1,6 @@
 # FluidForge — Automated CFD Shape Optimization
 
 ## Preface
-[Currently under heavy development]
 
 Inspired by various ideas across the internet and in publications — not least by LEAP 71 — I really wanted to explore what an optimization framework could look like that generates and optimizes complex shapes purely through code, completely independent of bulky CAD programs and cumbersome GUI menus.
 What mattered most to me was keeping the optimization pipeline free from proprietary third-party black boxes so it can scale to arbitrary complexity. There are no artificial limits on the number of parameters, the objective function, model complexity, runtime, or choice of algorithm. Looking ahead, the long-term vision is to hook up a neural network / LLM that writes the C# geometry code for PicoGK itself, while taking over the evaluation of $n$-dimensional optimization problems that are far too complex for deterministic brute-force methods.
@@ -11,18 +10,18 @@ Of course, a lot of this was built with the help of AI — I'm not a software de
 ### How it works
 
 You describe the shape you want to optimize in C# code and define the variables you want the optimizer to tune — for example length and height, or much more complex mathematical functions (in theory, you could just as well optimize a Mandelbrot set, for whatever reason you might want to do that). Next, you define passive parameters that aren't tuned directly but result from the generated shape, such as volume, surface area, or frontal area.
-Then you decide what objective function (`Objectives` / `Fitness`) the algorithm should optimize for — plus optional constraints. Here you really have to think carefully about what you actually want. A classic example would be `Fitness = Volume / Drag` (i.e., maximizing volume while keeping drag as low as possible). Because squeezing everything into a single function can be quite unwieldy, an upcoming feature will let you evaluate all relevant parameters independently and then look for the best compromise.
+Then you decide what objective function (`Objectives` / `Fitness`) the algorithm should optimize for — plus optional constraints. Here you really have to think carefully about what you actually want. A classic example would be `Fitness = Volume / Drag` (i.e., maximizing volume while keeping drag as low as possible), or a multi-objective Pareto optimization (e.g., minimizing pressure drop while minimizing outlet flow imbalance via `BoTorch` `qLogNEHVI` or `pymoo` `NSGA-II`) so you can inspect the full trade-off front and pick the best compromise.
 
 Now you send your component through the optimization loop, and at the end the algorithm outputs the parameter values that achieve the best score (fitness) among all feasible designs:
 
 `--> "Our component works best at 30 cm length and 5 cm height to achieve the optimal ratio of volume to drag."`
 And you immediately get the printable `.stl` model right along with it!
 
-The optimization algorithms and the physics solvers are modular and interchangeable, while the underlying principle stays the same. Right now, you can choose between **Bayesian Optimization** (`Bayes`, default) and an **Inverse-Distance-Weighting baseline** (`IdwBaseline`; the older evolutionary optimizer was retired after falling behind in benchmarks). `Bayes` learns a surrogate model from previous evaluations. You can calibrate your complexity level along the classic trade-off: **Speed vs. Accuracy**. Running at lower accuracy saves expensive CFD compute time while still evaluating every candidate with real physics and validating the best results at the end. I try to keep the core framework as problem-independent as possible; up to now, 2D and 3D fluid simulations in a virtual wind/water tunnel are implemented.
+The optimization algorithms and the physics solvers are modular and interchangeable, while the underlying principle stays the same. You can choose between native C# **Bayesian Optimization** (`Bayes`, default) and an **Inverse-Distance-Weighting baseline** (`IdwBaseline`), or hybrid Python optimizers (**`BoTorch`** `qLogEI` / `qLogNEHVI` and **`pymoo`** `NSGA-II`) for single- and multi-objective Pareto optimization. You can calibrate your complexity level along the classic trade-off: **Speed vs. Accuracy**. Running at lower accuracy saves expensive CFD compute time while still evaluating every candidate with real physics and validating the best results at the end. I try to keep the core framework as problem-independent as possible; it supports 2D and 3D external aerodynamics (`External2D`, `External3D`), 3D internal flow (`Internal3D`), and organic branched-channel **Vascular 3D routing** (showcased by the `TwoTierRing` 1-to-20 distributor ring).
 
-For all the technical details, check out the guides and `.md` files linked below. They cover everything you need to know about configuration and settings. (And hallelujah, there are a lot of them by now — I even lost track myself in a few places, which is why we now have physics presets like `External3D:Turbulent:StandardRans` so you can get started with just a handful of settings and only touch the deep knobs when you want to.)
+For all the technical details, check out the guides and `.md` files linked below. They cover everything you need to know about configuration and settings. (And hallelujah, there are a lot of them by now — I even lost track myself in a few places, which is why we now have physics presets like `External3D:Turbulent:StandardRans` and `Internal3D:Turbulent:StandardRans` so you can get started with just a handful of settings and only touch the deep knobs when you want to.)
 
-For my work so far, I have used **SU2**, **Gmsh**, and **OpenFOAM** (`Internal3D` / `PipeBend90`) for meshing and CFD simulation. The 3D geometry kernel is **PicoGK** (paired with **`LEAP71_ShapeKernel`** for implicit pipes and ducts), the 2D kernel is **`Planar2D`**, and optimization supports both native C# (`Bayes`, `IdwBaseline`) and hybrid Python backends (**`BoTorch`** / **`pymoo`**)!
+For my work so far, I have used **SU2**, **Gmsh**, and **OpenFOAM** (`Internal3D` / Vascular 3D / `TwoTierRing`) for meshing and CFD simulation. The 3D geometry kernel is **PicoGK** (paired with **`LEAP71_ShapeKernel`** for implicit pipes and ducts and `Kernels.Vascular` for organic branched networks), the 2D kernel is **`Planar2D`**, and optimization supports both native C# (`Bayes`, `IdwBaseline`) and hybrid Python backends (**`BoTorch`** / **`pymoo`**)!
 
 I'm happy about any ideas, feedback, and interest!
 
@@ -75,10 +74,10 @@ Instead of tuning dozens of solver and meshing knobs manually, `simulation.json`
 | Domain \ Accuracy | `FastConcept` | `StandardRans` | `VerificationFine` |
 |---|---|---|---|
 | `External2D` | 2D manual 1.5x mesh, $y^+ \approx 1.5$, 200c farfield | 2D auto-calibrated (5%), $y^+ \approx 1.0$, 500c farfield | 2D manual 0.5x mesh, $y^+ \approx 0.8$, 10k SU2 iters |
-| `External3D` | 3D manual 1.5x mesh, prism $y^+ \approx 2.0$, fast budget | 3D auto-calibrated (5%), prism $y^+ \approx 1.5$, Top-3 verify | 3D manual 0.8x mesh, prism $y^+ \approx 1.0$, DetailBox on (OpenFOAM: wall functions, $y^+ \approx 30$) |
-| `Internal3D` | OpenFOAM auto-sized ($D_h$, 10 cells/$D_h$), auto layers, $y^+ \approx 50$, 500 iters | OpenFOAM auto-calibrated (5%, 20 cells/$D_h$), auto layers, $y^+ \approx 50$ | OpenFOAM 32 cells/$D_h$, auto layers, $y^+ \approx 30$, 2nd-order turb., 2k iters |
+| `External3D` | 3D manual 1.5x mesh, prism $y^+ \approx 2.0$, fast budget (OpenFOAM: blockwise convergence, 30% trailing avg) | 3D auto-calibrated (5%), prism $y^+ \approx 1.5$, Top-3 verify (OpenFOAM: blockwise convergence, 30% trailing avg) | 3D manual 0.8x mesh, prism $y^+ \approx 1.0$, DetailBox on (OpenFOAM: wall functions, $y^+ \approx 30$, 30% trailing avg) |
+| `Internal3D` | OpenFOAM auto-sized ($D_h$, 10 cells/$D_h$), auto layers, $y^+ \approx 50$, blockwise convergence, 30% trailing avg | OpenFOAM auto-calibrated (5%, 20 cells/$D_h$), auto layers, $y^+ \approx 50$, blockwise convergence, 30% trailing avg | OpenFOAM 32 cells/$D_h$, auto layers, $y^+ \approx 30$, 2nd-order turb., blockwise convergence, 30% trailing avg |
 
-> **Literature agreement of `VerificationFine` (2026-11):** NACA 0012 $C_D$ +1.0 % (0°) / +2.1 % (10°), straight pipe friction +1.5 %, DARPA SUBOFF drag +1.3 % (OpenFOAM) / -1.5 % (SU2). Higher accuracy on smooth bodies is possible with wall-resolved OpenFOAM layers, see [Wall-resolved option](docs/physics-presets.md#23-wall-resolved-openfoam-layers-expert-option-not-a-preset).
+> **Literature agreement of `VerificationFine` (2026-11):** NACA 0012 $C_D$ +1.0 % (0°) / +2.1 % (10°), straight pipe friction +1.5 %, DARPA SUBOFF drag +1.3 % (OpenFOAM) / -1.5 % (SU2), and 5-outlet `BenchmarkManifold` flow-distribution validation. Higher accuracy on smooth bodies is possible with wall-resolved OpenFOAM layers, see [Wall-resolved option](docs/physics-presets.md#23-wall-resolved-openfoam-layers-expert-option-not-a-preset).
 
 Inspect presets and effective values anytime via CLI:
 ```powershell
@@ -93,13 +92,19 @@ dotnet run --project src\FluidForge -- --dump-preset External3D:Turbulent:Standa
 - **[Server Workflow (`docs/server-workflow.md`)](docs/server-workflow.md)** — Deploying, monitoring, fetching, resuming, calibrating, and rechecking with `scripts/sim.ps1`.
 - **[Server, Deployment & Setup Guide (`scripts/README.md`)](scripts/README.md)** — SSH key setup, one-time rootless `setup_server.sh`, deployment internals, and troubleshooting.
 - **[Configuration Reference (`docs/config-reference.md`)](docs/config-reference.md)** — Exhaustive key-by-key reference for `simulation.json`, `project.json`, `solvers/su2.json`, `solvers/gmsh.json`, and `solvers/openfoam.json`.
-- **[Project Folder Overview (`src/projects/README.md`)](src/projects/README.md)** — Existing projects (`MantaAuv`, `Naca2D`, `PipeBend90`) and templates (`_Template3D`, `_Template2D`, `_TemplateInternal3D`, `_TemplateVascular3D`).
+- **[Project Folder Overview (`src/projects/README.md`)](src/projects/README.md)** — Templates (`_Template3D`, `_Template2D`, `_TemplateInternal3D`, `_TemplateVascular3D`) and showcase project (`TwoTierRing`); see [`docs/archive/README.md`](docs/archive/README.md) for benchmarks, comparison parts, and archived legacy examples.
 - **[Vascular Routing (`docs/vascular-routing.md`)](docs/vascular-routing.md)** — New organic branched-channel part (manifold, cooling channels) in 5 steps, without touching the routing kernel.
 - **[3D Geometry Kernel: PicoGK (`src/FluidForge/Kernels/PicoGk/README.md`)](src/FluidForge/Kernels/PicoGk/README.md)** — Voxel modeling (`Lattice`, `Voxels`, `Mesh`, `Offset`, `StlSmoother`).
 - **[2D Geometry Kernel: `Planar2D` (`src/FluidForge/Kernels/Planar2D/README.md`)](src/FluidForge/Kernels/Planar2D/README.md)** — Analytical 2D contours (`Shape2D`, `Lattice2D`, corner detection).
 - **[Architecture & Developer Guide (`src/FluidForge/README.md`)](src/FluidForge/README.md)** — Clean architecture, interfaces, pipeline internals, and test suite.
 - **[Local Override Escape Hatch (`config/README.md`)](config/README.md)** — Machine-specific `*.local.json` rules.
-- **[Third-Party Notices (`THIRD_PARTY_NOTICES.md`)](THIRD_PARTY_NOTICES.md)** — PicoGK, Clipper2, SU2, Gmsh, and MPICH licenses.
+- **[Third-Party Notices (`THIRD_PARTY_NOTICES.md`)](THIRD_PARTY_NOTICES.md)** — PicoGK, LEAP 71 ShapeKernel, Clipper2, SU2, OpenFOAM, Gmsh, MPICH, BoTorch, and pymoo licenses.
+
+## Roadmap & Contributing
+
+Contributions, bug reports, and ideas are welcome!
+- **[Contributing Guide (`CONTRIBUTING.md`)](CONTRIBUTING.md)** — Local build/test commands, Core Integrity Rule, coding conventions, and PR checklist.
+- **[Planning & Roadmap (`.plans/README.md`)](.plans/README.md)** — Active milestones ([`.plans/ROADMAP.md`](.plans/ROADMAP.md)) and prioritized backlog ([`.plans/FUTURE_IMPROVEMENTS.md`](.plans/FUTURE_IMPROVEMENTS.md)).
 
 ## License
 

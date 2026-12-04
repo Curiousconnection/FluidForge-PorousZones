@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using Moq;
 using FluidForge.Core;
 using FluidForge.Kernels.Planar2D;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using Xunit;
 
 namespace FluidForge.Tests
@@ -248,6 +248,54 @@ namespace FluidForge.Tests
 
             Assert.True(violations.Count == 0,
                 "Files under Kernels/ or Solvers/ must not declare namespace FluidForge.Core:\n  "
+                + string.Join("\n  ", violations));
+        }
+
+        [Fact]
+        public void Solver_Backends_Are_Mutually_Decoupled()
+        {
+            string openFoamDir = Path.Combine(RepoRoot, "src", "FluidForge", "Solvers", "OpenFoam");
+            string su2Dir = Path.Combine(RepoRoot, "src", "FluidForge", "Solvers", "Su2");
+            Assert.True(Directory.Exists(openFoamDir), $"OpenFoam directory not found: {openFoamDir}");
+            Assert.True(Directory.Exists(su2Dir), $"Su2 directory not found: {su2Dir}");
+
+            var su2RefRegex = new Regex(@"\bFluidForge\.Solvers\.Su2\b");
+            var openFoamRefRegex = new Regex(@"\bFluidForge\.Solvers\.OpenFoam\b");
+
+            var violations = new List<string>();
+
+            List<string> openFoamFiles = EnumerateCsFiles(openFoamDir).ToList();
+            Assert.NotEmpty(openFoamFiles);
+            foreach (string file in openFoamFiles)
+            {
+                string code = StripComments(File.ReadAllText(file));
+                string[] lines = code.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (su2RefRegex.IsMatch(lines[i]))
+                    {
+                        violations.Add($"{Path.GetRelativePath(RepoRoot, file)}:{i + 1}: {lines[i].Trim()}");
+                    }
+                }
+            }
+
+            List<string> su2Files = EnumerateCsFiles(su2Dir).ToList();
+            Assert.NotEmpty(su2Files);
+            foreach (string file in su2Files)
+            {
+                string code = StripComments(File.ReadAllText(file));
+                string[] lines = code.Split('\n');
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    if (openFoamRefRegex.IsMatch(lines[i]))
+                    {
+                        violations.Add($"{Path.GetRelativePath(RepoRoot, file)}:{i + 1}: {lines[i].Trim()}");
+                    }
+                }
+            }
+
+            Assert.True(violations.Count == 0,
+                "Solvers/OpenFoam/ and Solvers/Su2/ must not reference each other (use Solvers/Common/ for shared code):\n  "
                 + string.Join("\n  ", violations));
         }
 

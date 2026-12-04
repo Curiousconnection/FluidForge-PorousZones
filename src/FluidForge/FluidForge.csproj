@@ -21,24 +21,19 @@
   </ItemGroup>
 
   <!--
-    Die Projekte liegen bewusst NEBEN dem Framework unter src/projects/ und nicht darin:
-    "hier das Geruest, dort meine Projekte" ist fuer einen fremden Nutzer sofort lesbar.
-    Preis dafuer ist diese eine Zeile (TODO-24).
+    Projects live intentionally ALONGSIDE the framework under src/projects/ rather than inside it:
+    "framework here, component projects there" is immediately clear to any contributor.
 
-    Der Include zeigt nach "..", also ausserhalb des SDK-Globs dieser csproj. Es gibt
-    deshalb keine Doppelung. Wuerde src/projects je unter die csproj wandern, muss die
-    Zeile weg.
+    The Compile Include points to "..", outside this csproj's default SDK glob, so there is no
+    duplicate compilation. If src/projects ever moves under this csproj, remove this line.
 
-    Die JSON-Dateien der Projekte werden bewusst NICHT mitkopiert: sie laegen dann in bin/,
-    und eine Aenderung an der Quelldatei wuerde erst nach einem Rebuild wirken. Diese Sorte
-    Verwirrung will man bei einem mehrstuendigen Lauf nicht.
+    Project JSON files are intentionally NOT copied to bin/: otherwise edits to source JSON
+    would only take effect after a rebuild, which causes confusion during long runs.
 
-    AUSGENOMMEN IST _Template3D (TODO-27). Die Vorlage bringt eine vollstaendige
-    IProjectDefinition mit. Waere sie im Build, faende die ProjectRegistry beim Start ein
-    Projekt namens "MyProject", zu dem es keinen Ordner gibt, und wuerde zu Recht
-    abbrechen. Compiliert wird der Ordner trotzdem, naemlich vom Testprojekt: aendert sich
-    eine Schnittstelle des Frameworks, soll das ein Testfehler sein und keine Ueberraschung
-    beim Anlegen des naechsten Projekts.
+    Templates (_Template3D, _Template2D, _TemplateInternal3D, _TemplateVascular3D) are EXCLUDED
+    from the application build because they contain placeholder IProjectDefinition classes with
+    no matching active project folder. They are compiled by FluidForge.Tests instead so any
+    framework interface change is caught immediately by dotnet test.
   -->
   <ItemGroup>
     <Compile Include="..\projects\**\*.cs" Exclude="..\projects\**\bin\**;..\projects\**\obj\**;..\projects\_Template3D\**;..\projects\_Template2D\**;..\projects\_TemplateInternal3D\**;..\projects\_TemplateVascular3D\**" />

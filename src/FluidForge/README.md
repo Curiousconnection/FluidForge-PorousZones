@@ -35,18 +35,17 @@ FluidForge/
 │   │   │                              MeshMetrics, ExecutableResolver
 │   │   ├── Kernels/PicoGk/            FluidForge.Kernels.PicoGk   PicoGkKernel, PicoGkMeshMetrics, InternalFlow/ (ShapeKernel)
 │   │   ├── Kernels/Planar2D/          FluidForge.Kernels.Planar2D Shape2D, Lattice2D
-│   │   ├── Solvers/Cfd/               FluidForge.Solvers.Cfd      GmshCfdMesher, Gmsh2DMesher,
-│   │   │                                                          Su2Solver, Su2HistoryAnalyzer,
-│   │   │                                                          BoundaryLayerCalculator, YPlusAnalyzer
+│   │   ├── Solvers/Common/            FluidForge.Solvers.Common   BoundaryLayerCalculator (shared y+ / BL sizing)
+│   │   ├── Solvers/Su2/               FluidForge.Solvers.Su2      GmshCfdMesher, Gmsh2DMesher,
+│   │   │                                                          Su2Solver, Su2HistoryAnalyzer, Su2SurfaceAnalyzer
 │   │   └── Solvers/OpenFoam/          FluidForge.Solvers.OpenFoam OpenFoamSnappyMesher, OpenFoamSimpleSolver,
 │   │                                                              OpenFoamCaseGenerator, OpenFoamConvergenceJudge
 │   └── projects/                      All component projects (one folder = one project name)
 │       ├── _Template3D/               FluidForge.Projects.MyProject         (3D external template, SU2)
 │       ├── _Template2D/               FluidForge.Projects.MyProject2D       (2D external template, SU2)
 │       ├── _TemplateInternal3D/       FluidForge.Projects.MyInternalProject (3D internal template, OpenFOAM)
-│       ├── MantaAuv/                  FluidForge.Projects.MantaAuv          (3D AUV hull, SU2)
-│       ├── Naca2D/                    FluidForge.Projects.Naca2D            (2D NACA airfoil, SU2)
-│       └── PipeBend90/                FluidForge.Projects.PipeBend90        (3D internal pipe bend, OpenFOAM)
+│       ├── _TemplateVascular3D/       FluidForge.Projects.MyVascularProject (3D vascular template, OpenFOAM)
+│       └── TwoTierRing/               FluidForge.Projects.TwoTierRing       (1-to-20 distributor ring showcase, OpenFOAM)
 ├── third_party/ShapeKernel/           Pinned Leap71.ShapeKernel (Apache-2.0)
 ├── schemas/                           Draft 2020-12 JSON Schemas for VS Code autocomplete
 ├── docs/                              Modular English user documentation
@@ -89,12 +88,12 @@ For developing the framework or component geometries on Windows, a minimal setup
 
 | Interface | Responsibility | Implementations |
 | --- | --- | --- |
-| `IProjectDefinition` | Wire a project: name, code defaults, kernel, geometry, fitness, solver stages | `MantaProject` (via `CfdProjectDefinition`), `Naca2DProject` (via `Cfd2DProjectDefinition`) |
-| `IGeometryGenerator` | Active parameters → STL export (3D) or `Shape2D` contour (2D) + named metrics | `MantaGeometryGenerator`, `Naca2DGeometryGenerator` |
+| `IProjectDefinition` | Wire a project: name, code defaults, kernel, geometry, fitness, solver stages | `TwoTierRingProject` (via `OpenFoamProjectDefinition`), templates via `CfdProjectDefinition` / `Cfd2DProjectDefinition` |
+| `IGeometryGenerator` | Active parameters → STL export (3D) or `Shape2D` contour (2D) + named metrics | `TwoTierRingGeometryGenerator`, `MyProjectGeometryGenerator` |
 | `IGeometryKernel` | Provide runtime environment for geometry generation | `PicoGkKernel` (starts `Library.Go(...)`), `DirectGeometryKernel` (direct invocation without OpenGL/PicoGK) |
-| `IMeshGenerator` | Geometry → computational mesh (`.su2`) + mesh metrics (`MeshCells`, `BoundaryLayerHexShare`). Optionally also `IMeshMetricsSource`: boundary-layer diagnostics (`BoundaryLayerLayers`, `BoundaryLayerThicknessMm`, `BoundaryLayerStage`, etc.) copied into `PassiveParameters` by `WorkflowController`. Throws `MeshGenerationException` on meshing failure. | `GmshCfdMesher` (3D), `Gmsh2DMesher` (2D) |
-| `ISimulationSolver` | Computational mesh → flow solution & metrics in `record.PassiveParameters` | `Su2Solver` |
-| `IFitnessCalculator` | Metrics in `ModelRecord` → scalar `Fitness` (higher = better) | `MantaFitnessCalculator`, `Naca2DFitnessCalculator` |
+| `IMeshGenerator` | Geometry → computational mesh (`.su2` / OpenFOAM) + mesh metrics (`MeshCells`, `BoundaryLayerHexShare`). Optionally also `IMeshMetricsSource`: boundary-layer diagnostics (`BoundaryLayerLayers`, `BoundaryLayerThicknessMm`, `BoundaryLayerStage`, etc.) copied into `PassiveParameters` by `WorkflowController`. Throws `MeshGenerationException` on meshing failure. | `GmshCfdMesher` (3D), `Gmsh2DMesher` (2D), `OpenFoamSnappyMesher` (3D OpenFOAM) |
+| `ISimulationSolver` | Computational mesh → flow solution & metrics in `record.PassiveParameters` | `Su2Solver`, `OpenFoamSimpleSolver` |
+| `IFitnessCalculator` | Metrics in `ModelRecord` → scalar `Fitness` (higher = better) | `TwoTierRingFitnessCalculator`, `MyProjectFitnessCalculator` |
 | `IOptimizationAlgorithm` | Propose the next parameter generation from evaluation history | `BayesOptimizationAlgorithm` (default), `IdwBaselineAlgorithm` (IDW baseline) |
 | `IModelValidator` | Re-evaluate iteration champion with parameter jitter ("bouncer") | `ChampionValidator` |
 | `IHasRepresentativeSection` | Optional for 3D projects: supplies a representative 2D cross-section (`Shape2D`) for fast 2D mesh precalibration | (no active project yet; covered by stub in tests) |
@@ -186,7 +185,9 @@ Every run records its `RandomSeed`, Git/deploy hash, tool versions, and a source
 
 ---
 
-## 6. Solver & Mesher Integration (`Solvers/Cfd/`)
+## 6. Solver & Mesher Integration (`Solvers/Su2/`, `Solvers/OpenFoam/`, `Solvers/Common/`)
+
+> **Mesher Placement:** `Gmsh*` resides under `Solvers/Su2/` as the mesher for the SU2 pipeline, mirroring `OpenFoamSnappyMesher` under `Solvers/OpenFoam/`. Shared solver-agnostic utilities (such as `BoundaryLayerCalculator`) live in `Solvers/Common/`, keeping `Solvers/Su2/` and `Solvers/OpenFoam/` strictly decoupled.
 
 ### 6.1 Meshing with Gmsh (`GmshCfdMesher` for 3D, `Gmsh2DMesher` for 2D)
 - **Consistent `scaleFactor` & guaranteed wind tunnel (`TunnelGeometry` + `StlWriter`):** `GmshCfdMesher` scales all configured mm cell sizes and tunnel clearances consistently with `scaleFactor` (so all dimensions act in real-world mm) and writes the 3D wind tunnel STL directly in C# without PicoGK. If the tunnel box violates physical minimum clearances (`TunnelMinUpstreamFactor = 5.0`, `TunnelMinDownstreamFactor = 15.0`, `TunnelMinLateralFactor = 5.0`) or exceeds `TunnelMaxBlockagePercent = 0.3`, the mesher automatically expands it outward.

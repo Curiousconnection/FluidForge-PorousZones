@@ -5,8 +5,7 @@ using Xunit;
 
 using FluidForge.Composition;
 using FluidForge.Core;
-using FluidForge.Projects.MantaAuv;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using FluidForge.Solvers.OpenFoam;
 
 namespace FluidForge.Tests
@@ -37,7 +36,7 @@ namespace FluidForge.Tests
         [Fact]
         public void Every_Folder_Has_A_Definition_And_Every_Definition_A_Folder()
         {
-            var registry = ProjectRegistry.Discover(typeof(MantaProject).Assembly);
+            var registry = ProjectRegistry.Discover(typeof(Program).Assembly);
 
             // Throws with a message naming both directions and the missing name.
             registry.AssertFoldersMatchDefinitions();
@@ -48,7 +47,7 @@ namespace FluidForge.Tests
         [MemberData(nameof(ProjectNames))]
         public void Every_Project_Can_Be_Resolved(string name)
         {
-            var registry = ProjectRegistry.Discover(typeof(MantaProject).Assembly);
+            var registry = ProjectRegistry.Discover(typeof(Program).Assembly);
 
             Assert.Equal(name, registry.Resolve(name).Name, ignoreCase: true);
         }
@@ -92,7 +91,7 @@ namespace FluidForge.Tests
             var context = new ProjectContext(
                 name, DirectoryOf(name), null, SimulationConfig.CreateDefault(), new ProjectConfig());
 
-            var registry = ProjectRegistry.Discover(typeof(MantaProject).Assembly);
+            var registry = ProjectRegistry.Discover(typeof(Program).Assembly);
             IProjectDefinition definition = registry.Resolve(name);
 
             if (definition is OpenFoamProjectDefinition)
@@ -140,7 +139,7 @@ namespace FluidForge.Tests
         [MemberData(nameof(ProjectNames))]
         public void Every_Parameter_Is_Fully_Specified(string name)
         {
-            var registry = ProjectRegistry.Discover(typeof(MantaProject).Assembly);
+            var registry = ProjectRegistry.Discover(typeof(Program).Assembly);
             IProjectDefinition definition = registry.Resolve(name);
 
             ProjectConfig project = JsonConfigLoader.Load(

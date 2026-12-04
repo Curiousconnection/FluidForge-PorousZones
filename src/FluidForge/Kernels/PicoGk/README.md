@@ -7,7 +7,7 @@
 > - **Textbook *"Coding for Engineers"* (Lin Kayser / LEAP 71):** [https://leap71.com/coding-for-engineers/](https://leap71.com/coding-for-engineers/)
 >
 > **Related Repository Documentation:**
-> - **Creating a new 3D/2D project:** [`src/projects/README.md`](../../../projects/README.md) (Template: [`src/projects/_Template3D/`](../../../projects/_Template3D/README.md), Example: [`src/projects/MantaAuv/`](../../../projects/MantaAuv/))
+> - **Creating a new 3D/2D project:** [`src/projects/README.md`](../../../projects/README.md) (Template: [`src/projects/_Template3D/`](../../../projects/_Template3D/README.md), Showcase: [`src/projects/TwoTierRing/`](../../../projects/TwoTierRing/))
 > - **Built-in 2D Geometry Kernel (`Planar2D`):** [`src/FluidForge/Kernels/Planar2D/README.md`](../Planar2D/README.md)
 > - **Voxel & Smoothing Settings (`simulation.json`):** [`docs/config-reference.md`](../../../../docs/config-reference.md)
 
@@ -57,7 +57,7 @@ lat.AddBeam(nose, tail, 8.0f, 2.0f, true);
 lat.AddSphere(new Vector3(10f, 0f, -6f), 3.0f);
 ```
 
-> **Tip from [`MantaGeometryGenerator.cs`](../../../projects/MantaAuv/MantaGeometryGenerator.cs):**  
+> **Tip:**  
 > Wings or membrane surfaces can be constructed cleanly as a fan (fin-ray structure) of closely spaced `AddBeam` calls, which are then fused into a closed smooth surface in voxel space via `Offset`!
 
 ### Building Block 2: `Mesh` & `Utils` (Triangle Meshes & Primitives)

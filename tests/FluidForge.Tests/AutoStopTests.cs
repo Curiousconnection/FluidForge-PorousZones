@@ -114,15 +114,169 @@ namespace FluidForge.Tests
         }
 
         [Theory]
-        [InlineData("Auto", 0.01f, 20)]
-        [InlineData("On", -0.01f, 20)]
-        [InlineData("On", 0.01f, 0)]
-        public void Nonsense_Values_Are_A_Configuration_Error(string mode, float minImprovement, int window)
+        [InlineData("Auto", 0.01f, 20, 0)]
+        [InlineData("On", -0.01f, 20, 0)]
+        [InlineData("On", 0.01f, 0, 0)]
+        [InlineData("On", 0.01f, 20, -1)]
+        public void Nonsense_Values_Are_A_Configuration_Error(string mode, float minImprovement, int window, int minInitial)
         {
-            var config = new AutoStopConfig { Mode = mode, MinImprovement = minImprovement, WindowVariants = window };
+            var config = new AutoStopConfig
+            {
+                Mode = mode,
+                MinImprovement = minImprovement,
+                WindowVariants = window,
+                MinInitialVariants = minInitial
+            };
 
             var ex = Assert.Throws<InvalidOperationException>(() => AutoStop.IsEnabled(config));
             Assert.Contains("AutoStop", ex.Message);
+        }
+
+        [Fact]
+        public void Failed_And_Infeasible_Variants_Do_Not_Advance_Or_Trigger_Window()
+        {
+            // 1 valid variant + 3 failed/infeasible variants with window = 2:
+            // validHistory has only 1 record -> must NOT stop.
+            var history = new List<ModelRecord>
+            {
+                new() { Iteration = 1, Variant = 1, Fitness = 10f },
+                new() { Iteration = 1, Variant = 2, Fitness = 50f, SimulationFailed = true },
+                new() { Iteration = 1, Variant = 3, Fitness = 50f, Feasible = false },
+                new() { Iteration = 1, Variant = 4, Fitness = 50f, Disqualified = true }
+            };
+
+            var decision = AutoStop.Evaluate(history, On(window: 2));
+            Assert.False(decision.Stop);
+            Assert.Null(decision.Improvement);
+
+            // Adding 1 more valid variant still gives only 2 valid variants (< 1 + window = 3).
+            history.Add(new ModelRecord { Iteration = 2, Variant = 1, Fitness = 9f });
+            Assert.False(AutoStop.Evaluate(history, On(window: 2)).Stop);
+
+            // Adding a 3rd valid variant reaches 1 + window = 3 with no improvement -> stops.
+            history.Add(new ModelRecord { Iteration = 2, Variant = 2, Fitness = 9f });
+            var stopDecision = AutoStop.Evaluate(history, On(window: 2));
+            Assert.True(stopDecision.Stop);
+            Assert.Equal(0.0, stopDecision.Improvement!.Value, 6);
+        }
+
+        [Fact]
+        public void ColdStart_Protection_Prevents_Stopping_Before_MinInitial_Plus_Window()
+        {
+            // 5 stagnating valid variants, window = 2, minInitialValidVariants = 4 -> need 6 valid variants.
+            var history = History(10f, 10f, 10f, 10f, 10f);
+            var decisionBefore = AutoStop.Evaluate(history, On(window: 2), minInitialValidVariants: 4);
+            Assert.False(decisionBefore.Stop);
+            Assert.Null(decisionBefore.Improvement);
+
+            // 6th valid variant reaches 4 + 2 = 6 -> now stops.
+            history.Add(new ModelRecord { Iteration = 2, Variant = 1, Fitness = 10f });
+            var decisionAt = AutoStop.Evaluate(history, On(window: 2), minInitialValidVariants: 4);
+            Assert.True(decisionAt.Stop);
+            Assert.Equal(0.0, decisionAt.Improvement!.Value, 6);
+
+            // Explicit AutoStopConfig.MinInitialVariants overrides minInitialValidVariants.
+            var cfgOverride = new AutoStopConfig { Mode = "On", MinImprovement = 0.01f, WindowVariants = 2, MinInitialVariants = 5 };
+            Assert.False(AutoStop.Evaluate(history, cfgOverride, minInitialValidVariants: 4).Stop);
+        }
+
+        [Fact]
+        public void TwoObjective_Pareto_Improvement_Continues_Even_When_Scalar_Fitness_Stagnates()
+        {
+            static ModelRecord Make2Obj(int iter, int varIdx, float fitness, float dp, float imbalance) => new()
+            {
+                Iteration = iter,
+                Variant = varIdx,
+                Fitness = fitness,
+                Objectives = new List<ObjectiveValue>
+                {
+                    new("PressureDrop", dp, OptimizationDirection.Minimize),
+                    new("Imbalance", imbalance, OptimizationDirection.Minimize)
+                }
+            };
+
+            // Scalar fitness stays flat at 10.0 across all variants,
+            // but variant 5 discovers a new non-dominated Pareto trade-off (lower Imbalance).
+            var history = new List<ModelRecord>
+            {
+                Make2Obj(1, 1, 10f, 100f, 0.20f),
+                Make2Obj(1, 2, 10f, 95f,  0.22f),
+                Make2Obj(1, 3, 10f, 105f, 0.18f),
+                Make2Obj(2, 1, 10f, 102f, 0.19f),
+                Make2Obj(2, 2, 10f, 80f,  0.05f) // strong Pareto improvement
+            };
+
+            var decision = AutoStop.Evaluate(history, On(minImprovement: 0.01f, window: 2), minInitialValidVariants: 3);
+            Assert.False(decision.Stop);
+            Assert.NotNull(decision.Improvement);
+            Assert.True(decision.Improvement!.Value > 0.05);
+            Assert.Contains("2D hypervolume", decision.Message);
+        }
+
+        [Fact]
+        public void TwoObjective_Hypervolume_Stagnation_Triggers_Stop_Deterministically_On_Replay()
+        {
+            static ModelRecord Make2Obj(int iter, int varIdx, float dp, float efficiency) => new()
+            {
+                Iteration = iter,
+                Variant = varIdx,
+                Fitness = 10f,
+                Objectives = new List<ObjectiveValue>
+                {
+                    new("PressureDrop", dp, OptimizationDirection.Minimize),
+                    new("Efficiency", efficiency, OptimizationDirection.Maximize)
+                }
+            };
+
+            // Initial 3 anchor points establish the front; last 2 points are dominated.
+            var history = new List<ModelRecord>
+            {
+                Make2Obj(1, 1, 100f, 0.80f),
+                Make2Obj(1, 2, 90f,  0.75f),
+                Make2Obj(1, 3, 110f, 0.85f),
+                Make2Obj(2, 1, 105f, 0.78f), // dominated
+                Make2Obj(2, 2, 102f, 0.79f)  // dominated
+            };
+
+            var cfg = new AutoStopConfig { Mode = "On", MinImprovement = 0.01f, WindowVariants = 2, MinInitialVariants = 3 };
+            var first = AutoStop.Evaluate(history, cfg);
+            var replay = AutoStop.Evaluate(history, cfg);
+
+            Assert.True(first.Stop);
+            Assert.Equal(0.0, first.Improvement!.Value, 8);
+            Assert.Equal(first.Stop, replay.Stop);
+            Assert.Equal(first.Improvement, replay.Improvement);
+            Assert.Equal(first.Message, replay.Message);
+        }
+
+        [Fact]
+        public void ThreeOrMore_Objectives_Fall_Back_To_Scalar_Fitness_With_Explanatory_Note()
+        {
+            static ModelRecord Make3Obj(int idx, float fitness) => new()
+            {
+                Iteration = 1,
+                Variant = idx,
+                Fitness = fitness,
+                Objectives = new List<ObjectiveValue>
+                {
+                    new("Obj1", 10f, OptimizationDirection.Minimize),
+                    new("Obj2", 20f, OptimizationDirection.Minimize),
+                    new("Obj3", 30f, OptimizationDirection.Maximize)
+                }
+            };
+
+            var history = new List<ModelRecord>
+            {
+                Make3Obj(1, 10f),
+                Make3Obj(2, 10f),
+                Make3Obj(3, 10f)
+            };
+
+            var decision = AutoStop.Evaluate(history, On(window: 2));
+            Assert.True(decision.Stop);
+            Assert.Equal(0.0, decision.Improvement!.Value, 6);
+            Assert.Contains("3 objectives", decision.Message);
+            Assert.Contains("2 objectives", decision.Message);
         }
     }
 

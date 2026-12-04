@@ -593,10 +593,15 @@ wall 3075     2        1.98     0.00111   97.3
             Assert.Equal(0.2f * flowParameter, mesher.LastMeshMetrics[ChannelReynoldsMetrics.MaxKey], 0.1f);
             Assert.Equal(42000f, mesher.LastMeshMetrics["MeshCells"]);
             Assert.Equal(95f, mesher.LastMeshMetrics["BoundaryLayerCoveragePct"]);
+            Assert.Equal(1f, mesher.LastMeshMetrics["BoundaryLayerStage"]);
 
             var record = new ModelRecord();
             foreach (var kvp in mesher.LastMeshMetrics)
                 record.PassiveParameters[kvp.Key] = kvp.Value;
+
+            IReadOnlyList<string> robustnessLines = MeshRobustnessReport.Lines(new[] { record });
+            Assert.NotEmpty(robustnessLines);
+            Assert.Contains("1 with standard boundary layer (Stage A)", robustnessLines[0]);
 
             solver.Solve(caseDir, record, simConfig, workDir);
 
@@ -765,7 +770,7 @@ wall 3075     2        1.98     0.00111   97.3
             var projectDef = new PipeBend90Project();
             Assert.Equal("PipeBend90", projectDef.Name);
 
-            ProjectContext ctx = OptimizeCommand.LoadConfiguration(projectDef, null);
+            ProjectContext ctx = OptimizeCommand.LoadConfiguration(projectDef, ArchiveProjectPaths.ResolveArchiveRoot());
             Assert.Equal("Internal3D:Turbulent:StandardRans", ctx.Simulation.Preset);
             Assert.False(ctx.Simulation.UseRubberBandScaler);
             Assert.False(ctx.Simulation.UseStlSmoothing);
@@ -776,7 +781,7 @@ wall 3075     2        1.98     0.00111   97.3
             Assert.IsType<OpenFoamSimpleSolver>(stages[0].Solver);
 
             // Key count <= 15 check for PipeBend90 JSONs
-            string projDir = ProjectPaths.ResolveProjectDirectory("PipeBend90")!;
+            string projDir = ArchiveProjectPaths.ResolveLegacyDirectory("PipeBend90");
             int totalKeys = new[] { "project.json", "simulation.json", "solvers/openfoam.json" }
                 .Sum(rel =>
                 {

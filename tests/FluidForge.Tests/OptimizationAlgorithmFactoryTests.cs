@@ -1,7 +1,7 @@
 using Moq;
 using FluidForge.Core;
 using FluidForge.Projects.MantaAuv;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using Xunit;
 
 namespace FluidForge.Tests
@@ -45,7 +45,7 @@ namespace FluidForge.Tests
         }
 
         /// <summary>
-        /// Default since 2026-11-08: Bayes (10 × 10 comparison on Naca2D, see .plans/vergleich_optimierer.md).
+        /// Default optimizer is Bayes (selected over evolutionary/IDW baselines in NACA 2D benchmarks).
         /// </summary>
         [Fact]
         public void Framework_Defaults_To_Bayes()

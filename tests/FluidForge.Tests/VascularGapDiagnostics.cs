@@ -165,7 +165,7 @@ namespace FluidForge.Tests
 
         private static (KV.VascularProblemSpec, KV.VascularSynthesisOptions) Build(string domain, int k)
         {
-            if (domain == "Plate") return (VascularGalleryAtlas.CreatePlateSpreader1to16Spec(), VascularGalleryAtlas.ToOptions(HaltonParams(VascularGalleryAtlas.GenericAxes, k)));
+            if (domain == "Plate") return (VascularGalleryAtlas.CreatePlate1to16Spec(), VascularGalleryAtlas.ToOptions(HaltonParams(VascularGalleryAtlas.GenericAxes, k)));
             if (domain == "Box") return (VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), VascularGalleryAtlas.ToOptions(HaltonParams(VascularGalleryAtlas.GenericAxes, k)));
             VascularGalleryAtlas.Domain ring = VascularGalleryAtlas.BuildRingDomain(KV.CrossSectionProfile.Circular);
             return ring.Build(HaltonParams(ring.Axes, k));

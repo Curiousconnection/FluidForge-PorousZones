@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Moq;
 using FluidForge.Core;
 using FluidForge.Projects.MantaAuv;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using Xunit;
 
 namespace FluidForge.Tests
@@ -111,6 +111,44 @@ namespace FluidForge.Tests
 
             Assert.Equal(77f, first["Length"]);
             Assert.Equal(50f, project.BaseParameters["Length"]);
+        }
+
+        [Fact]
+        public void ExportToCsv_Writes_Full_Float_Precision_G9_For_Active_Parameters()
+        {
+            string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "csv_g9_" + System.Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(tempDir);
+            try
+            {
+                float exactLength = 51.123455f;
+                float exactWidth = 39.876541f;
+                var context = new SimulationContext(new SimulationConfig(), Project(), tempDir);
+                context.History.Add(new ModelRecord
+                {
+                    Iteration = 1,
+                    Variant = 1,
+                    ActiveParameters = new Dictionary<string, float>
+                    {
+                        ["Length"] = exactLength,
+                        ["Width"] = exactWidth
+                    },
+                    Fitness = 1.0f
+                });
+
+                context.ExportToCsv();
+
+                string[] lines = System.IO.File.ReadAllLines(System.IO.Path.Combine(tempDir, "results.csv"));
+                Assert.True(lines.Length >= 2);
+                string[] cols = lines[1].Split(';');
+                float parsedLength = float.Parse(cols[2], System.Globalization.CultureInfo.InvariantCulture);
+                float parsedWidth = float.Parse(cols[3], System.Globalization.CultureInfo.InvariantCulture);
+                Assert.Equal(exactLength, parsedLength);
+                Assert.Equal(exactWidth, parsedWidth);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(tempDir)) System.IO.Directory.Delete(tempDir, recursive: true);
+            }
         }
     }
 }

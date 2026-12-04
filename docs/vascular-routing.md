@@ -6,8 +6,8 @@ vascular kernel (`src/FluidForge/Kernels/Vascular/`) builds a smooth, printable 
 `snappyHexMesh`, solves it with `simpleFoam`, and BoTorch (qNEHVI) optimizes **pressure drop vs. outlet flow imbalance**.
 
 You never edit the kernel for a new part. The template `src/projects/_TemplateVascular3D/` (a 1-to-6 box cooling
-manifold) contains everything else; `PlateSpreader1to16` (1 inlet, 16 outlets spread over a plate, three pillars) was
-created exactly this way.
+manifold) contains everything else; the `TwoTierRing` showcase (1 inlet, 20 outlets in two tiers) was
+built on top of the exact same kernel.
 
 ## Step 1 — Create the project
 

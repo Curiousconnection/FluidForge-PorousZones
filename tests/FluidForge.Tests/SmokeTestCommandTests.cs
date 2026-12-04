@@ -7,7 +7,7 @@ using FluidForge.Cli;
 using FluidForge.Composition;
 using FluidForge.Core;
 using FluidForge.Projects.Naca2D;
-using FluidForge.Solvers.Cfd;
+using FluidForge.Solvers.Su2;
 using Xunit;
 
 namespace FluidForge.Tests
@@ -101,7 +101,7 @@ namespace FluidForge.Tests
         public void SmokeTest_Passes_On_Real_Naca2D_Project()
         {
             var definition = new Naca2DProject();
-            ProjectContext context = OptimizeCommand.LoadConfiguration(definition, projectDirectoryArgument: null);
+            ProjectContext context = OptimizeCommand.LoadConfiguration(definition, projectDirectoryArgument: ArchiveProjectPaths.ResolveBenchmarksRoot());
 
             SmokeTestReport report = SmokeTestCommand.Execute(definition, context, Sub("naca2d_smoke"));
 

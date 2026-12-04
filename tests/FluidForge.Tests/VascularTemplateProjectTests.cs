@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluidForge.Core;
 using FluidForge.Projects.MyVascularProject;
-using FluidForge.Projects.PlateSpreader1to16;
+using FluidForge.Projects.TwoTierRing;
 using Xunit;
 using Xunit.Abstractions;
 using KV = FluidForge.Kernels.Vascular;
@@ -15,9 +15,8 @@ using KV = FluidForge.Kernels.Vascular;
 namespace FluidForge.Tests
 {
     /// <summary>
-    /// V.14 / K10 (plan 9.10): the vascular project template <c>_TemplateVascular3D</c> (box 1-to-6 = kernel reference
-    /// domain 2) and the project <c>PlateSpreader1to16</c> created only through <c>new-project.ps1 -Template Vascular3D</c>
-    /// (reference domain 3) run through exactly the same kernel as the test fixtures (bit-identical designs).
+    /// V.14 / K10: the vascular project template <c>_TemplateVascular3D</c> (box 1-to-6 = kernel reference
+    /// domain) and the live vascular project <c>TwoTierRing</c> run through the vascular kernel consistently.
     /// </summary>
     public sealed class VascularTemplateProjectTests
     {
@@ -63,21 +62,19 @@ namespace FluidForge.Tests
                 Assert.True(File.Exists(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(filePath)!, schemaRel!))), $"{rel}: $schema target missing");
             }
             Assert.DoesNotContain(TemplateFolder, ProjectPaths.ListProjectNames(), StringComparer.OrdinalIgnoreCase);
-            Assembly program = typeof(PlateSpreader1to16Project).Assembly;
+            Assembly program = typeof(TwoTierRingProject).Assembly;
             Assert.NotEqual(program, typeof(MyVascularProjectProject).Assembly);
             Assert.DoesNotContain("MyVascularProject", ProjectRegistry.Discover(program).Names, StringComparer.OrdinalIgnoreCase);
-            Assert.Contains("PlateSpreader1to16", ProjectRegistry.Discover(program).Names, StringComparer.OrdinalIgnoreCase);
+            Assert.Contains("TwoTierRing", ProjectRegistry.Discover(program).Names, StringComparer.OrdinalIgnoreCase);
         }
 
         [Fact]
-        public void Template_And_PlateSpreader_Reproduce_The_Kernel_Reference_Domains_Bit_Identically()
+        public void Template_Reproduces_The_Kernel_Reference_Domain_Bit_Identically()
         {
             ProjectConfig tpl = LoadProject(TemplateFolder, new MyVascularProjectProject());
-            ProjectConfig plate = LoadProject("PlateSpreader1to16", new PlateSpreader1to16Project());
             var cases = new (string Name, KV.VascularProblemSpec Project, KV.VascularProblemSpec Fixture, IReadOnlyDictionary<string, float> Base, KV.VascularSynthesisOptions Options)[]
             {
-                ("Box1to6", MyVascularProjectProblem.BuildSpec(tpl), VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), tpl.BaseParameters, MyVascularProjectProblem.ToOptions(tpl.BaseParameters)),
-                ("Plate1to16", PlateSpreader1to16Problem.BuildSpec(plate), VascularGalleryAtlas.CreatePlateSpreader1to16Spec(), plate.BaseParameters, PlateSpreader1to16Problem.ToOptions(plate.BaseParameters))
+                ("Box1to6", MyVascularProjectProblem.BuildSpec(tpl), VascularKernelTests.CreateBoxCoolingManifold1to6Spec(), tpl.BaseParameters, MyVascularProjectProblem.ToOptions(tpl.BaseParameters))
             };
             foreach (var c in cases)
             {
@@ -97,26 +94,26 @@ namespace FluidForge.Tests
         [Fact]
         public void Gate_Margins_Become_PreSolve_Constraints_And_Missing_Metrics_Fail()
         {
-            ProjectConfig plate = LoadProject("PlateSpreader1to16", new PlateSpreader1to16Project());
-            KV.VascularNetwork net = KV.VascularEngine.Build(PlateSpreader1to16Problem.BuildSpec(plate), PlateSpreader1to16Problem.ToOptions(plate.BaseParameters));
+            ProjectConfig tpl = LoadProject(TemplateFolder, new MyVascularProjectProject());
+            KV.VascularNetwork net = KV.VascularEngine.Build(MyVascularProjectProblem.BuildSpec(tpl), MyVascularProjectProblem.ToOptions(tpl.BaseParameters));
             var record = new ModelRecord();
             foreach (KV.VascularGateResult g in net.Quality.Gates)
-                record.PassiveParameters[PlateSpreader1to16GeometryGenerator.GateMetricName(g.Name)] = g.NormalizedMargin;
-            var constraints = new PlateSpreader1to16GeometryConstraints().EvaluateGeometryConstraints(record, plate);
+                record.PassiveParameters[MyVascularProjectGeometryGenerator.GateMetricName(g.Name)] = g.NormalizedMargin;
+            var constraints = new MyVascularProjectGeometryConstraints().EvaluateGeometryConstraints(record, tpl);
             Assert.Equal(KV.VascularQualityEvaluator.HardGateNames.Count, constraints.Count);
             Assert.All(constraints, c => Assert.True(c.IsPreSolve && c.IsSatisfied, c.Name));
-            record.PassiveParameters.Remove(PlateSpreader1to16GeometryGenerator.GateMetricName("SliverGap"));
-            Assert.Contains(new PlateSpreader1to16GeometryConstraints().EvaluateGeometryConstraints(record, plate), c => !c.IsSatisfied);
+            record.PassiveParameters.Remove(MyVascularProjectGeometryGenerator.GateMetricName("SliverGap"));
+            Assert.Contains(new MyVascularProjectGeometryConstraints().EvaluateGeometryConstraints(record, tpl), c => !c.IsSatisfied);
         }
 
         [Fact]
         public void PreBalancing_Mode_Is_Switchable_Per_Project_And_In_The_Kernel()
         {
-            ProjectConfig plate = LoadProject("PlateSpreader1to16", new PlateSpreader1to16Project());
-            Assert.True(PlateSpreader1to16Problem.ToOptions(plate.BaseParameters, plate).AdditivePreBalancing);
-            var off = new ProjectConfig { OptimizationTargets = new Dictionary<string, float>(plate.OptimizationTargets) { ["AdditivePreBalancing"] = 0f } };
-            Assert.False(PlateSpreader1to16Problem.ToOptions(plate.BaseParameters, off).AdditivePreBalancing);
-            Assert.True(PlateSpreader1to16Problem.ToOptions(plate.BaseParameters).AdditivePreBalancing);
+            ProjectConfig tpl = LoadProject(TemplateFolder, new MyVascularProjectProject());
+            Assert.True(MyVascularProjectProblem.ToOptions(tpl.BaseParameters, tpl).AdditivePreBalancing);
+            var off = new ProjectConfig { OptimizationTargets = new Dictionary<string, float>(tpl.OptimizationTargets) { ["AdditivePreBalancing"] = 0f } };
+            Assert.False(MyVascularProjectProblem.ToOptions(tpl.BaseParameters, off).AdditivePreBalancing);
+            Assert.True(MyVascularProjectProblem.ToOptions(tpl.BaseParameters).AdditivePreBalancing);
 
             // Kernel: additive keeps the synthesis profile, rebuild replaces it by one ramp -> different terminal radii.
             var spec = VascularKernelTests.CreateBoxCoolingManifold1to6Spec();
@@ -145,11 +142,11 @@ namespace FluidForge.Tests
             }
             int n = int.TryParse(Environment.GetEnvironmentVariable("VASCULAR_PROJECT_ATLAS_N"), out int nv) ? nv : 200;
             ProjectConfig tpl = LoadProject(TemplateFolder, new MyVascularProjectProject());
-            ProjectConfig plate = LoadProject("PlateSpreader1to16", new PlateSpreader1to16Project());
+            ProjectConfig ring = LoadProject("TwoTierRing", new TwoTierRingProject());
             var projects = new (string Name, ProjectConfig Config, Func<ProjectConfig, KV.VascularProblemSpec> Spec, Func<IReadOnlyDictionary<string, float>, KV.VascularSynthesisOptions> Opt)[]
             {
                 ("_TemplateVascular3D", tpl, MyVascularProjectProblem.BuildSpec, p => MyVascularProjectProblem.ToOptions(p, tpl)),
-                ("PlateSpreader1to16", plate, PlateSpreader1to16Problem.BuildSpec, p => PlateSpreader1to16Problem.ToOptions(p, plate))
+                ("TwoTierRing", ring, TwoTierRingProblem.BuildSpec, p => TwoTierRingProblem.ToOptions(p, ring))
             };
             foreach (var p in projects)
             {

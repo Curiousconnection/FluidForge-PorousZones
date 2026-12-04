@@ -391,6 +391,42 @@ namespace FluidForge.Tests
         }
 
         [Fact]
+        public void ExternalOptimizerConfig_Default_Timeout_Is_600_Seconds()
+        {
+            Assert.Equal(600, new ExternalOptimizerConfig().TimeoutSeconds);
+            Assert.Equal(600, SimulationConfig.CreateDefault().ExternalOptimizer.TimeoutSeconds);
+        }
+
+        [Fact]
+        public void ExternalProcessOptimizer_Still_Exports_Pareto_Summary_When_Using_Fallback()
+        {
+            var transport = new Mock<IExternalOptimizerTransport>();
+            string details = "opt-py unavailable";
+            transport.Setup(t => t.CheckAvailable(It.IsAny<SimulationContext>(), out details)).Returns(false);
+
+            SimulationContext ctx = Create2DContext(Sub("fallback_pareto"), variants: 2, fallback: true);
+            var optimizer = new ExternalProcessOptimizer(new SyntheticTwoObjectiveEvaluator(), "BoTorch", transport.Object, new Random(3));
+
+            optimizer.Preflight(ctx);
+            Assert.True(optimizer.IsUsingFallback);
+
+            var p1 = optimizer.GenerateParameters(ctx, 1, 1, 2);
+            var p2 = optimizer.GenerateParameters(ctx, 1, 2, 2);
+            var records = new List<ModelRecord>
+            {
+                new() { Iteration = 1, Variant = 1, ActiveParameters = p1 },
+                new() { Iteration = 1, Variant = 2, ActiveParameters = p2 }
+            };
+            ctx.History.AddRange(records);
+            optimizer.EvaluateAndSelectBest(records, ctx);
+
+            string paretoPath = Path.Combine(ctx.WorkingDirectory, "pareto_front.json");
+            Assert.True(File.Exists(paretoPath));
+            string json = File.ReadAllText(paretoPath);
+            Assert.Contains("\"TotalEvaluations\": 2", json);
+        }
+
+        [Fact]
         public void ExternalProcessOptimizer_Batches_Ask_Clamps_Bounds_And_Exports_Pareto()
         {
             var transport = new Mock<IExternalOptimizerTransport>();

@@ -103,7 +103,7 @@ namespace FluidForge.Tests
         public void BenchmarkNaca0012_Generates_Closed_1000mm_Airfoil_And_Computes_Tmr_Errors()
         {
             var projectDef = new BenchmarkNaca0012Project();
-            ProjectContext ctx = OptimizeCommand.LoadConfiguration(projectDef, null);
+            ProjectContext ctx = OptimizeCommand.LoadConfiguration(projectDef, ArchiveProjectPaths.ResolveBenchmarksRoot());
 
             string geomDir = Sub("naca_geom");
             IGeometryGenerator generator = projectDef.CreateGeometry(ctx);
@@ -159,7 +159,7 @@ namespace FluidForge.Tests
         public void BenchmarkPipeBend90FitnessCalculator_Computes_Idelchik_Zeta_Decomposition_And_Minimizes_PressureDrop()
         {
             var projectDef = new BenchmarkPipeBend90Project();
-            ProjectContext ctx = OptimizeCommand.LoadConfiguration(projectDef, null);
+            ProjectContext ctx = OptimizeCommand.LoadConfiguration(projectDef, ArchiveProjectPaths.ResolveBenchmarksRoot());
             var calculator = new BenchmarkPipeBend90FitnessCalculator(ctx.Project);
 
             // q = 0.5 * 998.2 * 3.34^2 = 5567.75996 Pa
@@ -201,7 +201,7 @@ namespace FluidForge.Tests
         public void BenchmarkSuboffOpenFoam_Generates_AutoSized_Mesh_With_WakeBoxes_LowRe_And_SecondOrderTurbulence()
         {
             var projectDef = new BenchmarkSuboffOpenFoamProject();
-            ProjectContext ctx = OptimizeCommand.LoadConfiguration(projectDef, null);
+            ProjectContext ctx = OptimizeCommand.LoadConfiguration(projectDef, ArchiveProjectPaths.ResolveBenchmarksRoot());
 
             OpenFoamOptions openFoamOptions = ctx.LoadSolverOptions<OpenFoamOptions>("openfoam");
             Assert.Equal(30.0f, openFoamOptions.TargetYPlus, 3);
@@ -271,10 +271,9 @@ namespace FluidForge.Tests
         [InlineData("BenchmarkSuboffSu2")]
         public void Benchmark_Readmes_Exist_In_English_With_Exactly_Two_Body_Paragraphs(string projectName)
         {
-            string? projectDir = ProjectPaths.ResolveProjectDirectory(projectName);
-            Assert.NotNull(projectDir);
+            string projectDir = ArchiveProjectPaths.ResolveBenchmarkDirectory(projectName);
 
-            string readmePath = Path.Combine(projectDir!, "README.md");
+            string readmePath = Path.Combine(projectDir, "README.md");
             Assert.True(File.Exists(readmePath), $"Missing README.md for {projectName}.");
 
             string content = File.ReadAllText(readmePath).Trim();
@@ -310,8 +309,8 @@ namespace FluidForge.Tests
             Assert.Equal(0.01815, FluidForge.Projects.BenchmarkPipeFriction.BenchmarkPipeFrictionFitnessCalculator.SuperpipeFrictionFactor(9.846e4), 4);
             Assert.Equal(0.01461, FluidForge.Projects.BenchmarkPipeFriction.BenchmarkPipeFrictionFitnessCalculator.SuperpipeFrictionFactor(3.085e5), 4);
 
-            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve("BenchmarkPipeFriction");
-            ProjectContext ctx = OptimizeCommand.LoadConfiguration(definition, null);
+            IProjectDefinition definition = ArchiveProjectPaths.ResolveArchivedDefinition("BenchmarkPipeFriction");
+            ProjectContext ctx = OptimizeCommand.LoadConfiguration(definition, ArchiveProjectPaths.ResolveBenchmarksRoot());
             GeometryResult geo = definition.CreateGeometry(ctx).GenerateAndExport(
                 1, 1, ctx.Project.BaseParameters, Sub("pipe_friction"), ctx.Simulation);
 
@@ -334,8 +333,8 @@ namespace FluidForge.Tests
             string expectedPreset,
             float expectedFactor)
         {
-            IProjectDefinition definition = ProjectRegistry.Discover(typeof(Program).Assembly).Resolve(projectName);
-            ProjectContext ctx = OptimizeCommand.LoadConfiguration(definition, null);
+            IProjectDefinition definition = ArchiveProjectPaths.ResolveArchivedDefinition(projectName);
+            ProjectContext ctx = OptimizeCommand.LoadConfiguration(definition, ArchiveProjectPaths.ResolveBenchmarksRoot());
 
             Assert.Equal(expectedPreset, ctx.Simulation.Preset);
             Assert.Equal("Manual", ctx.Simulation.MeshCalibration.Mode);
@@ -349,14 +348,14 @@ namespace FluidForge.Tests
 
             if (projectName == "BenchmarkNaca0012")
             {
-                var su2 = ctx.LoadSolverOptions<FluidForge.Solvers.Cfd.Su2SolverOptions>("su2");
+                var su2 = ctx.LoadSolverOptions<FluidForge.Solvers.Su2.Su2SolverOptions>("su2");
                 Assert.Equal(0.5f, su2.VenkatLimiterCoeff, 3);
 
                 // The benchmark checks the preset mesh: the project must not override it.
-                var gmsh = ctx.LoadSolverOptions<FluidForge.Solvers.Cfd.Gmsh2DMesherOptions>("gmsh");
+                var gmsh = ctx.LoadSolverOptions<FluidForge.Solvers.Su2.Gmsh2DMesherOptions>("gmsh");
                 var preset = SimulationPresets.Resolve(expectedPreset)!;
                 var fromPreset = JsonConfigLoader.LoadWithPresetCore(
-                    new FluidForge.Solvers.Cfd.Gmsh2DMesherOptions(), preset.Name, preset.GetSolverOverrides("solvers/gmsh.json"), printOrigins: false).Value;
+                    new FluidForge.Solvers.Su2.Gmsh2DMesherOptions(), preset.Name, preset.GetSolverOverrides("solvers/gmsh.json"), printOrigins: false).Value;
                 Assert.Equal(System.Text.Json.JsonSerializer.Serialize(fromPreset), System.Text.Json.JsonSerializer.Serialize(gmsh));
             }
         }

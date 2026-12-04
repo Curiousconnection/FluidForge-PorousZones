@@ -50,6 +50,7 @@ namespace FluidForge.Tests
             new object[] { typeof(GmshMesherOptions), "solvers/gmsh.json" },
             new object[] { typeof(Gmsh2DMesherOptions), "solvers/gmsh.json (2D)" },
             new object[] { typeof(OpenFoamOptions), "solvers/openfoam.json" },
+            new object[] { typeof(PorousZoneOptions), "solvers/openfoam.json (PorousZones, fork extension)" },
             new object[] { typeof(ProjectConfigDto), "project.json" },
         };
 

@@ -299,6 +299,12 @@ namespace FluidForge.Solvers.OpenFoam
         /// </summary>
         public Dictionary<string, string> ResultMetrics { get; set; } = new() { ["PressureDrop"] = "PressureDrop" };
 
+        /// <summary>
+        /// Porous resistance zones (Darcy-Forchheimer), e.g. a honeycomb heat exchanger or a filter
+        /// (<see cref="PorousZoneOptions"/>). Empty = none. Fork extension, see <c>README_FORK.md</c>.
+        /// </summary>
+        public List<PorousZoneOptions> PorousZones { get; set; } = new();
+
         // --- ICalibrationSolverOptions ---
 
         /// <inheritdoc />
@@ -329,6 +335,9 @@ namespace FluidForge.Solvers.OpenFoam
                         : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 }
             }
+            copy.PorousZones = PorousZones == null
+                ? new List<PorousZoneOptions>()
+                : PorousZones.Select(z => z?.Clone()!).ToList();
             return copy;
         }
     }

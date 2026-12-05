@@ -1,0 +1,14 @@
+{
+  // WtAdapter -- OpenFOAM Solver & Mesher. Air at about 20 degC, design point 60 m3/h.
+  // The heat exchanger porous zone is added in code (WtAdapterProject.ExchangerZone) unless PorousZones is set here.
+  "$schema": "../../../../schemas/openfoam.schema.json",
+  "Density": 1.2,
+  "DynamicViscosity": 1.8e-5,
+  "InletCondition": "VolumetricFlowRate",
+  "InletVolumetricFlowRate": 0.0166667,
+  "ExportVtk": true,
+  "ResultMetrics": {
+    "PressureDrop": "PressureDrop",
+    "FlowImbalance": "FlowImbalance"
+  }
+}

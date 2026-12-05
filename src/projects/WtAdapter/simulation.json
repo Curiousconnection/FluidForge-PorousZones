@@ -1,0 +1,12 @@
+{
+  // WtAdapter -- Framework Settings. Presets & overrides: docs/physics-presets.md | All keys: docs/config-reference.md
+  // FIRST TEST RUN: one evaluation of the base design (reference) on a coarse mesh.
+  // For the optimization: Preset Internal3D:Turbulent:StandardRans, OptimizationAlgorithm BoTorch (qNEHVI), more iterations.
+  "$schema": "../../../schemas/simulation.schema.json",
+  "Preset": "Internal3D:Turbulent:FastConcept",
+  "UseRubberBandScaler": false,
+  "UseStlSmoothing": false,
+  "MaxIterations": 1,
+  "VariantsPerIteration": 1,
+  "MpiCores": 16
+}

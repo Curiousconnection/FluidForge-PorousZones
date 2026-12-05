@@ -5,6 +5,7 @@ Diese Datei listet alles, was dieser Fork gegenüber dem Original verändert, je
 | | |
 |---|---|
 | **Original (Upstream)** | [github.com/Lionheart005/FluidForge](https://github.com/Lionheart005/FluidForge), Basis: `main` @ `0cb6b8c` (Stand 04.12.2026) |
+| **Fork** | [github.com/Curiousconnection/FluidForge-PorousZones](https://github.com/Curiousconnection/FluidForge-PorousZones) |
 | **Fork-Branch** | `feature/porous-zones` |
 | **Unterschiede anzeigen** | `git diff main...feature/porous-zones` bzw. `git log main..feature/porous-zones` |
 
@@ -12,9 +13,8 @@ Diese Datei listet alles, was dieser Fork gegenüber dem Original verändert, je
 
 | Nr. | Anpassung | Art | Stand |
 |---|---|---|---|
-| 1 | [Poröse Zonen (Darcy-Forchheimer) für OpenFOAM](#1-poröse-zonen-darcy-forchheimer-für-openfoam) | Framework-Erweiterung, abwärtskompatibel | Unit-Tests grün, noch kein Lauf mit echtem OpenFOAM |
-
-Projektspezifische Dateien (z. B. ein späteres Projekt für den Wärmetauscher-Adapter unter `src/projects/`) werden ebenfalls hier eingetragen.
+| 1 | [Poröse Zonen (Darcy-Forchheimer) für OpenFOAM](#1-poröse-zonen-darcy-forchheimer-für-openfoam) | Framework-Erweiterung, abwärtskompatibel | Unit-Tests grün, mit OpenFOAM v2506 getestet (06.12.2026) |
+| 2 | [Projekt `WtAdapter`](#2-projekt-wtadapter) (Übergangsstück Fenster → Wärmetauscher) | projektspezifisch, eigener Ordner | Referenzform ohne Leitbleche, Smoke-Test und Unit-Tests grün, erster Serverlauf |
 
 ---
 
@@ -121,10 +121,11 @@ regenerator
 
 ### Grenzen und offene Punkte
 
-- **Noch nicht mit echtem OpenFOAM getestet.** Die Syntax folgt den ESI-Tutorials (`angledDuct`, `explicitPorositySource`). Beim ersten Serverlauf prüfen:
-  - ob `topoSet` die Schlüssel `point1`/`point2` annimmt (ältere Versionen erwarten `p1`/`p2`),
-  - ob `fvOptions` im Log von `simpleFoam` erscheint,
-  - ob die Rechnung mit dem 1000-fachen Querwiderstand sauber konvergiert.
+- **Mit OpenFOAM v2506 getestet (06.12.2026, Projekt `WtAdapter`, Preset `FastConcept`, grobes Netz mit ~11.000 Zellen):**
+  - `topoSet` nimmt `point1`/`point2` an, die Zone hatte 5.562 Zellen.
+  - `simpleFoam` konvergierte in 500 Iterationen, Massenbilanzfehler 0 %.
+  - Gesamtdruckverlust 14,7 Pa bei 60 m³/h. Allein der Wabenkörper kostet bei gleichmäßiger Durchströmung rechnerisch 8,3 Pa (μ·d·U·L), ohne aktive Zone wären es nur etwa 6 Pa gewesen. Die Zone wirkt also.
+  - Noch offen: Konvergenz und Netzunabhängigkeit auf feineren Netzen (`StandardRans`, `VerificationFine`).
 - Nur Zylinder. Die Zone ist ortsfest und wird nicht je Variante verschoben. Das Projekt muss den porösen Körper deshalb an diese Stelle legen.
 - Die Zellen werden über ihren Mittelpunkt ausgewählt, der Zonenrand ist also so fein wie das Netz.
 - Das Turbulenzmodell rechnet in der Zone weiter. Die laminare Strömung in den Waben steckt nur im Widerstand.
@@ -139,3 +140,46 @@ git merge origin/main      # Konflikte höchstens an den mit "Fork extension" ma
 dotnet build FluidForge.sln
 dotnet test FluidForge.sln --filter "Category!=Integration"
 ```
+
+---
+
+## 2. Projekt `WtAdapter`
+
+Projektspezifisch, berührt das Framework nicht (außer dass es die Erweiterung aus Abschnitt 1 nutzt). Anforderungen: `src/projects/WtAdapter/Anforderungen.md`.
+
+### Dateien
+
+| Datei | Inhalt |
+|---|---|
+| `src/projects/WtAdapter/WtAdapterSurface.cs` | Strömungsoberfläche direkt als Dreiecksnetz (keine Voxel): Vorlaufstück 60 × 60, Loft, Wärmetauscher-Zylinder, Stirnfläche in 19 flächengleiche Felder geteilt |
+| `src/projects/WtAdapter/WtAdapterGeometryGenerator.cs` | schreibt die STLs je Patch, meldet Kennzahlen (`AdapterWallArea`, exakte `PortArea_*` usw.) |
+| `src/projects/WtAdapter/WtAdapterFitnessCalculator.cs` | Ziele `Uniformity` (γ, maximieren) und `PressureDrop` (minimieren), Grenze `MaxPressureDropPa` |
+| `src/projects/WtAdapter/WtAdapterProject.cs` | Verdrahtung, Kernel ohne PicoGK, poröse Zone des Wärmetauschers aus den Wabendaten |
+| `src/projects/WtAdapter/*.json` | Parameter, Preset, Luft und Volumenstrom 60 m³/h |
+| `tests/FluidForge.Tests/WtAdapterTests.cs` | Dichtheit, Laibungsebene, gleich große Felder, γ, Zonenlage |
+
+### Koordinaten und Parameter
+
+x = Strömungsrichtung, y = weg von der Laibung (Laibung bei y = 0), z = entlang der Laibung. Der Wärmetauscher liegt bei 0 ≤ x ≤ 80 mm, der Übergang davor. Jeder Querschnitt ist eine Superellipse, die die Laibungsebene berührt.
+
+| Parameter | Bereich | Wirkung |
+|---|---|---|
+| `LengthMm` | 50–90 | Länge des Übergangs |
+| `ExpansionExponentY` | 0,4–3 | Aufweitung weg von der Laibung: < 1 früh, > 1 spät |
+| `ExpansionExponentZ` | 0,4–3 | Aufweitung entlang der Laibung |
+| `CornerExponent` | 0,3–3 | wie früh das Quadrat rund wird |
+
+Startform (Referenz): 90 mm, alle Exponenten 1, also ein linearer Übergang.
+
+### Erster Serverlauf (06.12.2026, Referenzform, nur Pipeline-Test)
+
+`simulation.json` steht dafür auf `FastConcept` mit 1 Iteration × 1 Variante. Das Netz war mit ~11.000 Zellen sehr grob, die Zahlen sind daher nur ein Plausibilitätstest:
+
+| Kennzahl | Wert |
+|---|---|
+| Gleichförmigkeit γ | 0,897 |
+| Gesamtdruckverlust | 14,7 Pa (davon Waben ≈ 8,3 Pa) |
+| Felder mit dem meisten Durchsatz | äußerer Ring auf der Laibungsseite (`outlet_13`, `outlet_14`: 6,8–6,9 %) |
+| Feld mit dem wenigsten Durchsatz | Mitte (`outlet_01`: 3,1 %, Mittelwert 5,3 %) |
+
+Das passt zur Geometrie: Der Strahl aus dem 6 × 6-Einlass liegt an der Laibung, also außermittig vor dem Wärmetauscher.

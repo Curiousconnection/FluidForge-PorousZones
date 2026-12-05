@@ -1,0 +1,29 @@
+{
+  // WtAdapter -- Project Settings (Single Source of Truth). Requirements: Anforderungen.md
+  "$schema": "../../../schemas/project.schema.json",
+  // Base design = reference: linear transition over the full 90 mm (exponents 1).
+  "BaseParameters": {
+    "LengthMm": 90.0,
+    "ExpansionExponentY": 1.0,
+    "ExpansionExponentZ": 1.0,
+    "CornerExponent": 1.0
+  },
+  "ParameterBounds": {
+    "LengthMm":           { "Min": 50.0, "Max": 90.0 },
+    "ExpansionExponentY": { "Min": 0.4,  "Max": 3.0 },
+    "ExpansionExponentZ": { "Min": 0.4,  "Max": 3.0 },
+    "CornerExponent":     { "Min": 0.3,  "Max": 3.0 }
+  },
+  "OptimizationTargets": {
+    "InletWidthMm": 60.0,
+    "InletSquareness": 10.0,
+    "ExchangerDiameterMm": 145.0,
+    "ExchangerLengthMm": 80.0,
+    "InletStubMm": 60.0,
+    "HoneycombCellMm": 3.0,
+    "HoneycombWallMm": 0.5,
+    "HoneycombDevelopingFactor": 1.25,
+    "MaxPressureDropPa": 18.0
+  },
+  "DimensionalParameters": []
+}

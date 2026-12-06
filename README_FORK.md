@@ -242,3 +242,15 @@ Ergebnis: Ein kurzes, gerades Blech in der laibungsfernen Hälfte direkt vor dem
 | 2 Leitbleche (I2 V4) | 8,4 % | 0,967 | 16,3 Pa |
 
 2 Leitbleche: Blech 1 Beginn 0,647, Lage 0,598, Neigung −0,001, Wölbung −0,057; Blech 2 Beginn 0,444, Lage 0,168, Neigung +0,052, Wölbung −0,034. AutoStop nach 5 Runden. Manche Varianten mit zwei Blechen konvergieren erst nach mehr als 1.000 Iterationen. Ergebnisse auf dem Server: `results/WtAdapter_s3check_*`, `results/WtAdapter_2vanes_spigot57_20261206`, Skript `~/wt_stage3.sh`.
+
+### Gegenrichtung und beide Pendelphasen (06.12.2026)
+
+Der Pendellüfter fördert abwechselnd außen → innen (Auslegungsrichtung) und innen → außen. Für die Gegenrichtung braucht es keine Framework-Änderung: `src/projects/WtAdapter/scripts/wt_reverse.sh` kopiert einen fertigen Fall (Netz + Wabenzone) und tauscht nur die Randbedingungen. Die 19 Felder der Stirnfläche werden zum Einlass (`totalPressure` p0 = 0, `pressureInletOutletVelocity`, also ruhige Raumluft), der Zapfen (`inlet`-Patch) zum Auslass (`flowRateOutletVelocity`). Mit `fwd` wird nur der Volumenstrom geändert. `wt_dp.py` wertet beide Richtungen gleich aus: massenstromgewichteter Gesamtdruck, Mittel der letzten 100 Iterationen. Es reproduziert den `PressureDrop` des Frameworks auf 0,01 Pa genau. Etwa 100 s pro Fall auf 16 Kernen. Ergebnisse auf dem Server: `results/WtAdapter_reverse_20261206`.
+
+| Variante (Zapfen 57 mm) | Δp vorwärts 30/60/90 m³/h | Δp rückwärts 30/60/90 m³/h | CV vorw./rückw. (60) | CV Mittel beider Phasen | Fehlanpassung je Feld |
+|---|---|---|---|---|---|
+| ohne Leitblech | 6,6 / 17,2 / 30,8 Pa | 5,1 / 11,4 / 18,9 Pa | 14,2 / 13,8 % | 13,7 % | 5,9 % |
+| 1 Leitblech | 6,2 / 15,7 / 28,4 Pa | 5,1 / 11,6 / 19,3 Pa | 12,5 / 14,8 % | 11,8 % | 15,2 % |
+| 2 Leitbleche | 6,5 / 16,3 / 29,3 Pa | 5,5 / 12,9 / 22,0 Pa | 8,8 / 11,9 % | 9,8 % | 6,9 % |
+
+Fehlanpassung = CV des Verhältnisses der Feldanteile vorwärts / rückwärts. Ein Regenerator-Kanal arbeitet nur gut, wenn er in beiden Phasen ähnlich viel Luft bekommt. Das einzelne Blech verschiebt die Strömung nur vorwärts (Korrelation der Feldverteilungen 0,50). Zwei Bleche bleiben fast so stimmig wie der Kanal ohne Blech (0,80 statt 0,92) und sind in beiden Richtungen am gleichmäßigsten. Rückwärts kosten die Bleche +1,5 Pa (60 m³/h) bzw. +3 Pa (90 m³/h), über beide Phasen gemittelt bleibt der Unterschied unter etwa 0,5 dB. Ergebnis: 2 Leitbleche bleiben der Favorit.

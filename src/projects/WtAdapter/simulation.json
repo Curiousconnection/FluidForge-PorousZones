@@ -1,8 +1,7 @@
 {
   // WtAdapter -- Framework Settings. Presets & overrides: docs/physics-presets.md | All keys: docs/config-reference.md
-  // Run 2: directly on the fine mesh (VerificationFine, ~140k cells, ~1 min per design), BoTorch qNEHVI,
-  // ExpansionExponentZ bound widened to 5 (run 1 hit 3). AutoStop re-enabled (VerificationFine switches it off).
-  // Run 1 (06.12.2026): StandardRans with auto calibration, see README_FORK.md.
+  // Stage 2 (guide vane): fine mesh (VerificationFine), BoTorch qNEHVI over 8 parameters (duct + vane), AutoStop.
+  // Runs 1/2 (no vane): see README_FORK.md.
   "$schema": "../../../schemas/simulation.schema.json",
   "Preset": "Internal3D:Turbulent:VerificationFine",
   "OptimizationAlgorithm": "BoTorch",
@@ -13,11 +12,11 @@
   "AutoStop": {
     "Mode": "On",
     "MinImprovement": 0.01,
-    "WindowVariants": 20
+    "WindowVariants": 24
   },
   "UseRubberBandScaler": false,
   "UseStlSmoothing": false,
-  "MaxIterations": 10,
+  "MaxIterations": 12,
   "VariantsPerIteration": 6,
   "MpiCores": 16
 }

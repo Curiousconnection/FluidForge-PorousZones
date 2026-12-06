@@ -206,3 +206,19 @@ Direkt auf `VerificationFine` (~140.000 Zellen), BoTorch qNEHVI, AutoStop nach 5
 ### Druckteil (`WtAdapterPrintable.cs`)
 
 Analytisch gebauter, geschlossener Körper um den optimierten Luftraum, aktivierbar mit `"ExportPrintableSolid": 1` in `OptimizationTargets` (schreibt `*_printable.stl` je Variante). Einstellungen (alle optional, `OptimizationTargets`): `WallThicknessMm` (1,6), `SpigotLengthMm` (15), `SpigotClearanceMm` (0,5), `SleeveLengthMm` (10), `SleeveClearanceMm` (0,3), `StopLedgeMm` (1,5). Aufbau: Zapfen, der in den 60 × 60-Kanal gesteckt wird, Absatz am Kanalende, Wand mit konstanter Dicke entlang der Flächennormalen, Anschlag und Hülse für den Wärmetauscher. Offener Punkt: Der Zapfen verengt den Einlass innen auf 55,8 mm, das ist in der CFD noch nicht enthalten.
+
+### Gegenprobe (06.12.2026, feines Netz, Zapfen-Einlass 55,8 mm)
+
+Einzelrechnungen (`results/WtAdapter_check_*` auf dem Server, Skript `~/wt_check.sh`), Option `InletStubWidthMm` in `OptimizationTargets` (Einlassstück schmaler als die 60 mm, Stufe am Beginn des Übergangs):
+
+| Volumenstrom | Platz 1 γ | Referenz γ | Platz 1 Δp | Referenz Δp |
+|---|---|---|---|---|
+| 30 m³/h | 0,961 | 0,949 | 7,0 Pa | 6,9 Pa |
+| 60 m³/h | 0,931 | 0,914 | 19,1 Pa | 19,0 Pa |
+| 90 m³/h | 0,900 | 0,882 | 36,0 Pa | 36,2 Pa |
+
+Platz 1 bleibt bei allen Volumenströmen besser (Vorsprung wächst mit dem Volumenstrom), bei gleichem Druckverlust. Der Zapfen selbst kostet bei 60 m³/h rund +4 Pa (+25 %) und −0,026 γ gegenüber dem vollen 60-mm-Einlass. Empfehlung: Anschluss als Kragen außen über den Kanal.
+
+### Leitbleche (`WtAdapterVanes.cs`, Stufe 2)
+
+`OptimizationTargets.VaneCount` (0–2) und `VaneThicknessMm` (2,0). Jedes Leitblech ist ein eigener geschlossener, dünner Körper quer zur Laibung (lenkt in y), über die ganze Kanalhöhe, 0,8 mm in die Wand hineinreichend, endet 1 mm vor dem Wärmetauscher. Im Luftraum-STL gehört es zum Patch `wall`, `snappyHexMesh` schneidet es aus (Inneres nicht mit dem Startpunkt verbunden). Im Druckteil überlappt es die Schale, der Slicer vereinigt beides. Parameter: `VaneStart` (Anteil der Länge), `VaneIn`, `VaneOut` (Lage als Anteil der lokalen Breite, 0 = Laibung), `VaneCamber` (Wölbung), für ein zweites Blech `Vane2InGap`, `Vane2OutGap`. `LayerCoverageGate` steht im Projekt auf `Warn`, weil an dünnen Blechen nicht immer volle Wandschichten entstehen.

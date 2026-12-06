@@ -1,18 +1,28 @@
 {
   // WtAdapter -- Project Settings (Single Source of Truth). Requirements: Anforderungen.md
+  // Stage 2 (06.12.2026): one guide vane, duct and vane optimized together, full 60 mm inlet (outer collar).
+  // The spigot inlet (InletStubWidthMm 55.8) costs ~+4 Pa and ~-0.025 gamma at 60 m3/h (counter-check 06.12.).
+  // Stage 1 (runs 1/2) used VaneCount 0, no InletStubWidthMm and the linear reference as base design.
   "$schema": "../../../schemas/project.schema.json",
-  // Base design = reference: linear transition over the full 90 mm (exponents 1).
   "BaseParameters": {
-    "LengthMm": 90.0,
-    "ExpansionExponentY": 1.0,
-    "ExpansionExponentZ": 1.0,
-    "CornerExponent": 1.0
+    "LengthMm": 88.0,
+    "ExpansionExponentY": 1.62,
+    "ExpansionExponentZ": 2.65,
+    "CornerExponent": 1.10,
+    "VaneStart": 0.3,
+    "VaneIn": 0.45,
+    "VaneOut": 0.5,
+    "VaneCamber": 0.0
   },
   "ParameterBounds": {
     "LengthMm":           { "Min": 50.0, "Max": 90.0 },
     "ExpansionExponentY": { "Min": 0.4,  "Max": 3.0 },
     "ExpansionExponentZ": { "Min": 0.4,  "Max": 5.0 },
-    "CornerExponent":     { "Min": 0.3,  "Max": 3.0 }
+    "CornerExponent":     { "Min": 0.3,  "Max": 3.0 },
+    "VaneStart":          { "Min": 0.0,  "Max": 0.7 },
+    "VaneIn":             { "Min": 0.2,  "Max": 0.8 },
+    "VaneOut":            { "Min": 0.2,  "Max": 0.8 },
+    "VaneCamber":         { "Min": -0.2, "Max": 0.2 }
   },
   "OptimizationTargets": {
     "InletWidthMm": 60.0,
@@ -23,7 +33,9 @@
     "HoneycombCellMm": 3.0,
     "HoneycombWallMm": 0.5,
     "HoneycombDevelopingFactor": 1.25,
-    "MaxPressureDropPa": 18.0
+    "MaxPressureDropPa": 18.0,
+    "VaneCount": 1,
+    "VaneThicknessMm": 2.0
   },
   "DimensionalParameters": []
 }

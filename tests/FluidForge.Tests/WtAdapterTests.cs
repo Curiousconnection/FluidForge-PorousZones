@@ -56,6 +56,65 @@ namespace FluidForge.Tests
             Assert.Equal(-length - print.SpigotLengthMm, solid.Min(t => MathF.Min(t.A.X, MathF.Min(t.B.X, t.C.X))), 3);
         }
 
+        private static void AssertClosedAndConsistentlyOriented(List<StlTriangle> tris)
+        {
+            var directed = new Dictionary<(System.Numerics.Vector3, System.Numerics.Vector3), int>();
+            foreach (StlTriangle t in tris)
+                foreach ((System.Numerics.Vector3 a, System.Numerics.Vector3 b) in new[] { (t.A, t.B), (t.B, t.C), (t.C, t.A) })
+                    directed[(a, b)] = directed.TryGetValue((a, b), out int n) ? n + 1 : 1;
+            foreach (KeyValuePair<(System.Numerics.Vector3, System.Numerics.Vector3), int> e in directed)
+            {
+                Assert.Equal(1, e.Value);
+                Assert.True(directed.ContainsKey((e.Key.Item2, e.Key.Item1)), "open or inconsistently oriented edge");
+            }
+            Assert.True(MeshMetrics.Volume(tris) > 0f);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(2)]
+        public void Vanes_Are_Closed_Bodies_Inside_The_Duct_And_Do_Not_Cross(int count)
+        {
+            var shape = new WtAdapterShape(88f, 1.62f, 2.65f, 1.1f);
+            var p = new Dictionary<string, float>
+            {
+                ["VaneStart"] = 0.3f, ["VaneIn"] = 0.4f, ["VaneOut"] = 0.55f, ["VaneCamber"] = 0.1f,
+                ["Vane2InGap"] = 0.5f, ["Vane2OutGap"] = 0.5f
+            };
+            WtAdapterVaneSet set = WtAdapterVanes.FromParameters(count, p, 2f)!;
+            List<List<StlTriangle>> bodies = WtAdapterVanes.Build(shape, Dims, set);
+
+            Assert.Equal(count, bodies.Count);
+            foreach (List<StlTriangle> body in bodies)
+            {
+                AssertClosedAndConsistentlyOriented(body);
+                IEnumerable<System.Numerics.Vector3> pts = body.SelectMany(t => new[] { t.A, t.B, t.C });
+                Assert.True(pts.Max(v => v.X) <= 0f, "vane must end before the heat exchanger");
+                Assert.True(pts.Min(v => v.Y) > 0f, "vane must stay off the reveal wall");
+            }
+            if (count == 2)
+            {
+                // second vane lies further from the reveal than the first everywhere
+                float Y(List<StlTriangle> b, float x) => b.SelectMany(t => new[] { t.A, t.B, t.C })
+                    .Where(v => MathF.Abs(v.X - x) < 0.6f).Average(v => v.Y);
+                foreach (float x in new[] { -55f, -30f, -5f })
+                    Assert.True(Y(bodies[1], x) > Y(bodies[0], x) + 3f);
+            }
+        }
+
+        [Fact]
+        public void Spigot_Inlet_Is_Narrower_And_Still_Closed()
+        {
+            var dims = Dims with { StubHalfWidthMm = 27.9f };
+            WtAdapterSurfaceResult s = WtAdapterSurface.Build(new WtAdapterShape(88f, 1.62f, 2.65f, 1.1f), dims);
+            List<StlTriangle> all = s.Patches.Values.SelectMany(p => p).ToList();
+
+            (int open, int nonManifold) = MeshMetrics.CountBoundaryAndNonManifoldEdges(all);
+            Assert.Equal(0, open);
+            Assert.Equal(0, nonManifold);
+            Assert.InRange(s.InletAreaMm2, 0.97f * 55.8f * 55.8f, 55.8f * 55.8f);
+        }
+
         [Fact]
         public void Outlet_Fields_Have_Equal_Area_And_Cover_The_Face()
         {

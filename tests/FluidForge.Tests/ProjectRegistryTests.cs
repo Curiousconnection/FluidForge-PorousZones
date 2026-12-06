@@ -42,7 +42,8 @@ namespace FluidForge.Tests
         {
             var registry = ProjectRegistry.Discover(typeof(Program).Assembly);
 
-            Assert.Equal(new[] { "TwoTierRing" }, registry.Names);
+            // Fork extension (README_FORK.md): the fork adds the live project WtAdapter.
+            Assert.Equal(new[] { "TwoTierRing", "WtAdapter" }, registry.Names);
 
             IProjectDefinition definition = registry.Resolve("TwoTierRing");
             Assert.IsType<TwoTierRingProject>(definition);

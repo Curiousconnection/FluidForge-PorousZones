@@ -4,7 +4,7 @@ Diese Datei listet alles, was dieser Fork gegenüber dem Original verändert, je
 
 | | |
 |---|---|
-| **Original (Upstream)** | [github.com/Lionheart005/FluidForge](https://github.com/Lionheart005/FluidForge), Basis: `main` @ `0cb6b8c` (Stand 04.12.2026) |
+| **Original (Upstream)** | [github.com/Lionheart005/FluidForge](https://github.com/Lionheart005/FluidForge), Basis: `main` @ `b3925d8` „ReviewReady“ (04.12.2026). Ursprünglich auf `0cb6b8c` aufgebaut. Upstream hat danach seine Historie neu geschrieben, die Fork-Commits wurden am 06.12.2026 auf den neuen Stand umgesetzt (einziger Konflikt: neue Signatur von `PopulateMetrics`). |
 | **Fork** | [github.com/Curiousconnection/FluidForge-PorousZones](https://github.com/Curiousconnection/FluidForge-PorousZones) |
 | **Fork-Branch** | `feature/porous-zones` |
 | **Unterschiede anzeigen** | `git diff main...feature/porous-zones` bzw. `git log main..feature/porous-zones` |
@@ -14,7 +14,7 @@ Diese Datei listet alles, was dieser Fork gegenüber dem Original verändert, je
 | Nr. | Anpassung | Art | Stand |
 |---|---|---|---|
 | 1 | [Poröse Zonen (Darcy-Forchheimer) für OpenFOAM](#1-poröse-zonen-darcy-forchheimer-für-openfoam) | Framework-Erweiterung, abwärtskompatibel | Unit-Tests grün, mit OpenFOAM v2506 getestet (06.12.2026) |
-| 2 | [Projekt `WtAdapter`](#2-projekt-wtadapter) (Übergangsstück Fenster → Wärmetauscher) | projektspezifisch, eigener Ordner | Referenzform ohne Leitbleche, Smoke-Test und Unit-Tests grün, erster Serverlauf |
+| 2 | [Projekt `WtAdapter`](#2-projekt-wtadapter) (Übergangsstück Fenster → Wärmetauscher) | projektspezifisch, eigener Ordner | Endgeometrie: Platz 1 mit Zapfen (1 mm Wand) und 2 Leitblechen, in beiden Strömungsrichtungen geprüft (06.12.2026) |
 
 ---
 
@@ -157,6 +157,8 @@ Projektspezifisch, berührt das Framework nicht (außer dass es die Erweiterung 
 | `src/projects/WtAdapter/WtAdapterProject.cs` | Verdrahtung, Kernel ohne PicoGK, poröse Zone des Wärmetauschers aus den Wabendaten |
 | `src/projects/WtAdapter/*.json` | Parameter, Preset, Luft und Volumenstrom 60 m³/h |
 | `tests/FluidForge.Tests/WtAdapterTests.cs` | Dichtheit, Laibungsebene, gleich große Felder, γ, Zonenlage |
+| `tests/FluidForge.Tests/ProjectRegistryTests.cs` | erwartete Projektliste um `WtAdapter` ergänzt (einzige Änderung an einer Upstream-Datei durch dieses Projekt) |
+| `src/projects/WtAdapter/scripts/` | Gegenrichtung und Auswertung beider Richtungen (siehe unten) |
 
 ### Koordinaten und Parameter
 

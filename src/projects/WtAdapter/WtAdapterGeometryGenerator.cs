@@ -14,10 +14,34 @@ namespace FluidForge.Projects.WtAdapter
     public sealed class WtAdapterGeometryGenerator : IGeometryGenerator
     {
         private readonly WtAdapterDimensions _dims;
+        private readonly WtAdapterPrintSettings _print;
+        private readonly bool _exportPrintable;
 
         public WtAdapterGeometryGenerator(ProjectConfig? project = null)
         {
             _dims = ReadDimensions(project);
+            _print = ReadPrintSettings(project);
+            _exportPrintable = project?.OptimizationTargets != null
+                && project.OptimizationTargets.TryGetValue("ExportPrintableSolid", out float flag) && flag >= 0.5f;
+        }
+
+        internal WtAdapterPrintSettings PrintSettings => _print;
+
+        private static WtAdapterPrintSettings ReadPrintSettings(ProjectConfig? project)
+        {
+            var p = new WtAdapterPrintSettings();
+            if (project?.OptimizationTargets == null) return p;
+            float Get(string key, float fallback) =>
+                project.OptimizationTargets.TryGetValue(key, out float v) && float.IsFinite(v) && v > 0f ? v : fallback;
+            return p with
+            {
+                WallMm = Get("WallThicknessMm", p.WallMm),
+                SpigotLengthMm = Get("SpigotLengthMm", p.SpigotLengthMm),
+                SpigotClearanceMm = Get("SpigotClearanceMm", p.SpigotClearanceMm),
+                SleeveLengthMm = Get("SleeveLengthMm", p.SleeveLengthMm),
+                SleeveClearanceMm = Get("SleeveClearanceMm", p.SleeveClearanceMm),
+                StopLedgeMm = Get("StopLedgeMm", p.StopLedgeMm)
+            };
         }
 
         internal WtAdapterDimensions Dimensions => _dims;
@@ -81,6 +105,13 @@ namespace FluidForge.Projects.WtAdapter
             result.AddMetric("SurfaceArea", measurement.SurfaceArea, MetricScaling.Area);
             result.AddMetric("AdapterWallArea", surface.AdapterWallAreaMm2, MetricScaling.Area);
             result.AddMetric("AdapterLengthMm", shape.LengthMm, MetricScaling.Linear);
+
+            if (_exportPrintable)
+            {
+                List<StlTriangle> solid = WtAdapterPrintable.Build(shape, _dims, _print);
+                StlWriter.WriteBinary(Path.Combine(outputDirectory, $"{baseName}_printable.stl"), solid);
+                result.AddMetric("PrintableVolume", MeshMetrics.Volume(solid), MetricScaling.Volume);
+            }
 
             float meanOutlet = surface.OutletAreasMm2.Average();
             float spread = (surface.OutletAreasMm2.Max() - surface.OutletAreasMm2.Min()) / meanOutlet;

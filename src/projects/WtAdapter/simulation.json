@@ -1,13 +1,19 @@
 {
   // WtAdapter -- Framework Settings. Presets & overrides: docs/physics-presets.md | All keys: docs/config-reference.md
-  // Optimization: two objectives (Uniformity, PressureDrop) with BoTorch qNEHVI, mesh auto-calibrated against VerificationFine.
-  // (First pipeline test on 06.12.2026 used Preset Internal3D:Turbulent:FastConcept with 1 x 1 variant.)
+  // Run 2: directly on the fine mesh (VerificationFine, ~140k cells, ~1 min per design), BoTorch qNEHVI,
+  // ExpansionExponentZ bound widened to 5 (run 1 hit 3). AutoStop re-enabled (VerificationFine switches it off).
+  // Run 1 (06.12.2026): StandardRans with auto calibration, see README_FORK.md.
   "$schema": "../../../schemas/simulation.schema.json",
-  "Preset": "Internal3D:Turbulent:StandardRans",
+  "Preset": "Internal3D:Turbulent:VerificationFine",
   "OptimizationAlgorithm": "BoTorch",
   "ExternalOptimizer": {
     "Acquisition": "qNEHVI",
     "FallbackToBuiltInBayes": true
+  },
+  "AutoStop": {
+    "Mode": "On",
+    "MinImprovement": 0.01,
+    "WindowVariants": 20
   },
   "UseRubberBandScaler": false,
   "UseStlSmoothing": false,

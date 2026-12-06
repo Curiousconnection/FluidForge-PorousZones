@@ -36,6 +36,26 @@ namespace FluidForge.Tests
             Assert.Equal(-length - Dims.InletStubMm, minX, 3);
         }
 
+        [Theory]
+        [MemberData(nameof(Shapes))]
+        public void Printable_Part_Is_A_Closed_Solid_With_Wall_Volume(float length, float ey, float ez, float corner)
+        {
+            var print = new WtAdapterPrintSettings();
+            List<StlTriangle> solid = WtAdapterPrintable.Build(new WtAdapterShape(length, ey, ez, corner), Dims, print);
+
+            (int open, int nonManifold) = MeshMetrics.CountBoundaryAndNonManifoldEdges(solid);
+            Assert.Equal(0, open);
+            Assert.Equal(0, nonManifold);
+
+            // Positive volume (outward orientation) of the right order: wall area ~ 3e4..5e4 mm² times 1.6 mm plus sleeve/spigot.
+            float volume = MeshMetrics.Volume(solid);
+            Assert.InRange(volume, 3.0e4f, 2.0e5f);
+
+            // Wall side of the reveal stays inside the 2-3 mm gap; spigot starts LengthMm + 15 mm upstream.
+            Assert.True(solid.SelectMany(t => new[] { t.A, t.B, t.C }).Min(p => p.Y) > -2.0f);
+            Assert.Equal(-length - print.SpigotLengthMm, solid.Min(t => MathF.Min(t.A.X, MathF.Min(t.B.X, t.C.X))), 3);
+        }
+
         [Fact]
         public void Outlet_Fields_Have_Equal_Area_And_Cover_The_Face()
         {

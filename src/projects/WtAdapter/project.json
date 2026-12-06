@@ -11,7 +11,7 @@
   "ParameterBounds": {
     "LengthMm":           { "Min": 50.0, "Max": 90.0 },
     "ExpansionExponentY": { "Min": 0.4,  "Max": 3.0 },
-    "ExpansionExponentZ": { "Min": 0.4,  "Max": 3.0 },
+    "ExpansionExponentZ": { "Min": 0.4,  "Max": 5.0 },
     "CornerExponent":     { "Min": 0.3,  "Max": 3.0 }
   },
   "OptimizationTargets": {

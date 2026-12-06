@@ -198,3 +198,11 @@ Einstellungen: `StandardRans`, automatische Netzkalibrierung, 10 × 6 Varianten 
 Ergebnis: Bei gleichem Druckverlust sinkt die Ungleichverteilung (1 − γ) von etwa 0,060 auf 0,041, also um rund 30 %. Das Muster: fast volle Länge, spät aufweiten (vor allem entlang der Laibung, Exponent Z ≈ 2,4–2,7, eine Runde lag am Rand 3,0). Die Rangfolge der drei Sieger untereinander ist auf dem feinen Netz nicht stabil, sie sind praktisch gleichwertig.
 
 Offene Ideen: Grenze `ExpansionExponentZ` anheben, Leitbleche als zweite Stufe, Nachrechnung bei 30 und 90 m³/h und in Gegenrichtung.
+
+### Zweite Optimierung (06.12.2026, feines Netz, `ExpansionExponentZ` bis 5)
+
+Direkt auf `VerificationFine` (~140.000 Zellen), BoTorch qNEHVI, AutoStop nach 5 Runden (30 Varianten, ~45 min). Bester Entwurf I2 V4: L = 86,0 mm, Exponenten 1,55 / 2,87 / 1,00, γ = 0,956, Δp = 15,3 Pa. Der Lauf bestätigt das Optimum aus Lauf 1 unabhängig. Die erweiterte Grenze bringt nichts: bei Exponent Z = 5 steigt der Druckverlust auf 15,7 Pa. Ergebnisse auf dem Server unter `results/WtAdapter_run2_20261206`, Lauf 1 unter `results/WtAdapter_run1_20261206`.
+
+### Druckteil (`WtAdapterPrintable.cs`)
+
+Analytisch gebauter, geschlossener Körper um den optimierten Luftraum, aktivierbar mit `"ExportPrintableSolid": 1` in `OptimizationTargets` (schreibt `*_printable.stl` je Variante). Einstellungen (alle optional, `OptimizationTargets`): `WallThicknessMm` (1,6), `SpigotLengthMm` (15), `SpigotClearanceMm` (0,5), `SleeveLengthMm` (10), `SleeveClearanceMm` (0,3), `StopLedgeMm` (1,5). Aufbau: Zapfen, der in den 60 × 60-Kanal gesteckt wird, Absatz am Kanalende, Wand mit konstanter Dicke entlang der Flächennormalen, Anschlag und Hülse für den Wärmetauscher. Offener Punkt: Der Zapfen verengt den Einlass innen auf 55,8 mm, das ist in der CFD noch nicht enthalten.

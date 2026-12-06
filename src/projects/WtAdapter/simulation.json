@@ -12,11 +12,11 @@
   "AutoStop": {
     "Mode": "On",
     "MinImprovement": 0.01,
-    "WindowVariants": 24
+    "WindowVariants": 18
   },
   "UseRubberBandScaler": false,
   "UseStlSmoothing": false,
-  "MaxIterations": 12,
+  "MaxIterations": 10,
   "VariantsPerIteration": 6,
   "MpiCores": 16
 }

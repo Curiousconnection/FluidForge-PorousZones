@@ -222,3 +222,11 @@ Platz 1 bleibt bei allen Volumenströmen besser (Vorsprung wächst mit dem Volum
 ### Leitbleche (`WtAdapterVanes.cs`, Stufe 2)
 
 `OptimizationTargets.VaneCount` (0–2) und `VaneThicknessMm` (2,0). Jedes Leitblech ist ein eigener geschlossener, dünner Körper quer zur Laibung (lenkt in y), über die ganze Kanalhöhe, 0,8 mm in die Wand hineinreichend, endet 1 mm vor dem Wärmetauscher. Im Luftraum-STL gehört es zum Patch `wall`, `snappyHexMesh` schneidet es aus (Inneres nicht mit dem Startpunkt verbunden). Im Druckteil überlappt es die Schale, der Slicer vereinigt beides. Parameter: `VaneStart` (Anteil der Länge), `VaneIn`, `VaneOut` (Lage als Anteil der lokalen Breite, 0 = Laibung), `VaneCamber` (Wölbung), für ein zweites Blech `Vane2InGap`, `Vane2OutGap`. `LayerCoverageGate` steht im Projekt auf `Warn`, weil an dünnen Blechen nicht immer volle Wandschichten entstehen.
+
+### Leitblech-Optimierung (06.12.2026, feines Netz, voller 60-mm-Einlass)
+
+- **2a** (8 Parameter: Kanal + Blech mit `VaneIn`/`VaneOut`): suchte zu breit, viele „Klappen“-Stellungen (γ bis 0,52, Δp bis 31 Pa), nach 2 Runden gestoppt (`results/WtAdapter_vane8d_partial_20261206`).
+- **2b** (Kanal auf Platz 1 eingefroren über Min = Max, Blech über `VaneStart`, `VaneMid`, `VaneTilt`, `VaneCamber`): bestes Blech γ 0,966 bei 14,6 Pa, aber `VaneMid` und `VaneStart` an der Obergrenze 0,7 (`results/WtAdapter_vane4d_20261206`).
+- **2c** (Grenzen auf 0,9 erweitert, Ein-/Austrittslage im Code auf 8–92 % begrenzt): AutoStop nach 6 Runden (36 Varianten). Sieger I3 V1: Beginn 0,71, Lage 0,71, Neigung +0,014, Wölbung −0,002, **γ = 0,966, Δp = 14,5 Pa** (`results/WtAdapter_vane4d_wide_20261206`).
+
+Ergebnis: Ein kurzes, gerades Blech in der laibungsfernen Hälfte direkt vor dem Wärmetauscher verbessert Platz 1 auf beiden Zielen (γ 0,958 → 0,966, Δp 15,2 → 14,5 Pa). Gegenüber der linearen Referenz halbiert sich die Ungleichverteilung (1 − γ von 0,063 auf 0,034).

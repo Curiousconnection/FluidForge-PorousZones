@@ -111,7 +111,8 @@ namespace FluidForge.Projects.WtAdapter
         }
 
         /// <summary>
-        /// Reads the vane set from the parameters (<c>VaneStart</c>, <c>VaneIn</c>, <c>VaneOut</c>, <c>VaneCamber</c>,
+        /// Reads the vane set from the parameters (<c>VaneStart</c>, <c>VaneMid</c> + <c>VaneTilt</c> or <c>VaneIn</c> +
+        /// <c>VaneOut</c>, <c>VaneCamber</c>,
         /// for a second vane <c>Vane2InGap</c>, <c>Vane2OutGap</c> as fraction of the remaining width).
         /// </summary>
         public static WtAdapterVaneSet? FromParameters(int count, Dictionary<string, float> p, float thicknessMm)
@@ -121,8 +122,15 @@ namespace FluidForge.Projects.WtAdapter
                 ? v
                 : throw new InvalidOperationException($"[GEOMETRY] Missing vane parameter '{k}' (VaneCount = {count}).");
 
-            var ins = new List<float> { Read("VaneIn") };
-            var outs = new List<float> { Read("VaneOut") };
+            // Either VaneMid + VaneTilt (in = mid - tilt, out = mid + tilt) or VaneIn + VaneOut.
+            bool midTilt = p.ContainsKey("VaneMid");
+            float in1 = midTilt ? Read("VaneMid") - Read("VaneTilt") : Read("VaneIn");
+            float out1 = midTilt ? Read("VaneMid") + Read("VaneTilt") : Read("VaneOut");
+            // Keep the vane inside the duct with a gap to both walls.
+            in1 = Math.Clamp(in1, 0.08f, 0.92f);
+            out1 = Math.Clamp(out1, 0.08f, 0.92f);
+            var ins = new List<float> { in1 };
+            var outs = new List<float> { out1 };
             if (count >= 2)
             {
                 const float Max = 0.9f;

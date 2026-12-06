@@ -183,3 +183,18 @@ Startform (Referenz): 90 mm, alle Exponenten 1, also ein linearer Übergang.
 | Feld mit dem wenigsten Durchsatz | Mitte (`outlet_01`: 3,1 %, Mittelwert 5,3 %) |
 
 Das passt zur Geometrie: Der Strahl aus dem 6 × 6-Einlass liegt an der Laibung, also außermittig vor dem Wärmetauscher.
+
+### Erste Optimierung (06.12.2026, BoTorch qNEHVI, ohne Leitbleche)
+
+Einstellungen: `StandardRans`, automatische Netzkalibrierung, 10 × 6 Varianten geplant, AutoStop nach 5 Runden (30 Varianten, ~1 h 20 min inkl. Kalibrierung). Die Kalibrierung fand kein gröberes Netz, das die Referenz gut genug wiedergibt (`FlowImbalance` schwankt schon zwischen fast gleichen Netzen um ±15 %), und nahm das feinste geprüfte Kandidatennetz (Faktor 0,50, ~78.000 Zellen). Die besten drei wurden auf dem feinen Netz (`VerificationFine`, ~139.000 Zellen) nachgerechnet:
+
+| Form | Länge | Exp. Y | Exp. Z | Ecken | γ (fein) | Δp (fein) |
+|---|---|---|---|---|---|---|
+| Referenz (linear) | 90 | 1,00 | 1,00 | 1,00 | 0,937 / 0,943 (zwei Netze) | 15,1 / 15,4 Pa |
+| **I2 V3** | 88,0 | 1,62 | 2,65 | 1,10 | **0,959** | 15,2 Pa |
+| I4 V3 | 88,1 | 1,72 | 2,36 | 1,48 | 0,958 | 15,1 Pa |
+| I5 V1 | 88,3 | 1,73 | 2,71 | 1,54 | 0,956 | 15,2 Pa |
+
+Ergebnis: Bei gleichem Druckverlust sinkt die Ungleichverteilung (1 − γ) von etwa 0,060 auf 0,041, also um rund 30 %. Das Muster: fast volle Länge, spät aufweiten (vor allem entlang der Laibung, Exponent Z ≈ 2,4–2,7, eine Runde lag am Rand 3,0). Die Rangfolge der drei Sieger untereinander ist auf dem feinen Netz nicht stabil, sie sind praktisch gleichwertig.
+
+Offene Ideen: Grenze `ExpansionExponentZ` anheben, Leitbleche als zweite Stufe, Nachrechnung bei 30 und 90 m³/h und in Gegenrichtung.

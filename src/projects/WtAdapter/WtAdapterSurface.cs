@@ -14,7 +14,8 @@ namespace FluidForge.Projects.WtAdapter
         float ExchangerLengthMm = 80f,
         float InletStubMm = 60f,
         int PolarSteps = 240,
-        float AdapterStationSpacingMm = 1f);
+        float AdapterStationSpacingMm = 1f,
+        float StubHalfWidthMm = 0f);  // 0 = same as InletHalfWidthMm; smaller = spigot bore with a step at the transition start
 
     /// <summary>Shape parameters of the transition (the optimized DNA).</summary>
     public sealed record WtAdapterShape(
@@ -63,12 +64,16 @@ namespace FluidForge.Projects.WtAdapter
             var stations = new List<(float X, Vector3[] Ring)>();
             Vector3[] inletRing = Ring(-length, a0, a0, dims.InletSquareness, a0, nt);
 
+            float aStub = dims.StubHalfWidthMm > 0f ? dims.StubHalfWidthMm : a0;
+            bool spigotStep = MathF.Abs(aStub - a0) > 1e-4f;
             int stubSteps = Math.Max(2, (int)MathF.Ceiling(dims.InletStubMm / 10f));
             for (int i = 0; i < stubSteps; i++)
             {
                 float x = -length - dims.InletStubMm + dims.InletStubMm * i / stubSteps;
-                stations.Add((x, Ring(x, a0, a0, dims.InletSquareness, a0, nt)));
+                stations.Add((x, Ring(x, aStub, aStub, dims.InletSquareness, a0, nt)));
             }
+            if (spigotStep)  // spigot bore ends at x = -length, then a planar step out to the transition inlet
+                stations.Add((-length, Ring(-length, aStub, aStub, dims.InletSquareness, a0, nt)));
 
             int adapterSteps = Math.Max(8, (int)MathF.Ceiling(length / dims.AdapterStationSpacingMm));
             for (int i = 0; i < adapterSteps; i++)
@@ -86,7 +91,7 @@ namespace FluidForge.Projects.WtAdapter
                     + (MathF.Log(2f) - MathF.Log(dims.InletSquareness)) * MathF.Pow(t, shape.CornerExponent));
                 stations.Add((x, Ring(x, ay, az, n, ay, nt)));
             }
-            int adapterStart = stubSteps;           // index of the station at x = -length
+            int adapterStart = stubSteps + (spigotStep ? 1 : 0); // index of the transition inlet station at x = -length
             int exchangerStart = stations.Count;    // index of the station at x = 0
 
             int wtSteps = Math.Max(2, (int)MathF.Ceiling(dims.ExchangerLengthMm / 10f));

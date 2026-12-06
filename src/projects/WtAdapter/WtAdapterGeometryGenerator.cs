@@ -23,7 +23,15 @@ namespace FluidForge.Projects.WtAdapter
             _print = ReadPrintSettings(project);
             _exportPrintable = project?.OptimizationTargets != null
                 && project.OptimizationTargets.TryGetValue("ExportPrintableSolid", out float flag) && flag >= 0.5f;
+            _vaneCount = project?.OptimizationTargets != null && project.OptimizationTargets.TryGetValue("VaneCount", out float vc)
+                ? Math.Clamp((int)MathF.Round(vc), 0, 2)
+                : 0;
+            _vaneThicknessMm = project?.OptimizationTargets != null
+                && project.OptimizationTargets.TryGetValue("VaneThicknessMm", out float vt) && vt > 0f ? vt : 2.0f;
         }
+
+        private readonly int _vaneCount;
+        private readonly float _vaneThicknessMm;
 
         internal WtAdapterPrintSettings PrintSettings => _print;
 
@@ -61,6 +69,20 @@ namespace FluidForge.Projects.WtAdapter
                 Read(parameters, "CornerExponent"));
 
             WtAdapterSurfaceResult surface = WtAdapterSurface.Build(shape, _dims);
+            float ductVolume = MeshMetrics.Volume(surface.Patches.Values.SelectMany(p => p).ToList());
+
+            // Guide vanes: separate closed bodies in the wall patch (snappyHexMesh cuts them out of the fluid).
+            WtAdapterVaneSet? vaneSet = WtAdapterVanes.FromParameters(_vaneCount, parameters, _vaneThicknessMm);
+            List<List<StlTriangle>> vaneBodies = vaneSet == null
+                ? new List<List<StlTriangle>>()
+                : WtAdapterVanes.Build(shape, _dims, vaneSet);
+            float vaneVolume = 0f;
+            foreach (List<StlTriangle> body in vaneBodies)
+            {
+                surface.Patches[WtAdapterSurface.WallPatch].AddRange(body);
+                vaneVolume += MeshMetrics.Volume(body);
+            }
+
             List<StlTriangle> all = surface.Patches.Values.SelectMany(p => p).ToList();
 
             (int openEdges, int nonManifold) = MeshMetrics.CountBoundaryAndNonManifoldEdges(all);
@@ -101,7 +123,8 @@ namespace FluidForge.Projects.WtAdapter
                 result.AddMetric($"PortArea_{WtAdapterSurface.OutletPatch(i + 1)}", surface.OutletAreasMm2[i], MetricScaling.Area);
 
             MeshMeasurement measurement = MeshMetrics.Measure(all);
-            result.AddMetric("Volume", measurement.Volume, MetricScaling.Volume);
+            result.AddMetric("Volume", ductVolume - vaneVolume, MetricScaling.Volume);
+            result.AddMetric("VaneCount", vaneBodies.Count, MetricScaling.None);
             result.AddMetric("SurfaceArea", measurement.SurfaceArea, MetricScaling.Area);
             result.AddMetric("AdapterWallArea", surface.AdapterWallAreaMm2, MetricScaling.Area);
             result.AddMetric("AdapterLengthMm", shape.LengthMm, MetricScaling.Linear);
@@ -109,6 +132,7 @@ namespace FluidForge.Projects.WtAdapter
             if (_exportPrintable)
             {
                 List<StlTriangle> solid = WtAdapterPrintable.Build(shape, _dims, _print);
+                foreach (List<StlTriangle> body in vaneBodies) solid.AddRange(body); // overlapping shells, merged by the slicer
                 StlWriter.WriteBinary(Path.Combine(outputDirectory, $"{baseName}_printable.stl"), solid);
                 result.AddMetric("PrintableVolume", MeshMetrics.Volume(solid), MetricScaling.Volume);
             }
@@ -141,7 +165,10 @@ namespace FluidForge.Projects.WtAdapter
                 InletSquareness = Get("InletSquareness", d.InletSquareness),
                 ExchangerRadiusMm = 0.5f * Get("ExchangerDiameterMm", 2f * d.ExchangerRadiusMm),
                 ExchangerLengthMm = Get("ExchangerLengthMm", d.ExchangerLengthMm),
-                InletStubMm = Get("InletStubMm", d.InletStubMm)
+                InletStubMm = Get("InletStubMm", d.InletStubMm),
+                StubHalfWidthMm = project.OptimizationTargets.ContainsKey("InletStubWidthMm")
+                    ? 0.5f * Get("InletStubWidthMm", 2f * d.InletHalfWidthMm)
+                    : 0f
             };
         }
 

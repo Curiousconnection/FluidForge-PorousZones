@@ -103,6 +103,35 @@ namespace FluidForge.Tests
         }
 
         [Fact]
+        public void Two_Vanes_With_Mid_And_Tilt_Never_Cross()
+        {
+            var shape = new WtAdapterShape(88f, 1.62f, 2.65f, 1.1f);
+            // vane 2 asks to sit right on top of vane 1 -> must be pushed to the reveal side
+            var p = new Dictionary<string, float>
+            {
+                ["VaneStart"] = 0.6f, ["VaneMid"] = 0.55f, ["VaneTilt"] = -0.1f, ["VaneCamber"] = 0f,
+                ["Vane2Start"] = 0.5f, ["Vane2Mid"] = 0.5f, ["Vane2Tilt"] = 0.12f, ["Vane2Camber"] = 0.05f
+            };
+            WtAdapterVaneSet set = WtAdapterVanes.FromParameters(2, p, 2f)!;
+            Assert.True(set.InFractions[1] <= set.InFractions[0] - 0.099f);
+            Assert.True(set.OutFractions[1] <= set.OutFractions[0] - 0.099f);
+
+            List<List<StlTriangle>> bodies = WtAdapterVanes.Build(shape, Dims, set);
+            foreach (List<StlTriangle> body in bodies) AssertClosedAndConsistentlyOriented(body);
+        }
+
+        [Fact]
+        public void Coefficient_Of_Variation_Weights_A_Single_Outlier_More_Than_A_Broad_Scatter()
+        {
+            var scatter = Enumerable.Range(0, 19).Select(i => i == 18 ? 1f : (i % 2 == 0 ? 0.9f : 1.1f)).ToList();
+            var outlier = Enumerable.Repeat(1f, 19).ToList();
+            outlier[0] = 1.9f;
+            Assert.Equal(0f, WtAdapterFitnessCalculator.CoefficientOfVariation(Enumerable.Repeat(1f, 19).ToList()), 6);
+            Assert.True(WtAdapterFitnessCalculator.CoefficientOfVariation(outlier)
+                        > WtAdapterFitnessCalculator.CoefficientOfVariation(scatter));
+        }
+
+        [Fact]
         public void Spigot_Inlet_Is_Narrower_And_Still_Closed()
         {
             var dims = Dims with { StubHalfWidthMm = 27.9f };

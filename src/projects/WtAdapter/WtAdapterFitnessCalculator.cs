@@ -6,8 +6,11 @@ using FluidForge.Core;
 namespace FluidForge.Projects.WtAdapter
 {
     /// <summary>
-    /// Two objectives for the transition: flow uniformity over the heat exchanger face (<c>Uniformity</c>, maximize)
-    /// and total pressure drop inlet -> behind the honeycomb (<c>PressureDrop</c>, minimize). Hard limit:
+    /// Two objectives for the transition: flow maldistribution over the heat exchanger face as coefficient of variation
+    /// of the 19 field flows (<c>FlowCv</c>, minimize; the heat recovery loss of a regenerator grows roughly with the
+    /// variance, so a single strong outlier counts more than a broad small scatter) and total pressure drop
+    /// inlet -> behind the honeycomb (<c>PressureDrop</c>, minimize). The uniformity index <c>Uniformity</c> (mean
+    /// absolute deviation) is still reported. Hard limit:
     /// <c>OptimizationTargets.MaxPressureDropPa</c>. Fork project, see <c>Anforderungen.md</c>.
     /// </summary>
     /// <remarks>
@@ -17,6 +20,7 @@ namespace FluidForge.Projects.WtAdapter
     public sealed class WtAdapterFitnessCalculator : ObjectiveEvaluatorBase
     {
         public const string UniformityKey = "Uniformity";
+        public const string CvKey = "FlowCv";
 
         private static readonly string[] ShareKeys = Enumerable.Range(1, WtAdapterSurface.OutletCount)
             .Select(i => $"FlowShare_{WtAdapterSurface.OutletPatch(i)}")
@@ -57,6 +61,17 @@ namespace FluidForge.Projects.WtAdapter
             return (float)(1.0 - dev / (2.0 * shares.Count));
         }
 
+        /// <summary>Coefficient of variation (population standard deviation / mean) of equal-area field flows.</summary>
+        public static float CoefficientOfVariation(IReadOnlyList<float> shares)
+        {
+            ArgumentNullException.ThrowIfNull(shares);
+            if (shares.Count == 0) return float.NaN;
+            double mean = shares.Average(s => (double)s);
+            if (!(Math.Abs(mean) > 1e-12)) return float.NaN;
+            double var = shares.Sum(s => (s - mean) * (s - mean)) / shares.Count;
+            return (float)(Math.Sqrt(var) / mean);
+        }
+
         /// <inheritdoc />
         public override EvaluationOutcome EvaluateObjectives(ModelRecord record, SimulationConfig config)
         {
@@ -78,13 +93,15 @@ namespace FluidForge.Projects.WtAdapter
                 return new EvaluationOutcome { ScalarFitnessOverride = DefaultFailedFitness };
 
             record.PassiveParameters[UniformityKey] = gamma;
+            float cv = CoefficientOfVariation(shares);
+            record.PassiveParameters[CvKey] = cv;
 
             float margin = (_maxPressureDropPa - dp) / _maxPressureDropPa;
             return new EvaluationOutcome
             {
                 Objectives =
                 {
-                    new ObjectiveValue(UniformityKey, gamma, OptimizationDirection.Maximize, 0.5f),
+                    new ObjectiveValue(CvKey, cv, OptimizationDirection.Minimize, 0.5f),
                     new ObjectiveValue("PressureDrop", dp, OptimizationDirection.Minimize, 0.5f)
                 },
                 Constraints =
@@ -92,7 +109,7 @@ namespace FluidForge.Projects.WtAdapter
                     new ConstraintEvaluation("MaxPressureDropPa", dp, _maxPressureDropPa, margin >= 0f, margin)
                 },
                 // Scalar ranking for logs and single-objective fallbacks: uniformity, damped by pressure drop.
-                ScalarFitnessOverride = 100f * gamma / (1f + MathF.Max(0f, dp) / _maxPressureDropPa)
+                ScalarFitnessOverride = 100f * (1f - cv) / (1f + MathF.Max(0f, dp) / _maxPressureDropPa)
             };
         }
     }

@@ -48,7 +48,8 @@ namespace FluidForge.Projects.WtAdapter
                 SpigotClearanceMm = Get("SpigotClearanceMm", p.SpigotClearanceMm),
                 SleeveLengthMm = Get("SleeveLengthMm", p.SleeveLengthMm),
                 SleeveClearanceMm = Get("SleeveClearanceMm", p.SleeveClearanceMm),
-                StopLedgeMm = Get("StopLedgeMm", p.StopLedgeMm)
+                StopLedgeMm = Get("StopLedgeMm", p.StopLedgeMm),
+                SpigotWallMm = Get("SpigotWallMm", p.SpigotWallMm)
             };
         }
 

@@ -1,21 +1,25 @@
 {
   // WtAdapter -- Project Settings (Single Source of Truth). Requirements: Anforderungen.md
-  // Stage 2b (06.12.2026): duct frozen at favourite "Platz 1" (Min == Max = fixed), only one guide vane optimized
-  // (start, mid position, tilt, camber), full 60 mm inlet (outer collar).
-  // Stage 2c: bounds widened (VaneMid / VaneStart hit 0.7 in 2b), base = best vane of 2b (gamma 0.966, 14.6 Pa).
-  // Stage 2a (8 parameters, duct + vane with VaneIn/VaneOut) explored too widely and was stopped after 2 rounds.
-  // The spigot inlet (InletStubWidthMm 55.8) costs ~+4 Pa and ~-0.025 gamma at 60 m3/h (counter-check 06.12.).
-  // Stage 1 (runs 1/2) used VaneCount 0, no InletStubWidthMm and the linear reference as base design.
+  // Stage 3 (06.12.2026): duct frozen at favourite "Platz 1" (Min == Max = fixed), TWO guide vanes optimized,
+  // real spigot inlet with 1 mm spigot wall (bore 57 mm), objective FlowCv (coefficient of variation) + PressureDrop.
+  //   Vane 1 (far half): VaneStart, VaneMid, VaneTilt, VaneCamber. Base = best single vane of stage 2c.
+  //   Vane 2 (reveal side, kept >= 10 % of the width away from vane 1): Vane2Start, Vane2Mid, Vane2Tilt, Vane2Camber.
+  // Stage 2c: one vane, full 60 mm inlet: gamma 0.966, 14.5 Pa (start 0.71, mid 0.71, tilt +0.014, camber -0.002).
+  // Stage 2a/2b, counter-check and stage 1 (runs 1/2): see README_FORK.md.
   "$schema": "../../../schemas/project.schema.json",
   "BaseParameters": {
     "LengthMm": 87.98,
     "ExpansionExponentY": 1.62,
     "ExpansionExponentZ": 2.65,
     "CornerExponent": 1.10,
-    "VaneStart": 0.59,
-    "VaneMid": 0.70,
-    "VaneTilt": 0.008,
-    "VaneCamber": -0.008
+    "VaneStart": 0.71,
+    "VaneMid": 0.71,
+    "VaneTilt": 0.014,
+    "VaneCamber": -0.002,
+    "Vane2Start": 0.7,
+    "Vane2Mid": 0.3,
+    "Vane2Tilt": 0.0,
+    "Vane2Camber": 0.0
   },
   "ParameterBounds": {
     "LengthMm":           { "Min": 87.98, "Max": 87.98 },
@@ -25,10 +29,15 @@
     "VaneStart":          { "Min": 0.4,   "Max": 0.9 },
     "VaneMid":            { "Min": 0.5,   "Max": 0.9 },
     "VaneTilt":           { "Min": -0.12, "Max": 0.12 },
-    "VaneCamber":         { "Min": -0.1,  "Max": 0.1 }
+    "VaneCamber":         { "Min": -0.1,  "Max": 0.1 },
+    "Vane2Start":         { "Min": 0.4,   "Max": 0.9 },
+    "Vane2Mid":           { "Min": 0.1,   "Max": 0.5 },
+    "Vane2Tilt":          { "Min": -0.12, "Max": 0.12 },
+    "Vane2Camber":        { "Min": -0.1,  "Max": 0.1 }
   },
   "OptimizationTargets": {
     "InletWidthMm": 60.0,
+    "InletStubWidthMm": 57.0,
     "InletSquareness": 10.0,
     "ExchangerDiameterMm": 145.0,
     "ExchangerLengthMm": 80.0,
@@ -36,9 +45,10 @@
     "HoneycombCellMm": 3.0,
     "HoneycombWallMm": 0.5,
     "HoneycombDevelopingFactor": 1.25,
-    "MaxPressureDropPa": 18.0,
-    "VaneCount": 1,
-    "VaneThicknessMm": 2.0
+    "MaxPressureDropPa": 22.0,
+    "VaneCount": 2,
+    "VaneThicknessMm": 2.0,
+    "SpigotWallMm": 1.0
   },
   "DimensionalParameters": []
 }

@@ -1,12 +1,17 @@
 {
   // WtAdapter -- Framework Settings. Presets & overrides: docs/physics-presets.md | All keys: docs/config-reference.md
-  // FIRST TEST RUN: one evaluation of the base design (reference) on a coarse mesh.
-  // For the optimization: Preset Internal3D:Turbulent:StandardRans, OptimizationAlgorithm BoTorch (qNEHVI), more iterations.
+  // Optimization: two objectives (Uniformity, PressureDrop) with BoTorch qNEHVI, mesh auto-calibrated against VerificationFine.
+  // (First pipeline test on 06.12.2026 used Preset Internal3D:Turbulent:FastConcept with 1 x 1 variant.)
   "$schema": "../../../schemas/simulation.schema.json",
-  "Preset": "Internal3D:Turbulent:FastConcept",
+  "Preset": "Internal3D:Turbulent:StandardRans",
+  "OptimizationAlgorithm": "BoTorch",
+  "ExternalOptimizer": {
+    "Acquisition": "qNEHVI",
+    "FallbackToBuiltInBayes": true
+  },
   "UseRubberBandScaler": false,
   "UseStlSmoothing": false,
-  "MaxIterations": 1,
-  "VariantsPerIteration": 1,
+  "MaxIterations": 10,
+  "VariantsPerIteration": 6,
   "MpiCores": 16
 }

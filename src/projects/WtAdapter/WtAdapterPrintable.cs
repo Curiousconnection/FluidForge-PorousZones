@@ -12,7 +12,8 @@ namespace FluidForge.Projects.WtAdapter
         float SpigotClearanceMm = 0.5f,
         float SleeveLengthMm = 10f,
         float SleeveClearanceMm = 0.3f,
-        float StopLedgeMm = 1.5f);
+        float StopLedgeMm = 1.5f,
+        float SpigotWallMm = 0f);  // 0 = same as WallMm; thinner spigot wall = wider bore in the window channel
 
     /// <summary>
     /// Printable shell of the transition, built analytically as one closed solid (no voxels):
@@ -41,7 +42,7 @@ namespace FluidForge.Projects.WtAdapter
 
             // --- Spigot inside the window channel: outer = channel - clearance, inner = outer - wall ---
             float spigotOuter = a0 - print.SpigotClearanceMm;
-            float spigotInner = spigotOuter - t;
+            float spigotInner = spigotOuter - (print.SpigotWallMm > 0f ? print.SpigotWallMm : t);
             float xs0 = -length - print.SpigotLengthMm;
             foreach (float x in new[] { xs0, -length })
                 Add(WtAdapterSurface.Ring(x, spigotInner, spigotInner, n0, a0, nt),

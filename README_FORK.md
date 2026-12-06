@@ -230,3 +230,15 @@ Platz 1 bleibt bei allen Volumenströmen besser (Vorsprung wächst mit dem Volum
 - **2c** (Grenzen auf 0,9 erweitert, Ein-/Austrittslage im Code auf 8–92 % begrenzt): AutoStop nach 6 Runden (36 Varianten). Sieger I3 V1: Beginn 0,71, Lage 0,71, Neigung +0,014, Wölbung −0,002, **γ = 0,966, Δp = 14,5 Pa** (`results/WtAdapter_vane4d_wide_20261206`).
 
 Ergebnis: Ein kurzes, gerades Blech in der laibungsfernen Hälfte direkt vor dem Wärmetauscher verbessert Platz 1 auf beiden Zielen (γ 0,958 → 0,966, Δp 15,2 → 14,5 Pa). Gegenüber der linearen Referenz halbiert sich die Ungleichverteilung (1 − γ von 0,063 auf 0,034).
+
+### Stufe 3 (06.12.2026): Zapfen mit 1 mm Wand, zwei Leitbleche, Ziel CV
+
+Änderungen: Ziel `FlowCv` (Standardabweichung / Mittelwert der 19 Feldströme) statt `Uniformity` (γ wird weiter ausgegeben). Der Verlust an Wärmerückgewinnung eines Regenerators wächst ungefähr mit der Varianz, ein einzelner starker Ausreißer zählt deshalb mehr als eine breite kleine Streuung. Neue Druckteil-Einstellung `SpigotWallMm` (Zapfenwand, hier 1,0 mm, Bohrung in der CFD `InletStubWidthMm` 57,0). Zweites Leitblech über `Vane2Start`, `Vane2Mid`, `Vane2Tilt`, `Vane2Camber`, im Code immer mindestens 10 % der Breite auf der Laibungsseite von Blech 1. `MaxPressureDropPa` 22.
+
+| Variante (Zapfen 57 mm) | CV | γ | Δp |
+|---|---|---|---|
+| ohne Leitblech | 13,7 % | 0,942 | 17,2 Pa |
+| 1 Leitblech (aus Stufe 2c) | 12,0 % | 0,951 | 15,7 Pa |
+| 2 Leitbleche (I2 V4) | 8,4 % | 0,967 | 16,3 Pa |
+
+2 Leitbleche: Blech 1 Beginn 0,647, Lage 0,598, Neigung −0,001, Wölbung −0,057; Blech 2 Beginn 0,444, Lage 0,168, Neigung +0,052, Wölbung −0,034. AutoStop nach 5 Runden. Manche Varianten mit zwei Blechen konvergieren erst nach mehr als 1.000 Iterationen. Ergebnisse auf dem Server: `results/WtAdapter_s3check_*`, `results/WtAdapter_2vanes_spigot57_20261206`, Skript `~/wt_stage3.sh`.

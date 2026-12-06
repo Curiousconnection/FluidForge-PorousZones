@@ -1,28 +1,31 @@
 {
   // WtAdapter -- Project Settings (Single Source of Truth). Requirements: Anforderungen.md
-  // Stage 2 (06.12.2026): one guide vane, duct and vane optimized together, full 60 mm inlet (outer collar).
+  // Stage 2b (06.12.2026): duct frozen at favourite "Platz 1" (Min == Max = fixed), only one guide vane optimized
+  // (start, mid position, tilt, camber), full 60 mm inlet (outer collar).
+  // Stage 2c: bounds widened (VaneMid / VaneStart hit 0.7 in 2b), base = best vane of 2b (gamma 0.966, 14.6 Pa).
+  // Stage 2a (8 parameters, duct + vane with VaneIn/VaneOut) explored too widely and was stopped after 2 rounds.
   // The spigot inlet (InletStubWidthMm 55.8) costs ~+4 Pa and ~-0.025 gamma at 60 m3/h (counter-check 06.12.).
   // Stage 1 (runs 1/2) used VaneCount 0, no InletStubWidthMm and the linear reference as base design.
   "$schema": "../../../schemas/project.schema.json",
   "BaseParameters": {
-    "LengthMm": 88.0,
+    "LengthMm": 87.98,
     "ExpansionExponentY": 1.62,
     "ExpansionExponentZ": 2.65,
     "CornerExponent": 1.10,
-    "VaneStart": 0.3,
-    "VaneIn": 0.45,
-    "VaneOut": 0.5,
-    "VaneCamber": 0.0
+    "VaneStart": 0.59,
+    "VaneMid": 0.70,
+    "VaneTilt": 0.008,
+    "VaneCamber": -0.008
   },
   "ParameterBounds": {
-    "LengthMm":           { "Min": 50.0, "Max": 90.0 },
-    "ExpansionExponentY": { "Min": 0.4,  "Max": 3.0 },
-    "ExpansionExponentZ": { "Min": 0.4,  "Max": 5.0 },
-    "CornerExponent":     { "Min": 0.3,  "Max": 3.0 },
-    "VaneStart":          { "Min": 0.0,  "Max": 0.7 },
-    "VaneIn":             { "Min": 0.2,  "Max": 0.8 },
-    "VaneOut":            { "Min": 0.2,  "Max": 0.8 },
-    "VaneCamber":         { "Min": -0.2, "Max": 0.2 }
+    "LengthMm":           { "Min": 87.98, "Max": 87.98 },
+    "ExpansionExponentY": { "Min": 1.62,  "Max": 1.62 },
+    "ExpansionExponentZ": { "Min": 2.65,  "Max": 2.65 },
+    "CornerExponent":     { "Min": 1.10,  "Max": 1.10 },
+    "VaneStart":          { "Min": 0.4,   "Max": 0.9 },
+    "VaneMid":            { "Min": 0.5,   "Max": 0.9 },
+    "VaneTilt":           { "Min": -0.12, "Max": 0.12 },
+    "VaneCamber":         { "Min": -0.1,  "Max": 0.1 }
   },
   "OptimizationTargets": {
     "InletWidthMm": 60.0,
